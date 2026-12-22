@@ -24,6 +24,7 @@
 #include "infra/epoch.h"
 #include "infra/label.h"
 #include "sys/gitops.h"
+#include "sys/history.h"
 #include "sys/remote.h"
 #include "sys/transfer.h"
 #include "utils/hooks.h"
@@ -350,7 +351,7 @@ static sync_disagreements_t sync_disagreements(
      * reads an entry (core/profiles.c profile_step), its gates in the walk's
      * order: what passes is a name the profile claimed at the base */
     const size_t delta_count = git_diff_num_deltas(diff);
-    const char **names = arena_calloc(frame, delta_count, sizeof(*names));
+    history_path_t *names = arena_calloc(frame, delta_count, sizeof(*names));
     size_t name_count = 0;
     for (size_t i = 0; i < delta_count; i++) {
         const git_diff_delta *delta = git_diff_get_delta(diff, i);
@@ -371,7 +372,7 @@ static sync_disagreements_t sync_disagreements(
          * corruption, no profile's name: its error dropped, one a name */
         if (label_validate_storage(name)) continue;
 
-        names[name_count++] = name;
+        names[name_count++] = (history_path_t){ .path = name };
     }
     if (name_count == 0) goto done;
 
@@ -403,7 +404,7 @@ static sync_disagreements_t sync_disagreements(
         if ((local[i].kind == PROFILE_DEPARTURE_DELETED ||
             local[i].kind == PROFILE_DEPARTURE_REMOVED) && local[i].kind != remote[i].kind) {
             entries[entry_count++] = (sync_disagreement_t){
-                .storage_path = arena_strdup(arena, names[i]),
+                .storage_path = arena_strdup(arena, names[i].path),
                 .remote = remote[i],
             };
         }
@@ -996,12 +997,12 @@ static manifest_t *sync_view(const dotta_ctx_t *ctx) {
  * (core/manifest.h manifest_head): the branch as the acts left it, one read of
  * the ref for the view and the count alike — NULL where the branch is gone, a
  * deletion learned among them, which answers every name GONE. Every departure
- * that keeps counts removed: a removal under any action but update, or under
- * none; no commit that held the name; the branch gone. A directory is asked
- * nothing: a tracked one is a sheet item, never a blob, so no history says what
- * took it, and what is left in it decides its copy (v2sc) — and where no file
- * left, no history is read. A name the head holds counts nowhere: it left the
- * view and not the profile (stated).
+ * that keeps counts removed: a removal under any action but update and revert,
+ * or under none; no commit that took the name; the branch gone. A directory is
+ * asked nothing: a tracked one is a sheet item, never a blob, so no history says
+ * what took it, and what is left in it decides its copy (v2sc) — and where no
+ * file left, no history is read. A name the head holds counts nowhere: it left
+ * the view and not the profile (stated).
  *
  * @param repo Repository (must not be NULL)
  * @param after The view after the acts, its heads the ones asked (must not be NULL)
@@ -1017,12 +1018,12 @@ static sync_departure_counts_t sync_departure_counts(
     /* The departed files' names, beside their answers, in a frame of the count's
      * own */
     arena_t *frame = arena_create(0);
-    const char **paths = arena_calloc(frame, stats->departed.count, sizeof(*paths));
+    history_path_t *paths = arena_calloc(frame, stats->departed.count, sizeof(*paths));
     size_t path_count = 0;
     for (size_t i = 0; i < stats->departed.count; i++) {
         const manifest_row_t *row = stats->departed.entries[i];
         if (path_type_kind(row->type) == PATH_KIND_FILE) {
-            paths[path_count++] = row->storage_path;
+            paths[path_count++] = (history_path_t){ .path = row->storage_path };
         }
     }
 

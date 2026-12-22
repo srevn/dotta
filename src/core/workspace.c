@@ -2348,7 +2348,7 @@ static void workspace_ask_departures(
 
     /* The names a walk is asked, the frame's, beside their answers, the
      * workspace's: each written where its run puts it to the walk (below) */
-    const char **paths = arena_calloc(frame, file_count, sizeof(*paths));
+    history_path_t *paths = arena_calloc(frame, file_count, sizeof(*paths));
     profile_departure_t *departures = arena_calloc(ws->arena, file_count, sizeof(*departures));
 
     /* The disabled profiles, one a run, every one's branch asked at once whether
@@ -2408,7 +2408,7 @@ static void workspace_ask_departures(
 
                 files[k] = files[asked_end];
                 files[asked_end] = item;
-                paths[asked_end++] = item->storage_path;
+                paths[asked_end++] = (history_path_t){ .path = item->storage_path };
             }
 
             /* One walk answers the asked; the kept are DELETED, no removal kept */
@@ -2511,7 +2511,7 @@ static void workspace_ask_departures(
  *     lacks the name — and DELETED, every commit that took it named update or
  *     revert, a deletion its profile committed, are dotta's to prune, divergence
  *     permitting; REMOVED, NEVER_HELD and GONE — a commit that took it named
- *     another action or none, no commit of the history held it, the branch is
+ *     another action or none, no commit of the history took it, the branch is
  *     gone — leave the deployed copy alone (RELEASED). UNVERIFIED — a history
  *     that would not read, the head's own among it — keeps the orphan skipped
  *     until it reads, since a release would retire the record and a prune would
@@ -2761,7 +2761,7 @@ static void workspace_analyze_orphans(workspace_t *ws) {
                 case PROFILE_DEPARTURE_REMOVED:
                 /* A commit that took it named another action, or none */
                 case PROFILE_DEPARTURE_NEVER_HELD:
-                /* No commit of the history held it */
+                /* No commit of the history took it */
                 case PROFILE_DEPARTURE_GONE:
                     /* The branch is gone. Left on disk, record retires — so there
                      * is nothing a content comparison would decide — and a look

@@ -25,18 +25,12 @@
 #include "base/path.h"
 #include "sys/gitops.h"
 
-/* A path asked, beside its slot in the caller's array: the walk's order is its own */
-typedef struct {
-    const char *path;               /* The caller's */
-    size_t index;                   /* Its slot in the caller's paths, and its answer's */
-} history_path_t;
-
 /* A commit the walk reached */
 typedef struct {
     git_oid oid;
     git_time_t time;                /* Its commit time: its place in the queue */
     uint64_t *waiting;              /* The paths that reached it, not yet read: queued iff any */
-    uint64_t *read;                 /* The paths it was read for, each once */
+    uint64_t *read;                 /* The paths it was read for, or whose `since` it is, each once */
 } history_commit_t;
 
 /* One path's removals as the walk finds them, grown in the caller's arena */
@@ -51,7 +45,7 @@ typedef struct {
     git_repository *repo;           /* The head's */
     arena_t *frame;                 /* The walk's own, freed at its end */
     arena_t *arena;                 /* The caller's: each answer's removals and words */
-    history_path_t *paths;          /* The paths asked, in the walk's order */
+    const history_path_t **paths;   /* The caller's paths, in the walk's order */
     size_t count;
     size_t words;                   /* A set's words: one per 64 paths */
     char *component;                /* The component a descent is at, NUL-terminated:
@@ -64,6 +58,7 @@ typedef struct {
     /* The answers, by place in the walk's order */
     uint64_t *held;                 /* The paths the head holds */
     uint64_t *unread;               /* The paths a line of which went unread */
+    uint64_t *reached;              /* The paths a line of which ended at their `since` */
     history_found_t *found;         /* The removals each path's lines ended at */
 
     /* One commit's read at a time: made once, reused at each */
@@ -100,8 +95,8 @@ static int history_rank(unsigned char byte) {
  * the other two.
  */
 static int history_path_order(const void *a, const void *b) {
-    const unsigned char *x = (const unsigned char *) ((const history_path_t *) a)->path;
-    const unsigned char *y = (const unsigned char *) ((const history_path_t *) b)->path;
+    const unsigned char *x = (const unsigned char *) (*(const history_path_t *const *) a)->path;
+    const unsigned char *y = (const unsigned char *) (*(const history_path_t *const *) b)->path;
 
     while (*x != '\0' && *x == *y) {
         x++;
@@ -137,7 +132,7 @@ static void history_descend(
     uint64_t *unread
 ) {
     for (size_t i = 0; i < n;) {
-        const char *name = walk->paths[positions[i]].path + offset;
+        const char *name = walk->paths[positions[i]]->path + offset;
         const size_t len = strcspn(name, "/");
 
         /* The component, NUL-terminated — the directory the run is asked against,
@@ -152,7 +147,7 @@ static void history_descend(
         size_t end = n;
         for (size_t lo = i + 1; lo < end;) {
             const size_t mid = lo + (end - lo) / 2;
-            const char *other = walk->paths[positions[mid]].path + offset;
+            const char *other = walk->paths[positions[mid]]->path + offset;
 
             if (path_under(other, walk->component, len)) {
                 lo = mid + 1;
@@ -178,7 +173,7 @@ static void history_descend(
          * blob of any filemode stands there */
         const git_object_t type = git_tree_entry_type(entry);
         size_t k = i;
-        for (; k < end && walk->paths[positions[k]].path[offset + len] == '\0'; k++) {
+        for (; k < end && walk->paths[positions[k]]->path[offset + len] == '\0'; k++) {
             if (type == GIT_OBJECT_BLOB) history_set_add(held, positions[k]);
         }
 
@@ -272,7 +267,8 @@ static void history_arrive(history_walk_t *walk, const git_commit *commit, const
 /**
  * Read a commit for the paths waiting there
  *
- * Each parent's tree descended beside the commit's own along them
+ * A path asked past this very commit ends here, nothing read for it. For the
+ * others, each parent's tree is descended beside the commit's own along them
  * (history_descend), the paths a parent lacks sent on to it (history_arrive),
  * and the paths every parent holds taken away by the commit: a removal of each,
  * under the word its header names.
@@ -282,17 +278,27 @@ static void history_arrive(history_walk_t *walk, const git_commit *commit, const
  */
 static void history_read(history_walk_t *walk, history_commit_t *reached) {
     /* The waiting paths, taken off the commit and read for once: a path that
-     * reaches it after this read waits for the next */
+     * reaches it after this read waits for the next. One whose `since` this is
+     * goes no further, its history from here back the caller's */
     size_t n = 0;
     for (size_t k = 0; k < walk->words; k++) {
-        walk->reading[k] = reached->waiting[k];
-        reached->read[k] |= reached->waiting[k];
+        uint64_t bits = reached->waiting[k];
+        reached->read[k] |= bits;
         reached->waiting[k] = 0;
+        walk->reading[k] = 0;
 
-        for (uint64_t bits = walk->reading[k], bit = 0; bits != 0; bits >>= 1, bit++) {
-            if (bits & 1) walk->positions[n++] = k * 64 + bit;
+        for (size_t position = k * 64; bits != 0; bits >>= 1, position++) {
+            if (!(bits & 1)) continue;
+
+            if (git_oid_equal(&walk->paths[position]->since, &reached->oid)) {
+                history_set_add(walk->reached, position);
+            } else {
+                history_set_add(walk->reading, position);
+                walk->positions[n++] = position;
+            }
         }
     }
+    if (n == 0) return;
 
     /* Its child's read loaded it, so one that will not load now is the store
      * moving under the walk: every line that reached it unread */
@@ -383,7 +389,7 @@ static void history_read(history_walk_t *walk, history_commit_t *reached) {
 }
 
 void history_removals(
-    git_repository *repo, const git_oid *head, const char *const *paths,
+    git_repository *repo, const git_oid *head, const history_path_t *paths,
     size_t count, arena_t *arena, history_removals_t *out
 ) {
     CHECK_NULL(repo);
@@ -405,6 +411,7 @@ void history_removals(
     walk.commits = hashmap_create(walk.frame, 0);
     walk.held = arena_calloc(walk.frame, walk.words, sizeof(*walk.held));
     walk.unread = arena_calloc(walk.frame, walk.words, sizeof(*walk.unread));
+    walk.reached = arena_calloc(walk.frame, walk.words, sizeof(*walk.reached));
     walk.found = arena_calloc(walk.frame, count, sizeof(*walk.found));
     walk.positions = arena_calloc(walk.frame, count, sizeof(*walk.positions));
     walk.reading = arena_calloc(walk.frame, walk.words, sizeof(*walk.reading));
@@ -413,13 +420,13 @@ void history_removals(
     walk.parent_unread = arena_calloc(walk.frame, walk.words, sizeof(*walk.parent_unread));
     walk.lacking = arena_calloc(walk.frame, walk.words, sizeof(*walk.lacking));
 
-    /* The paths in the walk's order, each beside its slot, and room for the longest
-     * component a descent names */
+    /* The paths in the walk's order, and room for the longest component a descent
+     * names */
     walk.paths = arena_calloc(walk.frame, count, sizeof(*walk.paths));
     size_t longest = 0;
     for (size_t i = 0; i < count; i++) {
-        walk.paths[i] = (history_path_t){ .path = paths[i], .index = i };
-        const size_t len = strlen(paths[i]);
+        walk.paths[i] = &paths[i];
+        const size_t len = strlen(paths[i].path);
         if (len > longest) longest = len;
     }
     qsort(walk.paths, count, sizeof(*walk.paths), history_path_order);
@@ -460,15 +467,17 @@ void history_removals(
     }
 
     /* Each path's answer into its caller's slot: the removals the arena holds,
-     * and its holding — held where the head holds it, which walks no line and
-     * so leaves none unread, else unread where a line went unread */
+     * its holding — held where the head holds it, which walks no line and so
+     * leaves none unread, else unread where a line went unread — and whether a
+     * line ended at its `since` */
     for (size_t p = 0; p < count; p++) {
-        out[walk.paths[p].index] = (history_removals_t){
+        out[walk.paths[p] - paths] = (history_removals_t){
             .entries = walk.found[p].entries,
             .count = walk.found[p].count,
             .holding = history_set_has(walk.held, p)
                 ? HISTORY_HOLDING_HELD : history_set_has(walk.unread, p)
                 ? HISTORY_HOLDING_UNREAD : HISTORY_HOLDING_NONE,
+            .reached = history_set_has(walk.reached, p),
         };
     }
 

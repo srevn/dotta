@@ -213,7 +213,7 @@ cleanup_verdict_t cleanup_verdict(const workspace_item_t *item, bool force) {
 
     if (item->state == WORKSPACE_STATE_RELEASED) {
         /* A file whose history keeps its copies — a commit that took it named
-         * another action or none, no commit of the history held it, the branch
+         * another action or none, no commit of the history took it, the branch
          * is gone — dotta never deployed it (the workspace's ownership gate),
          * another kind of node stands in its place, a row stands on its entry
          * under another spelling, or it is a directory holding what no apply

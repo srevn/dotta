@@ -1050,13 +1050,13 @@ error_t profile_sealed(profile_t *profile, const char *storage_path, bool *out) 
 }
 
 void profile_departures(
-    git_repository *repo, const git_oid *head, const char *const *storage_paths,
+    git_repository *repo, const git_oid *head, const history_path_t *names,
     size_t count, profile_departure_t *out
 ) {
     CHECK_NULL(repo);
     CHECK_NULL(out);
     if (count == 0) return;
-    CHECK_NULL(storage_paths);
+    CHECK_NULL(names);
 
     /* No head: the branch is gone, and with it every byte only it reached */
     if (!head) {
@@ -1070,7 +1070,7 @@ void profile_departures(
      * out by value */
     arena_t *frame = arena_create(0);
     history_removals_t *found = arena_calloc(frame, count, sizeof(*found));
-    history_removals(repo, head, storage_paths, count, frame, found);
+    history_removals(repo, head, names, count, frame, found);
 
     /* The one table: update's and revert's removals delete the files they take,
      * and every other action's — none's too — keep them; a removal that keeps
@@ -1097,13 +1097,17 @@ void profile_departures(
             };
         } else if (removals->holding == HISTORY_HOLDING_UNREAD) {
             out[i] = (profile_departure_t){ .kind = PROFILE_DEPARTURE_UNVERIFIED };
-        } else if (removals->count == 0) {
-            out[i] = (profile_departure_t){ .kind = PROFILE_DEPARTURE_NEVER_HELD };
-        } else {
+        } else if (removals->count > 0) {
             out[i] = (profile_departure_t){
                 .kind = PROFILE_DEPARTURE_DELETED,
                 .removal = removals->entries[0].oid,
             };
+        } else if (removals->reached) {
+            /* None met, and behind the commit the name is asked past deletions
+             * alone, its departure there */
+            out[i] = (profile_departure_t){ .kind = PROFILE_DEPARTURE_DELETED };
+        } else {
+            out[i] = (profile_departure_t){ .kind = PROFILE_DEPARTURE_NEVER_HELD };
         }
     }
 

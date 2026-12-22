@@ -123,14 +123,17 @@
 #include <sys/stat.h>
 #include <types.h>
 
-/* A profile's draft renders its commit's message from a writer's words over what
- * the commit changes (infra/commit.h), takes a capture of a file (infra/content.h),
- * has a restored file resealed under its key manager (crypto/keymgr.h), climbs
- * through a mount table (infra/mount.h) and asks a run's path filter
- * (infra/pathspec.h), each by pointer; each is named here and defined there. */
+/* A departure is asked of each name as its history's path, whole or past a commit
+ * (sys/history.h). A profile's draft renders its commit's message from a writer's
+ * words over what the commit changes (infra/commit.h), takes a capture of a file
+ * (infra/content.h), has a restored file resealed under its key manager
+ * (crypto/keymgr.h), climbs through a mount table (infra/mount.h) and asks a
+ * run's path filter (infra/pathspec.h). Each is by pointer, named here and defined
+ * there. */
 typedef struct commit_changes commit_changes_t;
 typedef struct commit_words commit_words_t;
 typedef struct content_capture content_capture_t;
+typedef struct history_path history_path_t;
 typedef struct keymgr keymgr;
 typedef struct mount_table mount_table_t;
 typedef struct pathspec pathspec_t;
@@ -842,7 +845,8 @@ typedef enum {
 /**
  * The answer whole, by value: which of the six, and the commit that decided it
  * — the first removal that keeps, or for DELETED the first removal, in the order
- * the walk met them — Git's null id where none decided
+ * the walk met them — Git's null id where none decided, or where the one that
+ * did lies behind the commit the name was asked past
  */
 typedef struct profile_departure {
     profile_departure_kind_t kind;  /* which of the six */
@@ -861,6 +865,11 @@ typedef struct profile_departure {
  * will not read; a branch whose head would not read is no head, the caller's to
  * say.
  *
+ * A name is asked past a commit (history_path_t's since) only where its departure
+ * there was DELETED: a line that reaches that commit ends, behind it, at deletions
+ * alone, so the answer is the one the whole history gives, wherever the branch
+ * moved meanwhile.
+ *
  * Readers: core/workspace.c workspace_ask_departures (each owned file orphan,
  * at the head the view read for an enabled profile, at its branch's head now
  * for a disabled one — but one whose deletion the record keeps at that head,
@@ -871,14 +880,15 @@ typedef struct profile_departure {
  *
  * @param repo The repository the history is read from (must not be NULL)
  * @param head The head's id, or NULL where the branch is gone (borrowed)
- * @param storage_paths The names, validated (must not be NULL where count > 0)
+ * @param names The names, each asked whole or past a commit it was DELETED at
+ *              (must not be NULL where count > 0)
  * @param count How many
- * @param out The departures, parallel to `storage_paths` (must not be NULL)
+ * @param out The departures, parallel to `names` (must not be NULL)
  */
 void profile_departures(
     git_repository *repo,
     const git_oid *head,
-    const char *const *storage_paths,
+    const history_path_t *names,
     size_t count,
     profile_departure_t *out
 );

@@ -10,11 +10,16 @@
  * of three by one precedence (history_holding_t); a path's answer carries the
  * commits that took it away beside its holding.
  *
+ * Either is asked of the history whole, or past a commit the caller has asked
+ * it at already (`since`). A history is immutable under its head's id, so the
+ * answer taken there stands, and only what this head added past it is owed a
+ * read: the two together are the whole history's answer.
+ *
  * A commit took a path away — it is a removal of the path — where it lacks the
  * path and every parent holds it. A path the head holds has not left, and no
  * line of it is walked. Every other path is followed back through each parent
  * that lacks it, and each of its lines ends at a removal, at a root — a line
- * that never held it — or at an object that would not read.
+ * that never held it — at an object that would not read, or at the path's `since`.
  *
  * The removals' walk answers every path asked of one head: a commit is read once
  * for the paths that reach it, newest first by commit time, and a path reaching
@@ -68,6 +73,21 @@ typedef enum {
 } history_holding_t;
 
 /**
+ * A path a history is asked about, and the commit past which it is asked
+ *
+ * `since` is a commit whose history the caller has asked of this very path already:
+ * a line that reaches it ends there, and what lies behind is that answer's to
+ * say (history_removals_t's reached). A line that goes round it — a merge's other
+ * side — is followed to an end of its own, through commits `since` reaches too:
+ * a path taken, added again and taken once more has two removals behind `since`,
+ * whose answer speaks of the later alone. Zero asks the history whole.
+ */
+typedef struct history_path {
+    const char *path;            /* A storage path, validated */
+    git_oid since;               /* A commit its history was asked at, or zero: the whole */
+} history_path_t;
+
+/**
  * A commit that took a path away, and what it says of itself
  */
 typedef struct {
@@ -76,34 +96,39 @@ typedef struct {
 } history_removal_t;
 
 /**
- * What a branch's history says of one path: its holding, and the removals its
- * lines ended at
+ * What a branch's history says of one path: its holding, and what its lines ended
+ * at
  *
  * HELD where the head holds it: no removal, no line walked. Else the removals
  * its lines ended at — one a line at most, several only where lines part at a
  * merge — UNREAD where a line went unread, which may stand beside a removal another
- * line ended at, and NONE where every line was read to its end. NONE with no
- * removal is a path no commit of the history held.
+ * line ended at, and NONE where every line was read to its end. With no removal
+ * and no line ended at the path's `since`, NONE is a path no commit took, every
+ * line read to a root. A commit may have held it still: a merge that drops what
+ * one parent holds is no removal, and that parent is on no line.
  */
 typedef struct {
     const history_removal_t *entries; /* The removals, in the order the walk met them */
     size_t count;
     history_holding_t holding;        /* The head's where it holds the path, else its lines' */
+    bool reached;                     /* A line ended at the path's `since`: what is behind is the caller's */
 } history_removals_t;
 
 /**
  * Which commits under `head` took each path away
  *
- * Per path, parallel to `paths`: its holding, and the removals its lines ended
- * at. No failure is raised: a read that fails leaves UNREAD the paths whose lines
- * reach it, the head's own commit and its tree the first such reads.
+ * Per path, parallel to `paths`: its holding, the removals its lines ended at,
+ * and whether one ended at its `since`. No failure is raised: a read that fails
+ * leaves UNREAD the paths whose lines reach it, the head's own commit and its
+ * tree the first such reads. A path asked past the head itself is owed those
+ * two and nothing behind them.
  *
  * Reader: core/profiles.c profile_departures.
  *
  * @param repo The repository the walk reads (must not be NULL)
  * @param head The newest commit's id (must not be NULL)
- * @param paths Storage paths, validated, in any order, one more than once (must
- *              not be NULL where count > 0)
+ * @param paths The paths, in any order, one more than once (must not be NULL
+ *              where count > 0)
  * @param count How many
  * @param arena The answers' removals and words (must not be NULL)
  * @param out The answers, parallel to `paths` (must not be NULL)
@@ -111,7 +136,7 @@ typedef struct {
 void history_removals(
     git_repository *repo,
     const git_oid *head,
-    const char *const *paths,
+    const history_path_t *paths,
     size_t count,
     arena_t *arena,
     history_removals_t *out
@@ -172,9 +197,7 @@ typedef struct {
  *     walk whole. A `since` the store no longer holds hides nothing, and the
  *     walk is whole: more than it was owed, never less.
  *
- * A history is immutable under its head's id, so the answer past `since` and
- * the caller's own up to it are together the answer for the history whole. No
- * failure is raised.
+ * No failure is raised.
  *
  * Reader: core/workspace.c workspace_ask_bases.
  *

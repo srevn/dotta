@@ -674,27 +674,30 @@ workspace_fault_t workspace_code_fault(error_code_t code);
  * New files label reads. An unscanned place's is its look's: a directory where
  * the walk could not look beneath one, a file otherwise.
  *
- * `base_oid`, `disk_oid`, `head` and `stat` are the content the verdict found
- * disk to be, in the record's own columns for it (core/state.h state_record_t):
- * a base — the blob, and what stands behind disk being that blob — or bytes no
- * base proves, with the head their history was asked at and the triple behind
- * them. A base is set where the content verdict found disk to be the row's pair
- * (workspace.c workspace_analyze_file) — the row's blob, under the base's own
- * stat where the fast path stood on it, or under the look's triple distilled
- * from `st` where the slow path read — and where the bases' ask found disk at a
- * blob the row's own branch held at its name (workspace.c workspace_ask_bases),
- * under the triple distilled beside its read; bytes no base proves where that
- * ask found the branch holding none of them, its history read whole, at the view's
- * head. Zero and UNSET on every other item, save an owned file orphan's `head`
- * (`departure` below). The row's content is on disk whatever the record says,
- * so its pair is set whatever the record. Two writers carry them into the record:
- * the flush's learning of the content, which writes all four whole (workspace.c
- * workspace_learning), and apply's ownership events over the clean rows
- * (cmds/apply.c cmd_apply), which write the stat beside the row's blob, the item's
- * own on a clean row, and so also reach a record the load could confirm nothing
- * onto — one dotta owns, bound to another row. The content is named beside the
- * stat, so the stat means one thing, what stands behind the content beside it,
- * and never which content that is.
+ * `base_oid`, `disk_oid`, `head` and `stat` are what the verdict found disk to
+ * be and how far each side was read for it, in the record's own columns for them
+ * (core/state.h state_record_t): a base — the blob, and what stands behind disk
+ * being that blob — or, where none stands, the entry disk's bytes are, with the
+ * triple behind them and the head their branch's history was read to. A base is
+ * set where the content verdict found disk to be the row's pair (workspace.c
+ * workspace_analyze_file) — the row's blob, under the base's own stat where the
+ * fast path stood on it, or under the look's triple distilled from `st` where
+ * the slow path read — and where the bases' ask found disk at a blob the row's
+ * own branch held at its name (workspace.c workspace_ask_bases), under the triple
+ * distilled beside its read; an entry where that ask found the branch holding
+ * none of it, its history read to the view's head. The head stands beside that
+ * entry, and on an owned file orphan whose departure is a deletion (`departure`
+ * below): the head this load read the history to, finding nothing that changes
+ * the record. Zero and UNSET on every other item. The row's content is on disk
+ * whatever the record says, so its pair is set whatever the record. Two writers
+ * carry them into the record: the flush (workspace.c workspace_flush), by a
+ * learning of the content, which writes all four whole (workspace.c
+ * workspace_learning), or an orphan's head alone; and apply's ownership events
+ * over the clean rows (cmds/apply.c cmd_apply), which write the stat beside the
+ * row's blob, the item's own on a clean row, and so also reach a record the load
+ * could confirm nothing onto — one dotta owns, bound to another row. The content
+ * is named beside the stat, so the stat means one thing, what stands behind the
+ * content beside it, and never which content that is.
  *
  * The confirmation is the load's own: what the analyses established that the
  * record lacks, by axis, for the load's flush to write (workspace_load) and nothing
@@ -739,20 +742,15 @@ workspace_fault_t workspace_code_fault(error_code_t code);
  * `departure` is what an owned file orphan's profile's history says of its name
  * (core/profiles.h profile_departure_t): the reason its verdict is what it is,
  * asked once a profile between the orphan analysis's two loops (workspace.c
- * workspace_ask_departures) and borrowed, as `row` and `record` are — or, where
- * the record keeps the name's deletion at the head this load stands on, read
- * off it, DELETED with no removal kept: no reader of an item's departure reads
- * one. NULL on every other item, and on an owned file orphan whose disabled
- * profile's head would not read: no history answered it. Beside it, `head` is
- * the head a DELETED answer stands at, kept or walked, for the flush to keep in
- * the record, and zero beside every other answer, so a head the record kept for
- * a deletion the history no longer gives is cleared. Readers: the orphan analysis's
- * second loop, which decides the verdict by it (workspace.c
- * workspace_analyze_orphans), the line that says it (workspace_item_line's
- * metadata), apply's prune split, which counts the deletions (cmds/apply.c
- * apply_print_cleanup_preview), and the flush, which owes the record the head
- * of an answer this load asked (workspace.c workspace_flush). A reader not on
- * this list is a bug.
+ * workspace_ask_departures) and borrowed, as `row` and `record` are. A deletion
+ * read on from the record's head may have met no removal, and no reader of an
+ * item's departure reads one. NULL on every other item, and on an owned file
+ * orphan whose disabled profile's head would not read: no history answered it.
+ * Readers: the orphan analysis's second loop, which decides the verdict by it
+ * (workspace.c workspace_analyze_orphans), the line that says it
+ * (workspace_item_line's metadata), and apply's prune split, which counts the
+ * deletions (cmds/apply.c apply_print_cleanup_preview). A reader not on this
+ * list is a bug.
  *
  * `squatter_above` is the squatted directory that withheld the look
  * (workspace_squatted_t): the outermost note above the path that reaches the
@@ -824,9 +822,9 @@ typedef struct {
     const profile_departure_t *departure; /* An owned file orphan's history's answer, or NULL */
     const manifest_row_t *blob_above;    /* The blob an overridden copy stands beneath, or NULL */
     git_oid base_oid;                    /* The base the verdict found disk at: the row's, or a blob its branch held */
-    git_oid disk_oid;                    /* Or the entry disk's bytes are, where no base stands … */
-    git_oid head;                        /* … and the view's head its history held none of them up to; or a deletion's */
-    state_stat_t stat;                   /* The triple behind whichever is set; UNSET elsewhere */
+    git_oid disk_oid;                    /* Or the entry disk's bytes are, where no base stands */
+    git_oid head;                        /* The head the history was read to, the record unchanged by it; or zero */
+    state_stat_t stat;                   /* The triple behind base_oid or disk_oid; UNSET where neither is set */
 
     /* The confirmation — its kind's analysis's; the flush clears it once the store holds it */
     divergence_type_t confirmation;      /* The axes the look established that the record lacks */
@@ -1116,13 +1114,13 @@ static inline bool workspace_unlearned(
  * What the three-way frame reads dotta's last confirmed bytes from: a record
  * carrying a blob dotta verified on disk, a file's or a link's (core/state.h
  * state_record_t). A directory record confirms none, and neither does an
- * observation of bytes no base proves, which it keeps unconfirmed at a head where
- * a load answered them (workspace_unconfirmed below), so neither is a base for
- * the bytes — the kind is every record's to answer (workspace_stale below), and
- * what a claim is measured against is the record of the row's kind, a directory's
- * among them (workspace_claims_moved below). A value and not a verdict: whose
- * the record is, and whether the node standing at the path now is the one it
- * confirmed, are the reader's to ask (core/workspace.c workspace_compare_base).
+ * observation of bytes no base proves (workspace_unconfirmed below), so neither
+ * is a base for the bytes — the kind is every record's to answer (workspace_stale
+ * below), and what a claim is measured against is the record of the row's kind,
+ * a directory's among them (workspace_claims_moved below). A value and not a
+ * verdict: whose the record is, and whether the node standing at the path now
+ * is the one it confirmed, are the reader's to ask (core/workspace.c
+ * workspace_compare_base).
  *
  * Readers: core/workspace.c workspace_analyze_file (the bytes' base: the fast
  * path's stat, the length where Git has not moved past it, and the second
@@ -1143,24 +1141,31 @@ static inline const state_record_t *workspace_base(const state_record_t *record)
 }
 
 /**
- * The record's answer for bytes no base proves, where it is this row's at the
- * head the view stands at — or NULL
+ * The record of bytes no base proves, where it is this row's and its history
+ * read to the branch's head — or NULL
  *
  * What a load kept of disk's bytes where no base stands (core/state.h
  * state_record_t): the entry they were found to be at the binding's name, and
- * the head of the binding's branch whose history held none of them there up to
- * it. It answers for the row while the row is the claim it was asked under —
- * the record's binding, and its kind the row's — and while the view's head for
- * the row's profile is the head it was asked at (core/manifest.h manifest_head):
- * the row and the history are both that head's, so the answer is the one the
- * branch would give again, in a store that keeps Git's connectivity
+ * the head the history of the binding's branch was read to, holding none of them
+ * there. It speaks for the row while the row is the claim it was asked under —
+ * the record's binding, and its kind the row's — and nothing is left to ask while
+ * that head is the view's for the row's profile (core/manifest.h manifest_head).
+ * Then the row, read at that head or at a commit behind it, is of the history
+ * that was read, and disk's bytes are not, in a store that keeps Git's connectivity
  * (core/workspace.c workspace_ask_bases). Whether disk still holds those bytes
  * is the look's to say, off the record's triple. A value and not a verdict, as
  * workspace_base above, whose twin it is: disk's entry and a base never stand
- * on one record (core/state.h, schema-enforced). The entry is the answer, and
- * the head only its key: a head with no entry is dotta's own copy's departure,
- * never bytes. A view that holds no head for the profile holds no answer kept
- * at one.
+ * on one record (core/state.h, schema-enforced). The entry is asked for first,
+ * since a head alone is dotta's own copy's and says nothing of bytes; and a view
+ * that holds no head for the profile has none a history was read to.
+ *
+ * Stated: the entry is disk's bytes sealed as the row's were at that read. Where
+ * a run reads the profile at another commit across a flip of the name's seal
+ * (dotta apply p@C), the same bytes make another entry, and a copy that is the
+ * row's very content reads unconfirmed: at C, over an entry kept at the head;
+ * and at the head, where the run at C was the first to read the copy. Its reach
+ * is a file dotta never deployed, its end a move of disk, the binding or the
+ * head, and no byte is at risk: --force lands the content that stands there.
  *
  * Readers: core/workspace.c workspace_analyze_file (its second fast path). A
  * reader not on this list is a bug.
@@ -1168,14 +1173,14 @@ static inline const state_record_t *workspace_base(const state_record_t *record)
 static inline const state_record_t *workspace_unconfirmed(
     const manifest_t *view, const manifest_row_t *row, const state_record_t *record
 ) {
-    /* Kept, an entry beside its head, and of this row: its kind, under its binding */
+    /* An entry kept, and of this row: its kind, under its binding */
     if (!record || git_oid_is_zero(&record->disk_oid) ||
         record->kind != workspace_type_occupant(row->type) ||
         !manifest_is_claim(row, record->profile, record->storage_path)) {
         return NULL;
     }
 
-    /* At its branch's head, the view's */
+    /* Its history read to the branch's head, the view's */
     const git_oid *head = manifest_head(view, row->profile);
     return head && git_oid_equal(head, &record->head) ? record : NULL;
 }
@@ -1655,15 +1660,14 @@ typedef struct workspace workspace_t;
  *   landing needs its place — a row of the view beneath it, or a blob above it
  *   — and a file's departure, one ask per profile with present, owned file orphans,
  *   at the head the view read for an enabled profile and at one head read for a
- *   disabled one, and one walk of its history past the names whose deletion the
- *   record keeps at that head, every commit on the lines back to the commits
- *   that took the others' names read once, the head's tree alone where it holds
- *   every one, and nothing where the record keeps them all — and what is left
- *   in a directory, at one readdir per directory the ladder leaves a scope exit's.
- *   Read by core/cleanup.c cleanup_plan_build (the settle, apply's cleanup),
- *   core/deploy.c deploy_plan_build (the landing's orphans: the nodes it replaces,
- *   the copies it clears) and cmds/status.c status_partition (Orphaned paths,
- *   Released paths and Overridden copies).
+ *   disabled one, and one walk of its history, each commit read once on the lines
+ *   back to the commits that took the names, or to the head each record's history
+ *   was read to: the head's tree alone where it holds every name, or where nothing
+ *   was added since — and what is left in a directory, at one readdir per directory
+ *   the ladder leaves a scope exit's. Read by core/cleanup.c cleanup_plan_build
+ *   (the settle, apply's cleanup), core/deploy.c deploy_plan_build (the landing's
+ *   orphans: the nodes it replaces, the copies it clears) and cmds/status.c
+ *   status_partition (Orphaned paths, Released paths and Overridden copies).
  * - analyze_untracked — every regular file and symlink beneath a tracked directory
  *   that no enabled profile claims and dotta has no record of, at a readdir walk
  *   per tracked directory, and every place it could not look (UNSCANNED). Read
@@ -1700,8 +1704,8 @@ typedef struct {
  * - The history: where a load finds a file's bytes none of its row's and no base
  *   stands, its row's own branch at the view's head, for whether it held them
  *   at the row's name — one capture a file and one walk a profile, past the head
- *   a kept answer was read to; the answer kept either way, so a later load asks
- *   nothing while disk, the binding and the head stand
+ *   the record's history was read to; the answer kept either way, so a later
+ *   load asks nothing while disk, the binding and the head stand
  *
  * The join is every load's and no caller's to decline: one walk over the view's
  * rows and the records it lacks, in path order. Both kinds of row, because a
@@ -1797,37 +1801,37 @@ typedef struct {
  *   the view's head beside the same triple: every later load whose look stands
  *   on the triple, at a row of that binding whose branch stands at that head,
  *   reads them unconfirmed off the record, reading and asking nothing
- *   (workspace_unconfirmed), and a move of disk, the binding or the head asks
- *   again. A learning of the content writes the row's binding with it, the blob
- *   a record carries being committed under its binding (core/state.h
- *   state_record_t): onto a record bound to the row, which keeps its own; onto
- *   one dotta never owned, which takes the row's; and onto the observation, over
- *   no record or one of another kind, the row's own binding. Where the load read
- *   no byte — the base fast path standing over the row's very blob, the row's
- *   directory standing — a record dotta never owned bound to another row is owed
- *   that binding all the same, noted with its own content, which the learning
- *   writes back beside it: the move alone, once (core/workspace.h
- *   workspace_unlearned). The one record of the row's kind a load finds the row's
- *   content standing on and notes none of it onto is one dotta owns bound to
- *   another row (core/workspace.c workspace_analyze_file), whose binding names
- *   who deployed what: its path takes the slow path on every load until an
- *   ownership event moves the record onto the standing one. And each claim axis
- *   a look of either kind found disk standing on that the record of the row's
- *   kind lacks — one Git moved, or any, where no record of the node stands
- *   (core/workspace.c workspace_analyze_claim) — in the row's words, whichever
- *   row's the record is, since a claim opens nothing: onto that record or the
- *   observation, never onto a gone node's. The record follows every agreement,
- *   so the user's next move on that axis reads as the user's.
+ *   (workspace_unconfirmed), where a move of disk or the binding asks again,
+ *   and one of the head only what the branch added. A learning of the content
+ *   writes the row's binding with it, the blob a record carries being committed
+ *   under its binding (core/state.h state_record_t): onto a record bound to the
+ *   row, which keeps its own; onto one dotta never owned, which takes the row's;
+ *   and onto the observation, over no record or one of another kind, the row's
+ *   own binding. Where the load read no byte — the base fast path standing over
+ *   the row's very blob, the row's directory standing — a record dotta never
+ *   owned bound to another row is owed that binding all the same, noted with
+ *   its own content, which the learning writes back beside it: the move alone,
+ *   once (core/workspace.h workspace_unlearned). The one record of the row's
+ *   kind a load finds the row's content standing on and notes none of it onto
+ *   is one dotta owns bound to another row (core/workspace.c
+ *   workspace_analyze_file), whose binding names who deployed what: its path
+ *   takes the slow path on every load until an ownership event moves the record
+ *   onto the standing one. And each claim axis a look of either kind found disk
+ *   standing on that the record of the row's kind lacks — one Git moved, or any,
+ *   where no record of the node stands (core/workspace.c workspace_analyze_claim)
+ *   — in the row's words, whichever row's the record is, since a claim opens
+ *   nothing: onto that record or the observation, never onto a gone node's. The
+ *   record follows every agreement, so the user's next move on that axis reads
+ *   as the user's.
  *
- *   The departure — of an owned file orphan whose profile's history this load
- *   asked (workspace_item_t's departure): the head a deletion stands at, onto
- *   the record the load read, beside its base and every other column as read
- *   (core/state.h state_record_t), so each later load at that head reads the
- *   deletion off the record, walking nothing, and a move of the head asks again;
- *   none beside any other answer, so a head kept for a deletion the history no
- *   longer gives is cleared. Owed where the record's head is not the answer's:
- *   a deletion asked anew, or an answer that turned. An orphan the ladder decides
- *   before its history is asked owes nothing, and keeps the head it holds.
+ *   The head — of an owned file orphan whose name deletions alone took from its
+ *   profile (workspace_item_t's head): how far that history was read, onto the
+ *   record the load read, beside its base and every other column as read
+ *   (core/state.h state_record_t), so the next load reads on from there. Owed
+ *   where the record holds another. An orphan whose answer turned owes nothing,
+ *   and keeps the head it holds, still true of the history behind it: the next
+ *   apply retires the record of a copy let go. So does one the ladder decides
+ *   before its history is asked.
  *
  * Nothing is owed from beneath a squatter, because nothing there is looked at
  * (workspace_displaced_t): a confirmation taken through one would advance the

@@ -868,15 +868,18 @@ typedef struct profile_departure {
  * A name is asked past a commit (history_path_t's since) only where its departure
  * there was DELETED: a line that reaches that commit ends, behind it, at deletions
  * alone, so the answer is the one the whole history gives, wherever the branch
- * moved meanwhile.
+ * moved meanwhile. A record keeps such a commit and each load's answer builds
+ * on the last's (core/state.h state_record_t's head), so a table that deletes
+ * less must clear the head of every file and link dotta owns: kept, it would go
+ * on answering by the table that was.
  *
  * Readers: core/workspace.c workspace_ask_departures (each owned file orphan,
  * at the head the view read for an enabled profile, at its branch's head now
- * for a disabled one — but one whose deletion the record keeps at that head,
- * core/state.h state_record_t's head); cmds/sync.c sync_departure_counts (each
- * file the acts' view lost, at its profile's head as the view after read it)
- * and sync_disagreements (each name a merge's local side took since its merge
- * base, at the remote's head and the local one).
+ * for a disabled one, past the head its record's history was read to); cmds/sync.c
+ * sync_departure_counts (each file the acts' view lost, at its profile's head
+ * as the view after read it) and sync_disagreements (each name a merge's local
+ * side took since its merge base, at the remote's head and the local one), both
+ * whole.
  *
  * @param repo The repository the history is read from (must not be NULL)
  * @param head The head's id, or NULL where the branch is gone (borrowed)

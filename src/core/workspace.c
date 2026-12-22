@@ -13,19 +13,17 @@
  * path_records table: what it deployed or observed there, when, with what stat)
  * is loaded beside the view and paired with it by path. It is dotta's own and
  * nothing repairs it either: the analyses read it as the base of every three-way
- * question — and, where it holds none, as the answer a load kept for the bytes,
- * at a head the view is checked against — and its writers here (the load's flush,
- * workspace_anchor, workspace_learn) write it only on disk's word — a live look
- * there, or the run's own write: the claim its write landed, save the mode of a
- * directory a run could not narrow back (core/deploy.h deploy_working_mode, stated)
- * — and, of bytes no base proves, the row's own branch's beside it: whether its
- * history held them at the row's name; of dotta's own orphan, its profile's:
- * whether every commit that took its name deleted it. Each writes a record whole
- * and publishes it: the item at the path holds the record the store holds, and
- * the one it held before is never written. A record whose path the view lacks
- * is an orphan, and the orphan analysis asks its profile's history — the only
- * authority that knows — why it is one, a deletion's answer kept under the head
- * it was asked at.
+ * question, and as how far an earlier load read disk and the branch's history,
+ * to read on from there (core/state.h state_record_t's reads). Its writers here
+ * (the load's flush, workspace_anchor, workspace_learn) write it only on disk's
+ * word — a live look there, or the run's own write: the claim its write landed,
+ * save the mode of a directory a run could not narrow back (core/deploy.h
+ * deploy_working_mode, stated) — and on its branch's: a blob the history held
+ * at the name, or the head it was read to with nothing found that changes the
+ * record. Each writes a record whole and publishes it: the item at the path holds
+ * the record the store holds, and the one it held before is never written. A
+ * record whose path the view lacks is an orphan, and the orphan analysis asks
+ * its profile's history — the only authority that knows — why it is one.
  *
  * Each path the join holds is an item (core/workspace.h workspace_item_t): one
  * per active path and one per record the view lacks, made at the partition with
@@ -111,7 +109,7 @@ struct workspace {
      * workspace_items_beneath) rest on. No row names an orphan's path, so neither
      * an ownership event nor a learning reaches one: the orphan analysis asks
      * each one's profile's history why it is here, and the one write an orphan
-     * takes is the head that answer stands at (workspace_flush). Each is looked
+     * takes is the head that history was read to (workspace_flush). Each is looked
      * at by the join on every load (workspace_load), and no reader is lent one
      * the load did not analyze: the diverged items list, and a path finds, the
      * analyzed prefix and no other, which is every orphan or none (workspace_list,
@@ -1179,9 +1177,9 @@ static void workspace_analyze_file(
      *
      * Source of truth for the base: the record (the path_records row). No record
      * is no base, and nothing for Git to have moved past — and where it holds
-     * none, the record's answer for the bytes, kept at a head (core/workspace.h
-     * workspace_unconfirmed). Cross-process correct by construction — every
-     * invocation sees the same answer.
+     * none, the entry an earlier load found disk's bytes to be, held nowhere in
+     * the history it read (core/workspace.h workspace_unconfirmed). Cross-process
+     * correct by construction — every invocation sees the same answer.
      */
     compare_result_t cmp_result;
 
@@ -1194,8 +1192,8 @@ static void workspace_analyze_file(
      * against a tree path it was never sealed at. */
     const state_record_t *base = workspace_base(record);
 
-    /* Beside it, its twin: the record's answer for bytes no base proves, where
-     * it is this row's at the head the view stands at (core/workspace.h
+    /* Beside it, its twin: the record of bytes no base proves, where it is this
+     * row's and its history read to the branch's head (core/workspace.h
      * workspace_unconfirmed). The two never stand on one record. */
     const state_record_t *unconfirmed = workspace_unconfirmed(ws->manifest, row, record);
 
@@ -1267,15 +1265,15 @@ static void workspace_analyze_file(
         /* UNCONFIRMED FAST PATH
          *
          * The record keeps disk's bytes as no base proves them, under the triple
-         * the look still stands behind, against this row at the head its branch
-         * stands at: no commit of that history held them at the name, and the
-         * row that head holds is not them. So the verdict is the one the read
-         * that kept them gave, with nothing loaded, hashed or asked, and nothing
-         * noted: the record holds it, under the row's binding, which the answer's
-         * key holds (core/workspace.h workspace_unconfirmed), so no binding is
-         * owed here as the base fast path's may be. A node made unreadable since,
-         * or a sealed row with no key in reach, reads so too, as a base whose
-         * stat stands does (stated). */
+         * the look still stands behind, and the history read to the branch's
+         * head held them nowhere at the name — whichever commit of it the row
+         * is read at, so the row is not them (core/workspace.h
+         * workspace_unconfirmed). So the verdict is the one the read that kept
+         * them gave, with nothing loaded, hashed or asked, and nothing noted:
+         * the record holds it, under the row's own binding, so none is owed here
+         * as the base fast path's may be. A node made unreadable since, or a
+         * sealed row with no key in reach, reads so too, as a base whose stat
+         * stands does (stated). */
         cmp_result = CMP_DIFFERENT;
     } else {
         /* SLOW PATH: ours vs theirs, rung by rung in the ladder's order — the
@@ -2248,12 +2246,11 @@ static void workspace_ask_bases(workspace_t *ws) {
         }
         stats[entry_count] = state_stat_from_read(&st);
 
-        /* Where the record's answer was for this very entry — the row's binding,
-         * these bytes — the history up to its head held none of it, so only what
-         * the head added past it is asked. Any other entry is asked whole: the
-         * same bytes capture to another id across a flip of the name's encoding,
-         * which an older commit may hold, and another binding's answer is another
-         * branch's. */
+        /* Where the record is of this very entry — the row's binding, these bytes
+         * — the history up to its head held none of it, so only what the branch
+         * added past it is asked. Any other entry is asked whole: the same bytes
+         * capture to another id across a flip of the name's encoding, which an
+         * older commit may hold, and another binding's head is another branch's. */
         if (record && manifest_is_claim(row, record->profile, record->storage_path) &&
             git_oid_equal(&record->disk_oid, &entry->blob_oid)) {
             entry->since = record->head;
@@ -2289,13 +2286,13 @@ static void workspace_ask_bases(workspace_t *ws) {
                     break;
 
                 case HISTORY_HOLDING_NONE:
-                    /* None, the history read whole, is kept at the head. Stated:
-                     * a blob the store lacked while a tree named it is held by
-                     * no history (history_held's store half), so a store that
-                     * regains it keeps that none until disk or the binding moves,
-                     * a moved head being asked past the head it was kept at —
-                     * the store's half is the head's only where the store keeps
-                     * Git's connectivity. */
+                    /* None, the history read to this head: the entry is kept
+                     * and the head beside it. Stated: a blob the store lacked
+                     * while a tree named it is held by no history (history_held's
+                     * store half), so a store that regains it keeps that none
+                     * until disk or the binding moves, a moved head being asked
+                     * past this one — the store's half is the head's only where
+                     * the store keeps Git's connectivity. */
                     item->disk_oid = entries[k].blob_oid;
                     item->head = *head;
                     item->stat = stats[k];
@@ -2318,17 +2315,17 @@ static void workspace_ask_bases(workspace_t *ws) {
  * its branch gone; a disabled one's, its branch's head read by name now
  * (sys/gitops.h gitops_branch_commit), none where the branch is proven gone —
  * every disabled profile's at once (gitops_branches_exist). No head answers every
- * name GONE, and a head every name of the run: off the record where it keeps
- * the name's deletion at that very head (core/state.h state_record_t's head),
- * every other by one walk of the history behind it (core/profiles.h
- * profile_departures), none where the record keeps them all. Each answer is the
- * workspace's arena's, borrowed by its item (workspace_item_t's departure), a
- * deletion's head beside it for the flush to keep (workspace_flush); a directory
- * is asked nothing. A disabled profile's head that will not read answers no name
- * of its profile — each keeps no departure, for the second loop to read as
- * UNVERIFIED — and its error is dropped, one a profile, as a presence that will
- * not answer answers none of theirs, one a load: the bound of what a load keeps
- * (base/error.h "Lifetime"). The next load reads afresh.
+ * name GONE, and a head every name of the run by one walk of the history behind
+ * it (core/profiles.h profile_departures), each name asked past the head its
+ * record's history was read to: a branch that moved costs what it added, and a
+ * merge the whole of a line that goes round that head (sys/history.h
+ * history_path_t). Each answer is the workspace's arena's, borrowed by its item
+ * (workspace_item_t's departure); a directory is asked nothing. A disabled
+ * profile's head that will not read answers no name of its profile — each keeps
+ * no departure, for the second loop to read as UNVERIFIED — and its error is
+ * dropped, one a profile, as a presence that will not answer answers none of
+ * theirs, one a load: the bound of what a load keeps (base/error.h "Lifetime").
+ * The next load reads afresh.
  *
  * @param ws Workspace (must not be NULL)
  * @param owned The owned orphans the first loop passed, either kind
@@ -2346,10 +2343,18 @@ static void workspace_ask_departures(
     }
     qsort(files, file_count, sizeof(*files), workspace_profile_order);
 
-    /* The names a walk is asked, the frame's, beside their answers, the
-     * workspace's: each written where its run puts it to the walk (below) */
-    history_path_t *paths = arena_calloc(frame, file_count, sizeof(*paths));
+    /* Each file's name, asked past its record's head: a copy dotta owns keeps
+     * one only where the name was DELETED there (core/state.h state_record_t).
+     * Stated, as the bytes' answer is (workspace_ask_bases): a store that loses
+     * an object behind that head still reads the deletion the whole store gave.
+     * The names are the frame's, their answers the workspace's */
+    history_path_t *names = arena_calloc(frame, file_count, sizeof(*names));
     profile_departure_t *departures = arena_calloc(ws->arena, file_count, sizeof(*departures));
+    for (size_t i = 0; i < file_count; i++) {
+        names[i] = (history_path_t){
+            .path = files[i]->storage_path, .since = files[i]->record->head,
+        };
+    }
 
     /* The disabled profiles, one a run, every one's branch asked at once whether
      * it stands (sys/gitops.h gitops_branches_exist): however many are gone,
@@ -2392,34 +2397,12 @@ static void workspace_ask_departures(
             d++;
         }
         if (!err) {
-            /* The asked first, each beside its name, the kept after — a run's
-             * order is nobody's (workspace_profile_order): a name whose deletion
-             * the record keeps at this very head is read off the record, an owned
-             * copy's head being its departure's alone (core/state.h). Stated,
-             * as the bytes' answer is (workspace_ask_bases): a store that loses
-             * an object of that history once the answer is kept still reads the
-             * answer the whole store gave, where a walk would leave the name
-             * UNVERIFIED — the answer is the head's only where the store keeps
-             * Git's connectivity. */
-            size_t asked_end = start;
-            for (size_t k = start; k < end; k++) {
-                workspace_item_t *item = files[k];
-                if (head && git_oid_equal(&item->record->head, head)) continue;
-
-                files[k] = files[asked_end];
-                files[asked_end] = item;
-                paths[asked_end++] = (history_path_t){ .path = item->storage_path };
-            }
-
-            /* One walk answers the asked; the kept are DELETED, no removal kept */
-            profile_departures(
-                ws->repo, head, paths + start, asked_end - start, departures + start
-            );
-            for (size_t k = asked_end; k < end; k++) {
-                departures[k] = (profile_departure_t){ .kind = PROFILE_DEPARTURE_DELETED };
-            }
-
-            /* Each answer borrowed by its item, and a deletion's head beside it */
+            /* Each answer borrowed by its item, and beside a deletion the head,
+             * for the flush to keep (workspace_flush): the one answer that read
+             * a line to its end and leaves the record as it is. A name the head
+             * holds has no line to read, and every other answer lets the copy
+             * go, or was read short */
+            profile_departures(ws->repo, head, names + start, end - start, departures + start);
             for (size_t k = start; k < end; k++) {
                 files[k]->departure = &departures[k];
                 if (departures[k].kind == PROFILE_DEPARTURE_DELETED) files[k]->head = *head;
@@ -3747,7 +3730,7 @@ static void workspace_list(workspace_t *ws) {
  * The content (DIVERGENCE_CONTENT) is what the load found disk to be, as the
  * item holds it, written whole — a base, the blob with the stat the load distilled
  * where its comparison stood, or bytes no base proves, disk's entry and the head
- * its history was asked at with the stat of the read that found them
+ * its history was read to with the stat of the read that found them
  * (workspace_item_t's base_oid, disk_oid, head and stat) — under the row's binding,
  * the one it was confirmed under, which the record takes with it. It is the one
  * learning that writes a binding, the binding naming the row a load last learned
@@ -3810,10 +3793,10 @@ static state_record_t workspace_learning(
  *
  * The rule is the header's (workspace_load). Here: two walks building the record
  * each owed item's write makes — the active items, where every debt of the view's
- * paths stands, then the analyzed orphans, whose one debt is the head a departure
- * stands at; then the writes, in whichever transaction is the writes'; then the
- * publication, once the store holds them. Across paths the order is free, every
- * statement keyed by its own path and reading no other.
+ * paths stands, then the analyzed orphans, whose one debt is the head their history
+ * was read to; then the writes, in whichever transaction is the writes'; then
+ * the publication, once the store holds them. Across paths the order is free,
+ * every statement keyed by its own path and reading no other.
  *
  * @param ws The load's workspace, every verdict in (must not be NULL); written
  *           through the state handle the load borrowed
@@ -3965,13 +3948,15 @@ static error_t workspace_flush(workspace_t *ws) {
         learning_count++;
     }
 
-    /* The departures: an analyzed orphan whose history this load asked owes the
-     * record the head its answer stands at, where the record holds another — a
-     * deletion asked anew, or an answer that turned, whose head is none — onto
-     * the record the load read, nothing else moved (workspace_load) */
+    /* The heads: an analyzed orphan whose history this load read, finding nothing
+     * that changes its record, owes it the head it was read to, where the record
+     * holds another — onto the record the load read, nothing else moved
+     * (workspace_load) */
     for (size_t i = 0; i < ws->analyzed_count; i++) {
         workspace_item_t *item = ws->orphans[i];
-        if (!item->departure || git_oid_equal(&item->head, &item->record->head)) continue;
+        if (git_oid_is_zero(&item->head) || git_oid_equal(&item->head, &item->record->head)) {
+            continue;
+        }
 
         learnings = arena_grow(
             ws->arena, learnings, &learning_capacity, learning_count + 1, sizeof(*learnings)

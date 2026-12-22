@@ -79,7 +79,8 @@ typedef enum {
  * The word outlives the binary that wrote it: the departure compares each removal's
  * word with update's and revert's as spelled here (core/profiles.c
  * profile_departures), so a re-spelled word reads every removal an earlier spelling
- * committed as a keep.
+ * committed as a keep — but behind a head a record keeps, read under the earlier
+ * word, which the change must clear (core/profiles.h profile_departures).
  *
  * Readers: core/profiles.c profile_commit — every claim writer's commit, and a
  * profile's merge — and profile_departures, update's and revert's words against

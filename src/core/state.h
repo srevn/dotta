@@ -13,21 +13,18 @@
  * A record holds two kinds of column, and the rule above names the first. What
  * dotta did or saw at the path — the binding, the kind, the base it found disk
  * at, the claim, the stamp — is its own and never derivable: a verdict reads
- * each, and a column of this kind removed is a verdict changed. What a load derived
- * there, kept with the key that fixes it — the stat triple behind the content;
- * for bytes no base proves, disk's entry with the head its history was asked
- * to; for dotta's own copy its profile deleted, the head that answer was asked
- * at (state_stat_t, state_record_t's content group) — is derivable again at a
- * read's or a walk's price, and is read only where it spares that read or that
- * walk: a column of this kind removed is that price paid at every load where
- * the read can be made, and a verdict moved where it cannot — a sealed row with
- * no key in reach, a node whose mode forbids the read, which a triple that stands,
- * or whose length a look leaves, answers off the record where the read would
- * answer [locked] or [unreadable]. Git's index keeps both kinds in one entry,
- * the blob beside the stat data that vouches for it (lib/git/read-cache.c
- * ie_match_stat), and keeps a negative the same way, which names a directory
- * holds untracked under its stat and its exclude files' ids (lib/git/dir.h
- * untracked_cache_dir).
+ * each, and a column of this kind removed is a verdict changed. The second kind
+ * is the reads, how far each side was read for the path, so that no later load
+ * reads as far again: disk, by the stat behind its bytes and, where no base stands,
+ * the entry they were found to be; the branch's history, by the head it was read
+ * to. Each is derivable again at a read's or a walk's price, and is asked only
+ * where it spares one: a column of this kind removed is that price paid at every
+ * load where the read can be made, and a verdict moved where it cannot — a sealed
+ * row with no key in reach, a node whose mode forbids the read, which a triple
+ * that stands, or whose length a look leaves, answers off the record where the
+ * read would answer [locked] or [unreadable]. Git's index keeps both kinds in
+ * one entry, the blob beside the stat data that vouches for it
+ * (lib/git/read-cache.c ie_match_stat).
  *
  * The enabled set is this machine's mount table, one line of fstab per row: the
  * name is what is mounted (the branch — the repository is the device, and knows
@@ -85,9 +82,9 @@
  *   the order it keeps, which no reader of the order allows for. Stated, never
  *   checked, as Git trusts its index's order on every read and asks it under
  *   fsck alone (lib/git/read-cache.c check_ce_order).
- * - Nothing derivable is stored but what a load keeps under its key, and nothing
- *   no read asks for: what dotta did at a path is its own and never derivable
- *   (the two kinds of column, above); the expected side is Git's and lives in Git
+ * - Nothing derivable is stored but the reads, and nothing no read asks for:
+ *   what dotta did at a path is its own and never derivable (the two kinds of
+ *   column, above); the expected side is Git's and lives in Git
  */
 
 #ifndef DOTTA_STATE_H
@@ -244,7 +241,7 @@ static inline state_stat_t state_stat_from_write(const struct stat *st) {
  * (core/workspace.c classify_absent reads it, of the profile the record names
  * and the content it confirmed), and no column restates it.
  *
- * Four groups of columns, one rule each. The store writes a record whole and
+ * Five groups of columns, one rule each. The store writes a record whole and
  * asks nothing of it (state_write), so each rule is kept where a record is built:
  * a first observation from the row the path is reconciled against and the look
  * that found its node (core/workspace.h workspace_observation, core/workspace.c
@@ -252,8 +249,8 @@ static inline state_stat_t state_stat_from_write(const struct stat *st) {
  * each landed (core/workspace.h workspace_anchor), add's and update's from what
  * their capture committed (cmds/add.c add_path_t, cmds/update.c update_commit_t),
  * a learning from the record the load read (core/workspace.c workspace_learning),
- * and a departure kept, the record the load read with the head its answer stands
- * at (core/workspace.c workspace_flush).
+ * and a head read on, the record the load read with that head in it
+ * (core/workspace.c workspace_flush).
  *   - the binding (profile, storage_path): the row the record follows — who
  *     deployed what — and the pair its blob was confirmed under. The row's at
  *     the first observation — a gone node's record's replacement among them —
@@ -267,44 +264,44 @@ static inline state_stat_t state_stat_from_write(const struct stat *st) {
  *     content (workspace_unacknowledged) — and every other learning keeps the
  *     one it read. A storage name in the grammar and a profile never empty, each
  *     whole (schema-enforced).
- *   - the content (kind, base_oid, disk_oid, head, stat): the node the record
- *     describes — a regular file, a link or a directory, in a look's own words
- *     (fs_occupant_t) — and what it holds, in one of two answers: the base dotta
- *     last verified it holds — a blob both sides held — with the stat of that
- *     moment; or, where none stands, the entry a load found its bytes to be at
- *     the binding's name, and the head of the binding's branch whose history
- *     held none of them there up to it, with the stat of that read — bytes no
- *     base proves, kept so a load reads them again only once disk, the binding
- *     or the head moves. The head is the head of the binding's branch a history
- *     answer was taken at, and the column beside it says which: beside disk's
- *     entry, none of its bytes stood at the name up to it; beside the base of a
- *     file or a link dotta owns whose profile no longer holds its name, every
- *     commit up to it that took the name deleted it (core/profiles.h
- *     profile_departures: DELETED) — the copy's departure, kept so a load walks
- *     that history again only once the head moves, and written by the load's
- *     flush onto the record it read, every other column kept (core/workspace.c
- *     workspace_flush). Kept as profile_departures reads a removal's action, so
- *     a table that deleted less would owe every kept head a reset. The first
- *     observation writes the node alone, the row's; the blob and the stat advance
- *     only after disk-matches-blob verification — an ownership event, which writes
- *     the node, the blob and the stat from what it established (apply's from
- *     the row it deployed or found standing, a capture's from what it read and
- *     committed: the one blob the stage wrote, never a later head's), and a
- *     learning of the content (the slow-path CMP_EQUAL; the base fast path's,
+ *   - the content (kind, base_oid): the node the record describes — a regular
+ *     file, a link or a directory, in a look's own words (fs_occupant_t) — and
+ *     its base, the blob dotta last verified it holds, one both sides held. The
+ *     first observation writes the node alone, the row's; the base advances,
+ *     its stat with it, only after disk-matches-blob verification — an ownership
+ *     event, which writes the node, the blob and the stat from what it established
+ *     (apply's from the row it deployed or found standing, a capture's from what
+ *     it read and committed: the one blob the stage wrote, never a later head's),
+ *     and a learning of the content (the slow-path CMP_EQUAL; the base fast path's,
  *     which writes the record's own pair back beside the row's binding; and the
- *     bases' ask, which confirms a blob the row's own branch held at its name
- *     or keeps the bytes unconfirmed at the view's head: core/workspace.c
- *     workspace_ask_bases), which keeps the node: it is made only onto a record
- *     of the row's kind, since a record of another node, the look having found
- *     the row's in its place, gives way to the row's first observation, where
- *     its claim can be spelled, before anything is learned onto it, and has nothing
- *     learned onto it otherwise (core/workspace.c workspace_flush) — a whole
- *     write, never a learning onto the gone node's record. No node is executable:
- *     the bit is the claim's mode, and Git's filemode the row's alone. Zero
- *     base_oid is no content confirmation — a directory, whose whole confirmed-disk
- *     record is that it was observed (a directory has no content confirmation,
- *     schema-enforced), or a file this record holds no confirmation of: one whose
- *     bytes it keeps unconfirmed, or one it only observed.
+ *     bases' ask, which confirms a blob the row's own branch held at its name:
+ *     core/workspace.c workspace_ask_bases), which keeps the node: it is made
+ *     only onto a record of the row's kind, since a record of another node, the
+ *     look having found the row's in its place, gives way to the row's first
+ *     observation, where its claim can be spelled, before anything is learned
+ *     onto it, and has nothing learned onto it otherwise (core/workspace.c
+ *     workspace_flush) — a whole write, never a learning onto the gone node's
+ *     record. No node is executable: the bit is the claim's mode, and Git's
+ *     filemode the row's alone. Zero base_oid is no content confirmation — a
+ *     directory, whose whole confirmed-disk record is that it was observed (a
+ *     directory has no content confirmation, schema-enforced), or a file this
+ *     record holds no confirmation of: one whose bytes no base proves, or one
+ *     it only observed.
+ *   - the reads (disk_oid, head, stat): how far each side was read for the record,
+ *     so that no later load reads as far again — the second kind of column (above).
+ *     Disk's is the stat behind its bytes: the base's, from the moment it was
+ *     verified; or, where none stands, that of disk_oid, the entry a load found
+ *     them to be at the binding's name. The branch's is the head: how far the
+ *     history of the binding's branch was read for this record as it stands,
+ *     finding nothing that changes it. The record says what that history was
+ *     asked: beside disk_oid, whether it held the entry at the name; on a file
+ *     or a link dotta owns, its path an orphan's, whether anything but a deletion
+ *     took the name (core/profiles.h profile_departures). An answer that changes
+ *     the record is written as that change, a base or the retire; one that read
+ *     the history whole and changes nothing moves the head, by a learning of
+ *     the content beside its entry, or alone onto the record the load read
+ *     (core/workspace.c workspace_flush), and the next load reads on from there.
+ *     So a head is never wrong for being old.
  *   - the claim (mode, owner, group): the claim dotta last saw the path stand
  *     on or put there, and so the base a difference on a claim axis is read from
  *     — disk off it the user's move, the row off it Git's claim still to bring
@@ -330,15 +327,14 @@ static inline state_stat_t state_stat_from_write(const struct stat *st) {
  *   - base_oid is non-zero iff this record holds a confirmation that disk content
  *     matched that blob. Zero is none: a directory, or a file the record never
  *     confirmed — a release forgets a confirmation with the record.
- *   - disk_oid is set only beside a head, where base_oid is zero, on a file or
- *     a link dotta never owned (schema-enforced): a finding about the record's
- *     own binding at that head, whose bytes the triple stands behind.
- *   - a head with no disk_oid is set only beside the base of a file or a link
- *     dotta owns (schema-enforced): that copy's departure, a deletion, kept at
- *     the head of the binding's branch it was asked at.
+ *   - disk_oid is set only where base_oid is zero, on a file or a link dotta
+ *     never owned, and never without the head its history was read to
+ *     (schema-enforced).
+ *   - a head is set only where a history is asked: beside disk_oid, or on a file
+ *     or a link dotta owns (schema-enforced).
  *   - a stat matching a live look of the record's kind proves, on the fast path,
- *     that disk still holds what the content names: the base, or the bytes kept
- *     unconfirmed (state_stat_matches).
+ *     that disk still holds the bytes it stands behind: base_oid's, or disk_oid's
+ *     (state_stat_matches).
  *   - the record is stale iff the view has advanced past what dotta last saw at
  *     the path: another kind than the record's, which every record names, or,
  *     where the record confirmed a blob, another blob. The pair, not the blob
@@ -386,8 +382,10 @@ typedef struct state_record {
     /* The content */
     fs_occupant_t kind;       /* The node: REGULAR, SYMLINK or DIRECTORY */
     git_oid base_oid;         /* The base: a blob both sides held, which disk was found at (zero = none) */
-    git_oid disk_oid;         /* Where none stands: the entry a read found the node's bytes to be (zero = none kept) */
-    git_oid head;             /* Beside it: its branch's head, none of them there; beside an owned base: a deletion's */
+
+    /* The reads */
+    git_oid disk_oid;         /* Where no base stands: the entry disk's bytes were found to be (zero = none) */
+    git_oid head;             /* The head its branch's history was read to, changing nothing (zero = none) */
     state_stat_t stat;        /* The triple behind base_oid, or behind disk_oid (all-zero = unusable) */
 
     /* The claim */
@@ -409,10 +407,10 @@ typedef struct state_record {
  * born only beside bytes dotta had verified or had itself written — a base, or
  * bytes kept unconfirmed — and only the writes that verify advance it (a learning
  * of the content, an ownership event), so a look that matches it is the same
- * node unwritten since — disk still holds what the content names, with nothing
- * loaded and nothing hashed. A triple that vouches for nothing (mtime 0 — never
- * confirmed, the read-derived constructor's smudge, or a node whose mtime is
- * the epoch) matches no look, which is the slow path by default.
+ * node unwritten since — disk still holds those bytes, with nothing loaded and
+ * nothing hashed. A triple that vouches for nothing (mtime 0 — never confirmed,
+ * the read-derived constructor's smudge, or a node whose mtime is the epoch)
+ * matches no look, which is the slow path by default.
  *
  * The kind is the stat's own: the record's, the node the triple was taken of. A
  * node's kind is fixed for the life of its inode, and the inode is the filesystem's

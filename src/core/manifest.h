@@ -588,9 +588,9 @@ const string_array_t *manifest_profiles(const manifest_t *manifest);
  * at, and holds it (manifest_build_profile). A profile whose branch stands and
  * claims nothing has a head and no row.
  *
- * Readers: core/workspace.h workspace_unconfirmed (the head a kept answer for
- * bytes no base proves stands at), core/workspace.c workspace_ask_bases (the
- * head each profile's history is asked back from) and workspace_ask_departures
+ * Readers: core/workspace.h workspace_unconfirmed (the head a record's history
+ * is read to where nothing is left to ask), core/workspace.c workspace_ask_bases
+ * (the head each profile's history is asked back from) and workspace_ask_departures
  * (the head an enabled profile's history is asked at for its orphans' names,
  * none where the branch is gone); cmds/sync.c sync_departure_counts (the head
  * each profile's departed files are asked at, the view after the acts'). A reader

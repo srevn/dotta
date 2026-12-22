@@ -373,8 +373,8 @@ static error_t state_initialize(sqlite3 *db) {
          * that fact: no column restates it. One path, one node, one record —
          * the PRIMARY KEY, and the node's kind a column of it. No foreign key
          * in either direction: nothing is a parent, nothing cascades. The columns
-         * are state_record_t's four groups, in its order: the key, the binding,
-         * the content, the claim, the lifecycle.
+         * are state_record_t's five groups, in its order: the key, the binding,
+         * the content, the reads, the claim, the lifecycle.
          *
          * Held by the schema:
          *   - the key is one a writer spells and C reads whole (key_spelling:
@@ -392,16 +392,15 @@ static error_t state_initialize(sqlite3 *db) {
          *     (state_kind_to_text's three texts): the executable bit is no kind,
          *     and no record describes an absence, a look not taken or a device
          *   - a directory has no content confirmation (base_oid IS NULL)
-         *   - bytes no base proves are kept as a pair, only where no blob is
-         *     confirmed, never on a directory or an owned record: disk's entry
-         *     never without the head it was asked at (disk_oid IS NULL OR head
-         *     IS NOT NULL), and only beside no base_oid, on a file or a link,
-         *     which the ownership rule below then holds to one dotta never owned
-         *   - a head without disk's entry is a departure kept, on dotta's own
-         *     file or link alone (head IS NULL OR disk_oid IS NOT NULL OR
-         *     (deployed_at > 0 AND kind != 'directory')): beside the base the
-         *     ownership rule below holds it to, never on a directory, nor on a
-         *     record dotta never owned, whose head is its entry's
+         *   - disk's entry stands only where no blob is confirmed, on a file or
+         *     a link (disk_oid IS NULL OR (base_oid IS NULL AND kind !=
+         *     'directory')), which the ownership rule below then holds to one
+         *     dotta never owned, and never without the head its history was read
+         *     to (disk_oid IS NULL OR head IS NOT NULL)
+         *   - a head stands only where a history is asked: beside disk's entry,
+         *     or on dotta's own file or link (head IS NULL OR disk_oid IS NOT
+         *     NULL OR (deployed_at > 0 AND kind != 'directory')), beside the
+         *     base the ownership rule below holds it to
          *   - a stored id is a real OID — the base, disk's entry, the head: 20
          *     bytes, never zeroblob
          *   - a link claims no mode and every other node does: (kind = 'symlink')
@@ -1562,9 +1561,9 @@ error_t state_records(
     /* Empty state (no DB file) — return empty results */
     if (!state->db) return NULL;
 
-    /* The one read (14 columns, the table's: the key, the binding, the content
-     * — the node, the three ids and the stat — the claim, the lifecycle), and
-     * the table's size in a 15th: the first row sizes the allocation */
+    /* The one read (14 columns, the table's: the key, the binding, the content,
+     * the reads, the claim, the lifecycle), and the table's size in a 15th: the
+     * first row sizes the allocation */
     const char *sql =
         "SELECT filesystem_path, storage_path, profile, kind, base_oid, disk_oid, head, "
         "stat_mtime, stat_size, stat_ino, mode, owner, \"group\", deployed_at, "
@@ -1594,8 +1593,8 @@ error_t state_records(
         /* Column layout matches the SELECT above, and state_record_t's groups:
          *   0:     the key (filesystem_path)
          *   1-2:   the binding (storage_path, profile)
-         *   3-9:   the content (kind, base_oid, disk_oid, head, stat_mtime,
-         *          stat_size, stat_ino)
+         *   3-4:   the content (kind, base_oid)
+         *   5-9:   the reads (disk_oid, head, stat_mtime, stat_size, stat_ino)
          *   10-12: the claim (mode, owner, group)
          *   13:    the lifecycle (deployed_at) */
         state_record_t *record = &records[i];
@@ -1634,15 +1633,13 @@ error_t state_records(
             return error_create(ERR_MEMORY, "Cannot read the store's database: out of memory");
         }
 
-        /* A NULL id — no base (a directory, a node only observed, bytes no base
-         * proves), no bytes kept unconfirmed, disk's entry and the head together
-         * (a base, a directory, a node only observed) — is the zero struct calloc
-         * left, no id under every layout git_oid has. A stored one is 20 bytes
-         * by CHECK, made an id by libgit2's own constructor: a copy into the
-         * struct's bytes is one only where git_oid is those bytes alone, never
-         * where it carries a type beside them, as 2.0's does. A NULL mode — a
-         * link's, by CHECK — reads 0, SQLite's integer for NULL, read only under
-         * the kind. */
+        /* A NULL id — no base, no entry kept, no history read — is the zero struct
+         * calloc left, no id under every layout git_oid has. A stored one is 20
+         * bytes by CHECK, made an id by libgit2's own constructor: a copy into
+         * the struct's bytes is one only where git_oid is those bytes alone,
+         * never where it carries a type beside them, as 2.0's does. A NULL mode
+         * — a link's, by CHECK — reads 0, SQLite's integer for NULL, read only
+         * under the kind. */
         record->kind = state_kind_from_text(kind);
         if (base) git_oid_fromraw(&record->base_oid, base);
         if (disk) git_oid_fromraw(&record->disk_oid, disk);
@@ -1718,10 +1715,10 @@ error_t state_write(state_t *state, const state_record_t *record) {
     }
     if (rc == SQLITE_OK) rc = sqlite3_bind_text(stmt, 3, record->profile, -1, SQLITE_TRANSIENT);
 
-    /* 4-10. the content: the node, where a kind with no text binds NULL, which
-     * the column refuses (state_kind_to_text); each id NULL where zero — no base,
-     * no disk's entry, no head — and otherwise the 20 bytes of the struct's id,
-     * the raw id under every layout git_oid has; the stat bound to the one set */
+    /* 4-10. the content and the reads: the node, where a kind with no text binds
+     * NULL, which the column refuses (state_kind_to_text); each id NULL where
+     * zero — no base, no disk's entry, no head — and otherwise the 20 bytes of
+     * the struct's id, the raw id under every layout git_oid has; the stat */
     if (rc == SQLITE_OK) {
         rc = sqlite3_bind_text(stmt, 4, state_kind_to_text(record->kind), -1, SQLITE_STATIC);
     }

@@ -233,100 +233,58 @@ static inline state_stat_t state_stat_from_write(const struct stat *st) {
  * The row dotta last reconciled this path against — what it deployed, or, when
  * deployed_at is 0, what it was looking at when it first observed the path —
  * and what it saw or confirmed there. One row per filesystem path, both kinds.
- * A row exists iff dotta has observed the node its kind names at the path — seen
- * standing there or put there while it was active, or captured there under a
- * claim its profile holds that a standing blob walls, the capture's record written
- * with no stamp, an orphan from its first write (cmds/add.c add_write_record):
- * there is no "never observed" row — the row's existence is the observation
- * (core/workspace.c classify_absent reads it, of the profile the record names
- * and the content it confirmed), and no column restates it.
+ * A row exists iff dotta has observed the node its kind names at the path: seen
+ * it standing there, or put it there. There is no "never observed" row — the
+ * row's existence is the observation, and no column restates it.
  *
- * Five groups of columns, one rule each. The store writes a record whole and
- * asks nothing of it (state_write), so each rule is kept where a record is built:
- * a first observation from the row the path is reconciled against and the look
- * that found its node (core/workspace.h workspace_observation, core/workspace.c
- * workspace_flush), apply's ownership events from the row and the claim axes
- * each landed (core/workspace.h workspace_anchor), add's and update's from what
- * their capture committed (cmds/add.c add_path_t, cmds/update.c update_commit_t),
- * a learning from the record the load read (core/workspace.c workspace_learning),
- * and a head read on, the record the load read with that head in it
- * (core/workspace.c workspace_flush).
- *   - the binding (profile, storage_path): the row the record follows — who
- *     deployed what — and the pair its blob was confirmed under. The row's at
- *     the first observation — a gone node's record's replacement among them —
- *     and at every ownership event (apply deploy, adoption, acknowledgement,
- *     add, update); a learning of the content writes the row's, which the content
- *     is confirmed under — a record dotta never owned takes it, its claim kept,
- *     wherever a load finds the row's content standing, read, under a stat over
- *     the row's very blob, or a directory's by its kind (core/workspace.h
- *     workspace_unlearned), so its binding names the row a load last learned
- *     its content under; one dotta owns bound to another row is never noted the
- *     content (workspace_unacknowledged) — and every other learning keeps the
- *     one it read. A storage name in the grammar and a profile never empty, each
- *     whole (schema-enforced).
+ * Five groups of columns. What each means is said here; who writes it, and when,
+ * is its writer's to say: the load's flush and apply's events (core/workspace.h
+ * workspace_load, workspace_anchor, workspace_learn), and a capture's commit
+ * (cmds/add.c add_write_record, cmds/update.c update_write_record). The store
+ * writes a record whole and asks nothing of it beyond the schema (state_write).
+ *   - the binding (profile, storage_path): the row the record follows, and the
+ *     pair its base was confirmed under. Of a record dotta owns it says who
+ *     deployed what; of one it never owned, the row a load last learned its content
+ *     under, or first saw the path under. A storage name in the grammar and a
+ *     profile never empty, each whole (schema-enforced).
  *   - the content (kind, base_oid): the node the record describes — a regular
  *     file, a link or a directory, in a look's own words (fs_occupant_t) — and
- *     its base, the blob dotta last verified it holds, one both sides held. The
- *     first observation writes the node alone, the row's; the base advances,
- *     its stat with it, only after disk-matches-blob verification — an ownership
- *     event, which writes the node, the blob and the stat from what it established
- *     (apply's from the row it deployed or found standing, a capture's from what
- *     it read and committed: the one blob the stage wrote, never a later head's),
- *     and a learning of the content (the slow-path CMP_EQUAL; the base fast path's,
- *     which writes the record's own pair back beside the row's binding; and the
- *     bases' ask, which confirms a blob the row's own branch held at its name:
- *     core/workspace.c workspace_ask_bases), which keeps the node: it is made
- *     only onto a record of the row's kind, since a record of another node, the
- *     look having found the row's in its place, gives way to the row's first
- *     observation, where its claim can be spelled, before anything is learned
- *     onto it, and has nothing learned onto it otherwise (core/workspace.c
- *     workspace_flush) — a whole write, never a learning onto the gone node's
- *     record. No node is executable: the bit is the claim's mode, and Git's
- *     filemode the row's alone. Zero base_oid is no content confirmation — a
- *     directory, whose whole confirmed-disk record is that it was observed (a
- *     directory has no content confirmation, schema-enforced), or a file this
- *     record holds no confirmation of: one whose bytes no base proves, or one
- *     it only observed.
+ *     its base, the blob dotta last verified it holds, one both sides held. No
+ *     node is executable: the bit is the claim's mode, and Git's filemode the
+ *     row's alone. Zero base_oid is no confirmation: a directory holds no bytes
+ *     to confirm, its whole confirmed-disk record that it was observed
+ *     (schema-enforced), and a file or a link can hold bytes no base proves, or
+ *     have been observed and no more.
  *   - the reads (disk_oid, head, stat): how far each side was read for the record,
  *     so that no later load reads as far again — the second kind of column (above).
  *     Disk's is the stat behind its bytes: the base's, from the moment it was
  *     verified; or, where none stands, that of disk_oid, the entry a load found
- *     them to be at the binding's name. The branch's is the head: how far the
- *     history of the binding's branch was read for this record as it stands,
- *     finding nothing that changes it. The record says what that history was
- *     asked: beside disk_oid, whether it held the entry at the name; on a file
- *     or a link dotta owns, its path an orphan's, whether anything but a deletion
- *     took the name (core/profiles.h profile_departures). An answer that changes
- *     the record is written as that change, a base or the retire; one that read
- *     the history whole and changes nothing moves the head, by a learning of
- *     the content beside its entry, or alone onto the record the load read
- *     (core/workspace.c workspace_flush), and the next load reads on from there.
- *     So a head is never wrong for being old.
+ *     them to be at the binding's name, sealed as its row's were. The branch's
+ *     is the head: how far the history of the binding's branch was read for this
+ *     record as it stands, finding nothing that changes it. The record says what
+ *     that history was asked: beside disk_oid, whether it held the entry at the
+ *     name; on a file or a link dotta owns, its path an orphan's, whether anything
+ *     but a deletion took the name (core/profiles.h profile_departures). An answer
+ *     that changes the record is written as that change, a base or the retire;
+ *     one that read the history whole and changes nothing moves the head, and
+ *     the next load reads on from there. So a head is never wrong for being old.
  *   - the claim (mode, owner, group): the claim dotta last saw the path stand
  *     on or put there, and so the base a difference on a claim axis is read from
  *     — disk off it the user's move, the row off it Git's claim still to bring
- *     (core/workspace.h workspace_claims_moved). The look's at the first
- *     observation, in a capture's words (core/metadata.h
- *     metadata_capture_ownership), the row's on each axis an ownership event's
- *     write landed, none on an ownership it did not land (core/deploy.h
- *     deploy_claims_landed), the one a capture authored at add's and update's
- *     (the claim its capture answered, core/profiles.h profile_capture_file,
- *     profile_capture_directory), and on each axis a look found disk standing
- *     on, or a fix made it stand on, the row's since (a learning of the claim)
- *     — the first observation's own agreeing axes among them, learned by the
- *     flush that writes it. It is a file orphan's reference on disk too; a
- *     directory orphan is judged by its emptiness, never its claim. A link claims
- *     no mode: its column is NULL, and every other node's is permission bits,
- *     0000–0777; an owner and a group are names, whole and never empty, NULL
- *     where the claim names none (each schema-enforced).
- *   - the lifecycle (deployed_at): the one act the record remembers, a moment
- *     or 0 (schema-enforced). It advances to now on every ownership event and a
- *     learning keeps it, 0 = dotta never put this here.
+ *     (core/workspace.h workspace_claims_moved). It is a file orphan's reference
+ *     on disk too; a directory orphan is judged by its emptiness, never its claim.
+ *     A link claims no mode: its column is NULL, and every other node's is
+ *     permission bits, 0000–0777; an owner and a group are names, whole and never
+ *     empty, NULL where the claim names none (each schema-enforced).
+ *   - the lifecycle (deployed_at): the one act the record remembers, the moment
+ *     of its last ownership event, or 0: dotta never put this here
+ *     (schema-enforced).
  *
  * Invariants:
  *   - base_oid is non-zero iff this record holds a confirmation that disk content
- *     matched that blob. Zero is none: a directory, or a file the record never
- *     confirmed — a release forgets a confirmation with the record.
+ *     matched that blob. Beside deployed_at = 0 it is a confirmation, not a
+ *     deployment; and deployed_at > 0 on a file or a link implies it, the write
+ *     that owned the node having confirmed it (schema-enforced).
  *   - disk_oid is set only where base_oid is zero, on a file or a link dotta
  *     never owned, and never without the head its history was read to
  *     (schema-enforced).
@@ -341,27 +299,10 @@ static inline state_stat_t state_stat_from_write(const struct stat *st) {
  *     alone: Git hashes a link's target exactly as it hashes a file's bytes, so
  *     one id stands behind both, and the kind is what tells them apart
  *     (core/workspace.h workspace_stale).
- *   - deployed_at > 0 on a file or a link implies a non-zero base_oid: the write
- *     that owned it confirmed it (schema-enforced). A row with a blob and
- *     deployed_at = 0 is a confirmation, not a deployment.
- *   - the blob a record carries was committed under its binding — the name, in
- *     the profile, that the record keeps — whatever that binding's row holds
- *     since. An encrypted blob is readable under no other binding (infra/content)
- *     — so the record's own binding, not the row's, is what a later load decrypts
- *     its base with (core/workspace.c workspace_compare_base). Kept where the
- *     record is built, since the store writes what it is handed: a first
- *     observation and apply's ownership events take the binding and the blob
- *     from one row, add's and update's from one capture — the name it committed
- *     under and the blob the stage wrote there — and a learning of the content
- *     from one row too, the binding written with the blob (core/workspace.c
- *     workspace_learning) — the row's own, or one the row's own branch held at
- *     the row's name, committed under that very binding (core/workspace.c
- *     workspace_ask_bases): onto the row's first observation, a record bound to
- *     the row, or one dotta never owned, and never onto one dotta owns bound to
- *     another row, whose binding only an ownership event moves (core/workspace.c
- *     workspace_analyze_file, the content's note). The bytes a record keeps
- *     unconfirmed are under its binding too: the entry they would be at its name,
- *     sealed as its row's are.
+ *   - the base was committed under the record's binding — the name, in the profile,
+ *     that the record keeps — whatever that binding's row holds since. An encrypted
+ *     blob is readable under no other (infra/content), so the record's own binding,
+ *     not the row's, is what a later load decrypts its base with.
  *
  * The binding and the claim are what an orphan (a record whose path the view
  * lacks) is measured against — the claim is a file orphan's reference on disk,

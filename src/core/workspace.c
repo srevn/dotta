@@ -1569,15 +1569,16 @@ static void workspace_analyze_file(
  * moved on after the deployment and before the path left scope, and that move
  * is not the user's edit. The record is the honest reference on every axis —
  * its kind, blob and stat for the content, its mode, owner and group for the
- * claim — the claim dotta last saw the path stand on or put there, which follows
- * every agreement a load found or a fix made (core/state.h state_record_t), so
- * a claim Git moved and disk followed while the path was active is measured as
- * the one disk stands on, not as an edit. Never what the row later came to claim,
- * after the path left scope. DIVERGENCE_STALE is therefore never written here,
- * nor DIVERGENCE_CLAIM_MOVED: the active items' analyses ask whether a claim is
- * Git's to bring, and need no second question, since apply converges every claim;
- * this analysis has no row to ask that of, and asks whether disk left the claim
- * the record holds — the question prune safety turns on.
+ * claim — the claim dotta last saw the path stand on or put there (core/state.h
+ * state_record_t), which follows every agreement a load finds or a fix makes
+ * (core/workspace.h workspace_load, workspace_learn), so a claim Git moved and
+ * disk followed while the path was active is measured as the one disk stands
+ * on, not as an edit. Never what the row later came to claim, after the path
+ * left scope. DIVERGENCE_STALE is therefore never written here, nor
+ * DIVERGENCE_CLAIM_MOVED: the active items' analyses ask whether a claim is Git's
+ * to bring, and need no second question, since apply converges every claim; this
+ * analysis has no row to ask that of, and asks whether disk left the claim the
+ * record holds — the question prune safety turns on.
  *
  * Precondition: the record carries a confirmed blob, and the look found the
  * record's own kind standing. Its one caller, workspace_measure, compares only

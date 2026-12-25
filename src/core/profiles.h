@@ -1145,7 +1145,9 @@ typedef struct {
  *     changed, every other change of either standing (sys/stage.h stage_compose)
  *     — and by its whole name there too, where the merge base and the two sides
  *     are no three files with lines: a deletion, a directory or a link among
- *     them, a file both added, one Git reads as binary, as it does every seal.
+ *     them, one Git reads as binary, as it does every seal, and a file both added,
+ *     executable where either side's is until its claim says otherwise, as an
+ *     internal file's never does.
  *
  * Then the claims, into a sheet of the draft's own. A claim the three sheets
  * hold alike is carried as it stands. One a side moved is composed from each

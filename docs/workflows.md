@@ -303,7 +303,7 @@ Where both machines committed to a profile, `dotta sync` merges the two and push
 | `--ours <path>` | the file as this machine has it, whole |
 | `--theirs <path>` | the file as the remote has it, whole |
 
-`<path>` is a file, a directory or a quoted pattern, and can be repeated. Beside `--conflicts`, a path is its exception: `dotta sync --conflicts theirs --ours ~/.zshrc` keeps your whole `.zshrc` and the remote's side of the rest. A file with no lines to combine is one side's whole under any of them: an encrypted or a binary one, a link, a file one side deleted. A permission only one machine changed stays either way, and the side not kept stays in the profile's history.
+`<path>` is a file, a directory or a quoted pattern, and can be repeated. Beside `--conflicts`, a path is its exception: `dotta sync --conflicts theirs --ours ~/.zshrc` keeps your whole `.zshrc` and the remote's side of the rest. Where there is nothing to combine, any of them keeps one side's file whole: an encrypted or a binary file, a link, a file one side deleted, or one each machine added on its own. A permission only one machine changed stays either way, and the side not kept stays in the profile's history.
 
 To settle a file by hand, edit it until it is what you want and run `dotta update`, then `dotta sync --ours <path>`: `--conflicts ours` would bring back the remote's other changes, the ones you left out among them.
 

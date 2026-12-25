@@ -605,11 +605,12 @@ error_t stage_read_tree(stage_t *st, const git_tree *tree);
  * a NUL in its first 8,000 bytes — which has no lines
  * (lib/libgit2/src/libgit2/merge_file.c merge_file__binary). The file is staged
  * under Git's filemode for the three (lib/libgit2/src/libgit2/merge.h
- * git_merge_file__best_mode), a binary one under its side's, and its bytes are
- * the commit's to write (stage_put_unwritten). Which name is composed, and by
- * which favor, is its caller's. No attribute is asked: a name one keeps from
- * every merge (-merge, binary) composes by its lines as any other does, where
- * git's own favor takes the side's file whole (lib/git/merge-ll.c ll_merge,
+ * git_merge_file__best_mode): the one a side moved, of two files added apart
+ * the executable one where either is, and a binary one's its side's; and its
+ * bytes are the commit's to write (stage_put_unwritten). Which name is composed,
+ * and by which favor, is its caller's. No attribute is asked: a name one keeps
+ * from every merge (-merge, binary) composes by its lines as any other does,
+ * where git's own favor takes the side's file whole (lib/git/merge-ll.c ll_merge,
  * ll_binary_merge).
  *
  * None is composed, and nothing moves, where a version is no regular file: a

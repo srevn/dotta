@@ -848,12 +848,11 @@ static void apply_print_deploy_skips(
 /**
  * Print the deployment preview
  *
- * What deploy will do BEFORE user confirmation, read off the verdicts: every
- * number is a verdict count, and the preview, the prompt below it and the receipt
- * after it are three sentences about the same work — "will be deployed" / "Deploy
- * N files?" / "Deployed" — differing only in tense. In a dry run this is the
- * whole of deploy's output: the verdicts are the run's decisions, and nothing
- * else is asked or done.
+ * What deploy will do, read off the verdicts: every number is a verdict count,
+ * and the preview, the question where one is owed (apply_ask) and the receipt
+ * are sentences about the same work — "will be deployed" / "deploy N files" /
+ * "Deployed" — differing only in tense. In a dry run this is the whole of deploy's
+ * output: the verdicts are the run's decisions, and nothing else is asked or done.
  *
  * A directory's verb is its verdict's occupant (deploy_convergence): created
  * where nothing stood, fixed where a directory did, replaced where a squatter
@@ -867,14 +866,14 @@ static void apply_print_deploy_skips(
  * beneath a replaced squatter is a write into an empty tree, its item a look
  * nobody took) and its item carries the conflict bits (deploy_content_conflicts,
  * CONTENT | TYPE) — reachable in a verdict only under --force, so the yellow
- * line is the forced run's counterweight to the confirmation prompt --force skips.
- * At verbose the paths are listed under their count, capped the way every preview
- * list is — one list, the glyph carrying the overwrite split: a yellow bullet
- * on exactly the rows the yellow line counted, cyan on the rest
- * (apply_print_paths's idiom — the glyph says which count the path belongs to),
- * and the replaced directories' list the discard split alike. The ancestors the
- * run may create on the way are not here: they are the mechanics of landing a
- * planned path, and the receipt names the ones it created.
+ * line is the counterweight of a run that asks nothing. At verbose the paths
+ * are listed under their count, capped the way every preview list is — one list,
+ * the glyph carrying the overwrite split: a yellow bullet on exactly the rows
+ * the yellow line counted, cyan on the rest (apply_print_paths's idiom — the
+ * glyph says which count the path belongs to), and the replaced directories'
+ * list the discard split alike. The ancestors the run may create on the way are
+ * not here: they are the mechanics of landing a planned path, and the receipt
+ * names the ones it created.
  *
  * Dotta's nodes the run replaces (deploy_preflight_t's replaces) are the third
  * destructive count, after the directories', named by their state's word as status
@@ -2537,6 +2536,116 @@ static string_array_t apply_hook_paths(
 }
 
 /**
+ * Ask whether to make the run — or answer yes where no question is owed: --force,
+ * which answers in advance; a configuration that asks none; a run that removes
+ * nothing
+ *
+ * A run removes what its previews say is replaced, cleared or pruned. What it
+ * takes unforced, landing and removing alike, Git holds as the load found it,
+ * so the question is for the path that goes, and a landing leaves its path
+ * standing. It names the run whole, its landings too, since a no leaves all of
+ * it undone.
+ */
+static output_answer_t apply_ask(
+    const dotta_ctx_t *ctx,
+    const cmd_apply_options_t *opts,
+    const deploy_preflight_t *deploy_verdicts,
+    const cleanup_preflight_t *cleanup_verdicts
+) {
+    if (opts->force || !ctx->config->confirm_destructive) {
+        return OUTPUT_ANSWER_YES;
+    }
+
+    /* A fix sets a directory's mode and owner; a replace takes the file or link
+     * that stood in its place, as the replace of dotta's node above rows does.
+     * Which of the two it is turns on a claim no screen shows, so both ask */
+    const deploy_verdicts_t *dirs = &deploy_verdicts->directories;
+    size_t converge_count = 0; size_t replace_dir_count = 0;
+
+    for (size_t i = 0; i < dirs->count; i++) {
+        switch (deploy_convergence(dirs->entries[i].occupant)) {
+            case DEPLOY_CONVERGE_CREATE:
+            case DEPLOY_CONVERGE_FIX:     converge_count++; break;
+            case DEPLOY_CONVERGE_REPLACE: replace_dir_count++; break;
+        }
+    }
+
+    const size_t deploy_count = deploy_verdicts->files.count;
+    const size_t replace_file_count = deploy_verdicts->replaces.count;
+    const size_t clear_count = deploy_verdicts->clears.count;
+    const size_t prune_file_count = cleanup_verdicts->prunable_files.count;
+    const size_t prune_dir_count = cleanup_verdicts->prunable_dirs.count;
+
+    if (replace_dir_count + replace_file_count + clear_count + prune_file_count +
+        prune_dir_count == 0) {
+        return OUTPUT_ANSWER_YES;
+    }
+
+    /* The prompt from the non-zero parts, in the previews' order — "Deploy 2
+     * files, converge 1 directory and prune 3 orphaned files?" */
+    string_array_t parts;
+    string_array_init(&parts, ctx->arena, 0);
+
+    if (deploy_count > 0) {
+        string_array_pushf(
+            &parts, "deploy %zu file%s",
+            deploy_count, deploy_count == 1 ? "" : "s"
+        );
+    }
+    if (converge_count > 0) {
+        string_array_pushf(
+            &parts, "converge %zu director%s",
+            converge_count, converge_count == 1 ? "y" : "ies"
+        );
+    }
+    if (replace_dir_count > 0) {
+        string_array_pushf(
+            &parts, "replace %zu director%s",
+            replace_dir_count, replace_dir_count == 1 ? "y" : "ies"
+        );
+    }
+    if (replace_file_count > 0) {
+        string_array_pushf(
+            &parts, "replace %zu obstructing file%s",
+            replace_file_count, replace_file_count == 1 ? "" : "s"
+        );
+    }
+    if (clear_count > 0) {
+        string_array_pushf(
+            &parts, "clear %zu overridden cop%s",
+            clear_count, clear_count == 1 ? "y" : "ies"
+        );
+    }
+    if (prune_file_count > 0) {
+        string_array_pushf(
+            &parts, "prune %zu orphaned file%s",
+            prune_file_count, prune_file_count == 1 ? "" : "s"
+        );
+    }
+    if (prune_dir_count > 0) {
+        /* One verb over both prunes, "prune 2 orphaned files and 2 orphaned
+         * directories": the last part, so nothing follows to strand it */
+        string_array_pushf(
+            &parts, "%s%zu orphaned director%s", prune_file_count > 0 ? "" : "prune ",
+            prune_dir_count, prune_dir_count == 1 ? "y" : "ies"
+        );
+    }
+
+    const char *prompt = parts.entries[0];
+    for (size_t i = 1; i < parts.count; i++) {
+        prompt = arena_str_format(
+            ctx->arena, "%s%s%s",
+            prompt, i + 1 < parts.count ? ", " : " and ", parts.entries[i]
+        );
+    }
+
+    return output_ask(
+        ctx->out, false, "%c%s?",
+        toupper((unsigned char) prompt[0]), prompt + 1
+    );
+}
+
+/**
  * Write the record of what the run did, whole or not at all
  *
  * The run's second transaction (taken back past cmd_apply's early exit) holds
@@ -3587,9 +3696,9 @@ error_t cmd_apply(const dotta_ctx_t *ctx, const cmd_apply_options_t *opts) {
      * the checkpoint committed — the adoptions and the clean reassignments, the
      * present, recorded before any hook whatever the run does next — said above,
      * and it leaves here, firing no hook, as every command's nothing-to-do exit
-     * fires none. A run with work, whatever it touches, goes on through preflight,
-     * its hooks and its question: a release or a reclaim alone is a run as a
-     * deploy is, and only the question weighs the disk (below). Nothing is written
+     * fires none. A run with work, whatever it touches, goes on through preflight
+     * and its hooks: a release or a reclaim alone is a run as a deploy is, and
+     * only the question asks what a run removes (apply_ask). Nothing is written
      * past the checkpoint, so there is nothing left to save. */
     if (deploy_plan_is_empty(deploy_plan) && cleanup_plan_is_empty(cleanup_plan)) {
         /* A run whose clean reassignments were said above has told its whole
@@ -3630,9 +3739,9 @@ error_t cmd_apply(const dotta_ctx_t *ctx, const cmd_apply_options_t *opts) {
      * dry run's "applied": the present the checkpoint committed and said above
      * it stands.
      *
-     * A preview resumes none. It executes nothing, its prompt is gated above,
-     * and the transaction it would hold across the exit below is one close_run
-     * would roll back unread — while another process's writer waited on it. */
+     * A preview resumes none: it executes nothing, and the transaction it would
+     * hold across the exit below is one close_run would roll back unread — while
+     * another process's writer waited on it. */
     if (!opts->dry_run) {
         err = state_resume(state);
         if (err) return error_wrap(err, "Nothing was deployed or pruned");
@@ -3742,111 +3851,6 @@ error_t cmd_apply(const dotta_ctx_t *ctx, const cmd_apply_options_t *opts) {
     err = hook_fire_pre(config, out, &hook_inv);
     if (err) return err;
 
-    /* Confirm before deployment if configured (unless --force or --dry-run) */
-    if (config->confirm_destructive && !opts->force && !opts->dry_run) {
-        char prompt[512];   /* Larger buffer for enhanced prompt */
-
-        /* Every number is a verdict count, and the two previews printed exactly
-         * these — so what the user consents to is what runs. Directory pruning
-         * can be the only pending action (no files move). */
-        size_t prune_file_count = cleanup_verdicts->prunable_files.count;
-        size_t prune_dir_count = cleanup_verdicts->prunable_dirs.count;
-
-        /* Compose the prompt from the non-zero parts — "Deploy 2 files, converge
-         * 1 directory, replace 1 obstructing file and prune 3 orphaned files?".
-         * No part means no act of the run touches the disk — a release, a reclaim,
-         * a row skipped — so nothing there is lost, and no consent is owed, where
-         * the pre-apply hook above fired all the same: the question weighs the
-         * disk, the hooks bracket the run. The three destructive deploy verbs
-         * reach this prompt only over dotta's own copy as it confirmed it, which
-         * Git holds and the removal loses nothing of: a squatter Git moved past
-         * (core/deploy.c deploy_preflight's type rung), dotta's node above the
-         * rows the run lands, and the copies beneath the file rows it lands
-         * (core/deploy.h deploy_clearance); any other needs --force, and --force
-         * is the consent. The replace and the clearing are deploy's acts, so
-         * their parts come before cleanup's. */
-        size_t deploy_count = deploy_verdicts->files.count;
-        size_t converge_count = deploy_verdicts->directories.count;
-        size_t replace_count = deploy_verdicts->replaces.count;
-        size_t clear_count = deploy_verdicts->clears.count;
-
-        char parts[6][64];
-        size_t part_count = 0;
-        if (deploy_count > 0) {
-            snprintf(
-                parts[part_count++], sizeof(parts[0]), "deploy %zu file%s",
-                deploy_count, deploy_count == 1 ? "" : "s"
-            );
-        }
-        if (converge_count > 0) {
-            snprintf(
-                parts[part_count++], sizeof(parts[0]), "converge %zu director%s",
-                converge_count, converge_count == 1 ? "y" : "ies"
-            );
-        }
-        if (replace_count > 0) {
-            snprintf(
-                parts[part_count++], sizeof(parts[0]), "replace %zu obstructing file%s",
-                replace_count, replace_count == 1 ? "" : "s"
-            );
-        }
-        if (clear_count > 0) {
-            snprintf(
-                parts[part_count++], sizeof(parts[0]), "clear %zu overridden cop%s",
-                clear_count, clear_count == 1 ? "y" : "ies"
-            );
-        }
-        if (prune_file_count > 0) {
-            snprintf(
-                parts[part_count++], sizeof(parts[0]), "prune %zu orphaned file%s",
-                prune_file_count, prune_file_count == 1 ? "" : "s"
-            );
-        }
-        if (prune_dir_count > 0) {
-            /* One verdict, said once: with a file part above, the verb carries
-             * across the conjunction — "prune 2 orphaned files and 2 orphaned
-             * directories" — rather than naming it twice. The directory part is
-             * always last, so nothing follows to strand the elided verb. */
-            snprintf(
-                parts[part_count++], sizeof(parts[0]), "%s%zu orphaned director%s",
-                prune_file_count > 0 ? "" : "prune ",
-                prune_dir_count, prune_dir_count == 1 ? "y" : "ies"
-            );
-        }
-
-        if (part_count > 0) {
-            /* ", " between parts, " and " before the last; six parts of at most
-             * 63 bytes fit the buffer with room to spare */
-            size_t off = 0;
-            for (size_t i = 0; i < part_count; i++) {
-                const char *sep = (i == 0) ? "" : (i + 1 == part_count) ? " and " : ", ";
-                off += (size_t) snprintf(
-                    prompt + off, sizeof(prompt) - off, "%s%s", sep, parts[i]
-                );
-            }
-            snprintf(prompt + off, sizeof(prompt) - off, "?");
-            prompt[0] = (char) toupper((unsigned char) prompt[0]);
-
-            /* Declined is the user's word, and no failure; unanswered — the input
-             * ended before a line, a cron job's closed stdin — nobody declined,
-             * and the run did not do what it was asked: its refusal, naming the
-             * key that answers in advance (--force would too, and overwrites
-             * besides) */
-            switch (output_ask(out, false, "%s", prompt)) {
-                case OUTPUT_ANSWER_YES:
-                    break;
-                case OUTPUT_ANSWER_NO:
-                    output_summary(out, OUTPUT_NORMAL, "Cancelled");
-                    return NULL;  /* Not an error - user cancelled */
-                case OUTPUT_ANSWER_NONE:
-                    return error_create(
-                        ERR_VALIDATION, "Cannot apply without a confirmation, and none was "
-                        "read; confirm_destructive = false applies without asking"
-                    );
-            }
-        }
-    }
-
     /* What the run did: nothing, until an engine runs. A dry run, and a run with
      * no deployment work, read the empty receipt — every count zero, as an empty
      * bucket of the verdicts reads (core/deploy.h, core/cleanup.h). Nothing frees
@@ -3860,8 +3864,8 @@ error_t cmd_apply(const dotta_ctx_t *ctx, const cmd_apply_options_t *opts) {
      * the record phase would acknowledge — the pending reassignments the preview
      * named — is said in the conditional, and the run's last line names the act
      * it did not do: apply's own verb, true of every act a run takes, the adoptions
-     * among them. The run that writes goes on to the two engines, then the record
-     * of what they did. */
+     * among them. The run that writes goes on to its question, the two engines,
+     * then the record of what they did. */
     if (opts->dry_run) {
         if (pending_reassignment_count > 0) {
             output_gap(out, OUTPUT_NORMAL);
@@ -3872,6 +3876,23 @@ error_t cmd_apply(const dotta_ctx_t *ctx, const cmd_apply_options_t *opts) {
         }
         output_summary(out, OUTPUT_NORMAL, "Dry run: nothing was applied");
     } else {
+        /* Declined is the user's word, and no failure; unanswered — the input
+         * ended before a line, a cron job's closed stdin — nobody declined, and
+         * the run did not do what it was asked: its refusal, naming the key that
+         * answers in advance (--force would too, and overwrites besides) */
+        switch (apply_ask(ctx, opts, deploy_verdicts, cleanup_verdicts)) {
+            case OUTPUT_ANSWER_YES:
+                break;
+            case OUTPUT_ANSWER_NO:
+                output_summary(out, OUTPUT_NORMAL, "Cancelled");
+                return NULL;  /* Not an error - user cancelled */
+            case OUTPUT_ANSWER_NONE:
+                return error_create(
+                    ERR_VALIDATION, "Cannot apply without a confirmation, and none was "
+                    "read; confirm_destructive = false applies without asking"
+                );
+        }
+
         /* Carry the verdicts out (files-only, directories-only, or mixed — one
          * call). Reporting reads the result: outcomes, never plan counts. The
          * gate is verdict truth, not plan truth — a plan whose every row was

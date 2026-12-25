@@ -1973,9 +1973,9 @@ static error_t replace_node(deploy_run_t *run, const char *path) {
  *
  * Mutation, not decision. Whether the path can land was preflight's question,
  * and the directory pass has already replaced any planned squatter above it; a
- * non-directory ancestor met here (a prompt sat in between) is a named error
- * rather than a mkdir errno. A dangling symlink is one: mkdir would report EEXIST
- * for a path that leads nowhere.
+ * non-directory ancestor met here (the world moved since) is a named error rather
+ * than a mkdir errno. A dangling symlink is one: mkdir would report EEXIST for
+ * a path that leads nowhere.
  *
  * A parent it cannot create, either arm of create_ancestor, is noted
  * (note_uncreated): the act that met the refusal carries its cause, and every
@@ -2202,8 +2202,7 @@ cleanup:
  * a new entry — its landing opened, a replace's squatter cleared (one node, the
  * one the verdict named) — and then the create-or-fix, which is idempotent: a
  * planned directory whose reality healed meanwhile is simply confirmed, and one
- * a prompt-window race turned into a symlink is refused by O_NOFOLLOW rather
- * than chmod'd through.
+ * that became a symlink since is refused by O_NOFOLLOW rather than chmod'd through.
  *
  * The directory lands at its working mode and is released to its exact recorded
  * mode by the caller's release (deploy_working_mode, deploy_release), so a recorded

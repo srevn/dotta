@@ -32,7 +32,8 @@ Hooks allow you to run custom scripts before and after dotta operations.
 
 ### `pre-apply`
 
-**When:** Before applying profiles: after apply's preview, before its question
+**When:** Before applying profiles: after apply's preview, and before its
+question, where one is owed
 **Use For:** Backing up configs, validating environment, checking disk space
 
 **Example Use Cases:**

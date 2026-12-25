@@ -54,7 +54,7 @@ dotta apply --force
 dotta apply --keep-orphans
 ```
 
-`apply` performs full synchronization: it deploys new and updated files, and prunes dotta's own unchanged copies of orphaned files — those of disabled profiles, and those deleted from their profiles.
+`apply` performs full synchronization: it deploys new and updated files, and prunes dotta's own unchanged copies of orphaned files — those of disabled profiles, and those deleted from their profiles. It asks before it removes anything; a run that only creates or updates files goes ahead.
 
 A profile, or one profile's path, ending in `@<commit>` deploys its files as that commit held them, and commits nothing. `dotta status` then lists them as changes to deploy, `dotta apply` brings the latest version back, and `dotta revert darwin:~/.config/nvim@HEAD~1` makes the old version the profile's.
 

@@ -213,9 +213,8 @@ static inline bool deploy_occupant_present(fs_occupant_t occ) {
  * The verdict's occupant decides the whole of it: nothing stood → created; a
  * directory did → fixed, converged in place, no new entry lands; anything else
  * → replaced, one node cleared and then created. One producer for the mapping
- * deploy_verdict_t documents and deploy_receipt_t's verbs derive from, so the
- * preview, the receipt, apply's record phase and the executor read one answer
- * and cannot drift. Two facts ride on it and are read as it: a new entry lands
+ * deploy_verdict_t documents and deploy_receipt_t's verbs derive from, so no
+ * two readers drift. Two facts ride on it and are read as it: a new entry lands
  * iff the convergence is not a fix (preflight's landing question, and the
  * executor's in deploy_directory: the landing it opens, and the path it notes
  * where no directory came to stand), and dotta created the directory iff the

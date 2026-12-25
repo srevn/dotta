@@ -92,8 +92,9 @@ timeout = 30
 [security]
 
 # Confirm Destructive Operations
-# Prompt for confirmation before operations that overwrite, delete or discard
-# Examples: dotta apply (overwrites files), dotta remove (deletes a profile)
+# Prompt for confirmation before dotta apply removes a file or directory, and
+# before any dotta remove or dotta revert
+# An apply that only creates or updates files asks nothing
 # Default: true
 confirm_destructive = true
 

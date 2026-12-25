@@ -28,7 +28,7 @@ auto_detect_new_files = true             # Detect new files in tracked dirs duri
 
 ```toml
 [security]
-confirm_destructive = true    # Prompt before overwrites/deletes
+confirm_destructive = true    # Prompt before apply removes a file or directory, and before any remove or revert
 confirm_new_files = true      # Prompt before adding detected new files
 ```
 

@@ -42,16 +42,16 @@
  * first; a commit's whole tree takes the index whole but the sheet's own name,
  * settled back to the base's as a merge settles it, and its sheet the copy's
  * place; dotta's own file is put beside the claims. A merge composes its tree
- * first — each name Git could not compose settled by a rule, or for the side
- * the run's paths name it for, else the rest's — then its claims, one pass a
- * kind over the three sides' sheets in step, each claim a side moved composed
- * from the three sides' words, each read over its own tree, and standing where
- * the merged tree leaves it room. The change test holds each document against
- * the one the draft opened, and the changes merge what each says moved into the
- * explicit claims the commit adds, updates and removes; and the commit, where
- * an edit moved either, prunes the sheet it carries, saves it where its claims
- * are no longer the base's, renders its message from the writer's words over
- * those changes and commits.
+ * first — each name Git could not compose settled by a rule, or for a side, its
+ * whole name where the run's paths name it, else its lines where both changed —
+ * then its claims, one pass a kind over the three sides' sheets in step, each
+ * claim a side moved composed from the three sides' words, each read over its
+ * own tree, and standing where the merged tree leaves it room. The change test
+ * holds each document against the one the draft opened, and the changes merge
+ * what each says moved into the explicit claims the commit adds, updates and
+ * removes; and the commit, where an edit moved either, prunes the sheet it carries,
+ * saves it where its claims are no longer the base's, renders its message from
+ * the writer's words over those changes and commits.
  */
 
 #include "core/profiles.h"
@@ -2147,7 +2147,7 @@ error_t profile_put_internal_file(
  * order
  *
  * Readers: profile_draft_merge, which makes it, and the statics it calls, from
- * profile_conflict_seed to profile_merge_conflicts.
+ * profile_conflict_named to profile_merge_conflicts.
  */
 typedef struct {
     profile_draft_t *draft;            /* Its draft: the stage, the base — ours — and its arena */
@@ -2161,6 +2161,40 @@ typedef struct {
     ptr_array_t file_conflicts;        /* An axis of a file's claim both sides moved apart */
     ptr_array_t directory_conflicts;   /* An axis of a directory's claim, likewise */
 } profile_merge_t;
+
+/**
+ * The side whose paths name a conflict, or PROFILE_SIDE_NONE where no path does
+ *
+ * Each side's paths are asked only where the line gave some: a NULL filter lets
+ * every path through elsewhere (infra/pathspec.h pathspec_matches), and names
+ * nothing here.
+ *
+ * Readers: profile_conflict_seed, the side the conflict is settled for; and
+ * profile_merge_settle, whether a path answered for a content, and so for the
+ * whole of its file.
+ *
+ * @param merge The merge
+ * @param conflict The conflict, by its two names and its kind
+ * @return The side, ours' where both sides' paths name it
+ */
+static profile_side_t profile_conflict_named(
+    const profile_merge_t *merge, const profile_conflict_t *conflict
+) {
+    const profile_sides_t *sides = merge->sides;
+    const char *filesystem_path = conflict->filesystem_path;
+    const char *storage_path = conflict->storage_path;
+
+    if (sides->ours &&
+        pathspec_matches(sides->ours, filesystem_path, storage_path, conflict->kind)) {
+        return PROFILE_SIDE_OURS;
+    }
+    if (sides->theirs &&
+        pathspec_matches(sides->theirs, filesystem_path, storage_path, conflict->kind)) {
+        return PROFILE_SIDE_THEIRS;
+    }
+
+    return PROFILE_SIDE_NONE;
+}
 
 /**
  * A conflict of a merge, all but its pair: its name, where the name stands here,
@@ -2192,27 +2226,18 @@ static profile_conflict_t *profile_conflict_seed(
         );
     }
 
-    /* The side whose paths name it, else the rest's. Each filter is asked only
-     * where the line gave one: a NULL one lets every path through elsewhere
-     * (infra/pathspec.h pathspec_matches), and names nothing here */
-    const profile_sides_t *sides = merge->sides;
-    profile_side_t side = sides->rest;
-    if (sides->ours &&
-        pathspec_matches(sides->ours, filesystem_path, name, kind)) {
-        side = PROFILE_SIDE_OURS;
-    } else if (sides->theirs &&
-        pathspec_matches(sides->theirs, filesystem_path, name, kind)) {
-        side = PROFILE_SIDE_THEIRS;
-    }
-
     profile_conflict_t *conflict = arena_alloc(merge->arena, sizeof(*conflict));
     *conflict = (profile_conflict_t){
         .storage_path = arena_strdup(merge->arena, name),
         .filesystem_path = filesystem_path,
         .kind = kind,
         .axis = axis,
-        .side = side,
     };
+
+    /* The side whose paths name it, else the rest's */
+    conflict->side = profile_conflict_named(merge, conflict);
+    if (conflict->side == PROFILE_SIDE_NONE) conflict->side = merge->sides->rest;
+
     return conflict;
 }
 
@@ -2330,7 +2355,7 @@ static bool profile_merge_flipped(
  *     it is;
  *   - any other is a content conflict, noted beside its side and what each side's
  *     tree holds at the name, and settled for that side once every rule is in
- *     (profile_merge_tree).
+ *     (profile_merge_settle).
  *
  * Reader: profile_merge_tree, each name in name order.
  *
@@ -2387,21 +2412,76 @@ static error_t profile_merge_name(profile_merge_t *merge, const char *name) {
 }
 
 /**
+ * A content conflict settled for its side: that side's whole name, or its lines
+ * where both sides changed
+ *
+ * A path answers for the file, so the side its path names is kept whole: what
+ * its tree holds at the name and beneath it (sys/stage.h stage_settle). The rest's
+ * side answers for what both changed: the three files composed under its favor,
+ * every other change of either side standing (stage_compose) — and its whole
+ * name too where that composes none, a deletion, a directory or a link having
+ * no lines to share.
+ *
+ * What came of it is read off the file, never off what was asked: a blob that
+ * is the side's own is its file whole, as an encrypted or a binary one always
+ * comes back, and a text the other side changed nowhere else.
+ *
+ * Reader: profile_merge_tree, each content conflict in name order.
+ *
+ * @param merge The merge, every rule in
+ * @param conflict The conflict, whose `composed` is written; one no side settles
+ *                 keeps its stages, and refuses the open
+ * @return Error or NULL on success: the settle's or the composition's own
+ */
+static error_t profile_merge_settle(
+    const profile_merge_t *merge, profile_conflict_t *conflict
+) {
+    if (conflict->side == PROFILE_SIDE_NONE) return NULL;
+
+    stage_t *stage = merge->draft->stage;
+    const char *name = conflict->storage_path;
+    const bool ours = conflict->side == PROFILE_SIDE_OURS;
+
+    /* The rest's side, by the lines both changed: the file composed, or none */
+    git_oid blob = GIT_OID_SHA1_ZERO;
+    if (profile_conflict_named(merge, conflict) == PROFILE_SIDE_NONE) {
+        error_t err = stage_compose(
+            stage,
+            name,
+            ours ? GIT_MERGE_FILE_FAVOR_OURS : GIT_MERGE_FILE_FAVOR_THEIRS,
+            &blob
+        );
+        if (err) return err;
+    }
+
+    /* A path's side, and the rest's where none composed: the whole name */
+    if (git_oid_is_zero(&blob)) {
+        return stage_settle(
+            stage, name, ours ? stage_tree(stage) : stage_theirs(stage)
+        );
+    }
+
+    conflict->composed = !git_oid_equal(
+        &blob, ours ? &conflict->entry_ours.oid : &conflict->entry_theirs.oid
+    );
+    return NULL;
+}
+
+/**
  * A merge's tree: the sheet's own name, each name Git's merge could not compose,
- * and its side's bytes at each content conflict
+ * and each content conflict settled for its side
  *
  * The sheet's own name holds the base's sheet, as every draft's index does: Git's
  * merge of it — a clean take of theirs' bytes, or its text merge — is no document
  * dotta reads, and the commit's save stands as written, the composed claims put
  * there where they are no longer the base's and its bytes kept otherwise. Then
  * each name Git could not compose, in name order, by a rule or as a content
- * conflict (profile_merge_name); and once every rule is in, each content conflict's
- * side's bytes — its entries at and beneath the name, from its tree — so a settle
- * above a name a rule composed takes the side's whole name, one beneath a name
- * settled for the other side says what stands at its own (sys/stage.h
- * stage_settle), and every claim composed after reads the tree the commit will
- * record, less an entry's executable bit, which its own claim sets
- * (profile_merge_file).
+ * conflict (profile_merge_name); and once every rule is in, each content conflict
+ * settled for its side (profile_merge_settle), so a settle above a name a rule
+ * composed takes the side's whole name, one beneath a name settled for the other
+ * side says what stands at its own (sys/stage.h stage_settle), and every claim
+ * composed after reads the tree the commit will record, less an entry's executable
+ * bit, which its own claim sets (profile_merge_file).
  *
  * Reader: profile_draft_merge, the tree before the claims.
  *
@@ -2421,16 +2501,9 @@ static error_t profile_merge_tree(profile_merge_t *merge) {
         err = profile_merge_name(merge, names.entries[i]);
     }
 
-    /* Each content conflict's bytes, from its side's tree, once every rule is
-     * in; one that stands keeps its stages, and refuses the open */
+    /* Each content conflict, settled for its side once every rule is in */
     for (size_t i = 0; !err && i < merge->content_conflicts.count; i++) {
-        const profile_conflict_t *conflict = merge->content_conflicts.entries[i];
-        if (conflict->side == PROFILE_SIDE_NONE) continue;
-
-        err = stage_settle(
-            stage, conflict->storage_path,
-            conflict->side == PROFILE_SIDE_OURS ? stage_tree(stage) : stage_theirs(stage)
-        );
+        err = profile_merge_settle(merge, merge->content_conflicts.entries[i]);
     }
 
     return err;

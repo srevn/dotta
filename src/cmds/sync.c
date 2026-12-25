@@ -926,8 +926,9 @@ static const char *sync_entry_noun(const profile_held_t *entry) {
  * Print, beneath a merge's row, the conflicts its open met: the name, and what
  * both sides moved apart there — the content, each side's entry named where the
  * two differ in what they are, or a claim's mode or ownership with each side's
- * value — then, where the open settled it, the side it keeps; LIST_LIMIT lines,
- * a count of the rest, and beneath a refusal one of those the line settles
+ * value — then, where the open settled it, the side it keeps, whole or where
+ * both changed; LIST_LIMIT lines, a count of the rest, and beneath a refusal
+ * one of those the line settles
  *
  * The open's list, in its order (core/profiles.h profile_draft_merge), in a dry
  * run's preview as in the receipt: of a merge that opened every conflict, and
@@ -979,11 +980,13 @@ static void sync_print_conflicts(output_t *out, const sync_row_t *row) {
 
         /* An open that settled each conflict — its draft standing — keeps each
          * one's side where its merge has not failed since: a preview's, or one
-         * that landed, pushed or not */
+         * that landed, pushed or not. A file that holds both sides' changes keeps
+         * it where both changed, and any other is that side's whole */
         if (row->draft && row->outcome != SYNC_OUTCOME_FAILED) {
             output_print(
-                out, OUTPUT_NORMAL, " — %s kept",
-                conflict->side == PROFILE_SIDE_OURS ? "ours" : "theirs"
+                out, OUTPUT_NORMAL, " — %s kept%s",
+                conflict->side == PROFILE_SIDE_OURS ? "ours" : "theirs",
+                conflict->composed ? " where both changed" : ""
             );
         }
         output_endline(out, OUTPUT_NORMAL);
@@ -1444,16 +1447,16 @@ static void sync_print_summary(
  * both tenses
  *
  * A merge its conflicts refused (sync_decide) calls for a side: --conflicts'
- * two words for them all, or a path's for one, said once however many rows were
- * refused: a re-run keeps whatever else the run's line said. Then each reading
- * the run keeps and says (sync_verdict), a remedy a row in the rows' order, its
- * ways out naming the row's profile and the run's remote: commits beyond a line
- * the remote deleted — deleted here too, published again, or kept under another
- * name, the one way left where the remote holds a profile beneath the name and
- * refuses its push; commits beyond a line it recreated — kept under another name,
- * the next sync taking the remote's; no branch here, the remote's deleted —
- * dropped, or the line this store last took published again; no branch on either
- * side — dropped.
+ * two words for them all, where both changed, or a path's for one file, whole,
+ * said once however many rows were refused: a re-run keeps whatever else the
+ * run's line said. Then each reading the run keeps and says (sync_verdict), a
+ * remedy a row in the rows' order, its ways out naming the row's profile and
+ * the run's remote: commits beyond a line the remote deleted — deleted here too,
+ * published again, or kept under another name, the one way left where the remote
+ * holds a profile beneath the name and refuses its push; commits beyond a line
+ * it recreated — kept under another name, the next sync taking the remote's; no
+ * branch here, the remote's deleted — dropped, or the line this store last took
+ * published again; no branch on either side — dropped.
  */
 static void sync_print_remedies(
     output_t *out, const char *remote_name, const sync_rows_t *rows
@@ -1464,8 +1467,8 @@ static void sync_print_remedies(
         if (row->conflicts.count > 0 && !row->draft) {
             output_hint(
                 out, OUTPUT_NORMAL, "Re-run this sync with --conflicts ours or "
-                "--conflicts theirs to keep that side of every conflict, or with "
-                "--ours <path> or --theirs <path> for one file"
+                "--conflicts theirs to keep that side where both changed, or with "
+                "--ours <path> or --theirs <path> to keep one file whole"
             );
             break;
         }
@@ -2041,8 +2044,8 @@ static args_want_t sync_complete(
     const dotta_ctx_t *ctx = ctx_v;
 
     if (ARGS_VALUE_IS(at, cmd_sync_options_t, conflicts)) {
-        fputs("ours\tKeep the local side of every conflict\n", out);
-        fputs("theirs\tKeep the remote's side of every conflict\n", out);
+        fputs("ours\tKeep the local side where both changed\n", out);
+        fputs("theirs\tKeep the remote's side where both changed\n", out);
         return ARGS_WANT_NONE;
     }
     if (ARGS_VALUE_IS(at, cmd_sync_options_t, ours) ||
@@ -2080,7 +2083,7 @@ static const args_opt_t sync_opts[] = {
     ARGS_STRING(
         "conflicts",       "<side>",
         cmd_sync_options_t,conflicts,
-        "Keep one side of every conflict: ours or theirs"
+        "Keep one side where both changed: ours or theirs"
     ),
     ARGS_APPEND(
         "ours",            "<path>",
@@ -2126,19 +2129,20 @@ const args_command_t spec_sync = {
         "Conflicts:\n"
         "  A merge combines changes to different files, lines and\n"
         "  permissions. Where both sides changed the same thing differently,\n"
-        "  the profile is not merged and each conflict is listed: --conflicts\n"
-        "  ours keeps the local side of every one, --conflicts theirs the\n"
-        "  remote's. --ours <path> and --theirs <path> keep that side of one\n"
-        "  file or directory, alone or beside --conflicts. The side not kept\n"
-        "  stays in the profile's history.\n",
+        "  the profile is not merged and each conflict is listed. --conflicts\n"
+        "  ours keeps the local side there, --conflicts theirs the remote's,\n"
+        "  and the file keeps what else each side changed. --ours <path> and\n"
+        "  --theirs <path> keep one side's file whole, or a directory's files,\n"
+        "  alone or beside --conflicts. An encrypted or binary file is always\n"
+        "  kept whole. The side not kept stays in the profile's history.\n",
     .examples    =
         "  %s sync                         # All enabled profiles\n"
         "  %s sync global                  # Single profile\n"
         "  %s sync global darwin           # Multiple profiles\n"
         "  %s sync -n                      # Preview without pulling or pushing\n"
         "  %s sync --no-push               # Pull and merge, push nothing\n"
-        "  %s sync --conflicts theirs      # Keep the remote's side of every conflict\n"
-        "  %s sync --ours ~/.zshrc         # Keep the local side of one file\n"
+        "  %s sync --conflicts theirs      # Keep the remote's side where both changed\n"
+        "  %s sync --ours ~/.zshrc         # Keep the local side of one file, whole\n"
         "  %s sync --theirs ~/.config/nvim # Keep the remote's side of a directory\n",
     .epilogue    =
         "See also:\n"

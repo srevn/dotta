@@ -294,9 +294,18 @@ dotta sync      # Push/pull with remote
 
 `sync` moves commits and nothing else: it neither reads nor changes the files on this machine, so an edit not yet committed with `dotta update` stays here. A file you edited that a pull also changed then reads as changed in Git and on disk, for you to decide: `dotta apply --force <path>` keeps the pulled version, `dotta update --force <path>` keeps yours. Committed first, the two edits are merged by the sync instead.
 
-Where both machines committed to a profile, `dotta sync` merges the two and pushes the merge: it combines what each changed wherever they changed different files, lines or permissions. Where both changed the same thing differently, the profile is not merged: the sync lists each conflict beneath it -- `home/.config/f (mode: 0640 ours, 0600 theirs)`, `home/.config/r (content)`, or `home/.config/r (content: file ours, none theirs)` where the remote deleted a file this machine changed -- and `--conflicts ours` keeps this machine's side of every one, `--conflicts theirs` the remote's: of a file both changed, that side's version, or its deletion. A change only one machine made, a permission or another file, stays either way, and the side not kept stays in the profile's history.
+Where both machines committed to a profile, `dotta sync` merges the two and pushes the merge: it combines what each changed wherever they changed different files, lines or permissions. Where both changed the same thing differently, the profile is not merged: the sync lists each conflict beneath it -- `home/.config/f (mode: 0640 ours, 0600 theirs)`, `home/.config/r (content)`, or `home/.config/r (content: file ours, none theirs)` where the remote deleted a file this machine changed -- until a flag names the side to keep:
 
-`--ours <path>` and `--theirs <path>` answer for one file, a directory or a quoted pattern, and can be repeated. Beside `--conflicts`, a path is its exception: `dotta sync --conflicts theirs --ours ~/.zshrc` keeps your `.zshrc` and the remote's side of the rest.
+| | what the merge keeps |
+|---|---|
+| `--conflicts ours` | this machine's side where both changed, and what else each machine changed in the file |
+| `--conflicts theirs` | the remote's side where both changed, and what else each machine changed in the file |
+| `--ours <path>` | the file as this machine has it, whole |
+| `--theirs <path>` | the file as the remote has it, whole |
+
+`<path>` is a file, a directory or a quoted pattern, and can be repeated. Beside `--conflicts`, a path is its exception: `dotta sync --conflicts theirs --ours ~/.zshrc` keeps your whole `.zshrc` and the remote's side of the rest. A file with no lines to combine is one side's whole under any of them: an encrypted or a binary one, a link, a file one side deleted. A permission only one machine changed stays either way, and the side not kept stays in the profile's history.
+
+To settle a file by hand, edit it until it is what you want and run `dotta update`, then `dotta sync --ours <path>`: `--conflicts ours` would bring back the remote's other changes, the ones you left out among them.
 
 A profile another machine deleted is deleted locally too, and one it recreated replaces the local one — unless this machine holds commits the remote never had: then the profile is kept as it stands, and the sync says how to keep those commits or let them go. An enabled profile with no local branch gets it back from the remote at the next sync; where the remote has none either, the sync says so until `dotta profile disable` drops it.
 

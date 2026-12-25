@@ -257,14 +257,14 @@ const git_oid *stage_head(const stage_t *st);
  * holds — update a capture's prior, and add its view and its prior; the file an
  * edit session opens on (cmds/ignore.c ignore_edit, ignore_modify, cmds/bootstrap.c
  * bootstrap_edit), read from the tree the session commits on; and the tree a
- * merge settles a name from for ours — its sheet's own name and a content conflict
- * settled for ours (core/profiles.c profile_merge_tree), and a name theirs changed
- * the executable bit of alone (profile_merge_name); and the tree the sheet's
- * own name is settled back from past a commit's whole tree read
- * (profile_restore_tree). Never NULL: an orphan's stage stands on the empty tree,
- * and a profile's draft — the one reader that opens one, for add — reads it as
- * a profile with nothing in it yet, no entry and no sheet. Borrowed; valid until
- * stage_free.
+ * merge settles a name from for ours — its sheet's own name (core/profiles.c
+ * profile_merge_tree), a name theirs changed the executable bit of alone
+ * (profile_merge_name), and a content conflict kept whole for ours
+ * (profile_merge_settle); and the tree the sheet's own name is settled back from
+ * past a commit's whole tree read (profile_restore_tree). Never NULL: an orphan's
+ * stage stands on the empty tree, and a profile's draft — the one reader that
+ * opens one, for add — reads it as a profile with nothing in it yet, no entry
+ * and no sheet. Borrowed; valid until stage_free.
  *
  * @param st Stage (must not be NULL)
  * @return The opened tree
@@ -276,9 +276,9 @@ const git_tree *stage_tree(const stage_t *st);
  * over no merge
  *
  * Readers: core/profiles.c profile_draft_merge, the profile at theirs; and the
- * tree a merge settles a name from for theirs (stage_settle) — a content conflict
- * settled for theirs (profile_merge_tree), and a name ours changed the executable
- * bit of alone (profile_merge_name). Borrowed; valid until stage_free.
+ * tree a merge settles a name from for theirs (stage_settle) — a name ours changed
+ * the executable bit of alone (profile_merge_name), and a content conflict kept
+ * whole for theirs (profile_merge_settle). Borrowed; valid until stage_free.
  *
  * @param st Stage (must not be NULL)
  * @return Theirs' tree, or NULL
@@ -552,11 +552,11 @@ error_t stage_conflicts(const stage_t *st, arena_t *arena, string_array_t *out);
  * as any put is where the one above put a blob in its way. A settle that fails
  * leaves the name half settled: a writer abandons the stage.
  *
- * Readers: core/profiles.c profile_merge_tree — the sheet's own name from the
- * opened tree, the base's, and each content conflict from the side it is settled
- * for — profile_merge_name, a name one side changed the executable bit of alone,
- * from the other side; and profile_restore_tree, the sheet's own name from the
- * opened tree, past a commit's whole tree read.
+ * Readers: core/profiles.c profile_merge_tree, the sheet's own name from the
+ * opened tree, the base's; profile_merge_name, a name one side changed the
+ * executable bit of alone, from the other side; profile_merge_settle, a content
+ * conflict kept whole, from its side; and profile_restore_tree, the sheet's own
+ * name from the opened tree, past a commit's whole tree read.
  *
  * @param st Stage (must not be NULL)
  * @param path Tree path (must not be NULL; canonical, see the header)
@@ -620,8 +620,10 @@ error_t stage_read_tree(stage_t *st, const git_tree *tree);
  * Nor where no conflict stands at the name, a settle above it having taken its
  * stages.
  *
- * Reader: core/profiles.c profile_merge_name, the profile's .dottaignore, by
- * the union: one it does not compose is the content conflict it is.
+ * Readers: core/profiles.c profile_merge_name, the profile's .dottaignore, by
+ * the union: one it does not compose is the content conflict it is; and
+ * profile_merge_settle, a content conflict by the favor of its side, where no
+ * path names it: one that does not compose is that side's whole name.
  *
  * @param st Stage (must not be NULL)
  * @param path Tree path (must not be NULL)

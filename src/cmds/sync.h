@@ -13,13 +13,14 @@
  * (core/profiles.h profile_draft_merge); a learned deletion takes a branch only
  * where the remote held all of it; a re-creation is taken only where the branch
  * here holds nothing beyond the old line; and a conflict refuses its row until
- * the line names a side for it, by its path or with the rest of them (--ours,
- * --theirs, --conflicts). An act that writes a branch here off the remote moves
- * its tracking ref to the remote's head after it. Then the receipt, and the
- * Manifest block over two views the live run builds itself. The files on disk
- * and the record are no part of it: apply lands what a pull brought, and update
- * commits what disk holds — and an enabled row whose profile the remote deleted
- * stays, said at every sync, until `profile disable`.
+ * the line names a side for it: by its path, that side's file whole (--ours,
+ * --theirs), or with the rest of them, that side where both changed (--conflicts).
+ * An act that writes a branch here off the remote moves its tracking ref to the
+ * remote's head after it. Then the receipt, and the Manifest block over two views
+ * the live run builds itself. The files on disk and the record are no part of
+ * it: apply lands what a pull brought, and update commits what disk holds — and
+ * an enabled row whose profile the remote deleted stays, said at every sync,
+ * until `profile disable`.
  */
 
 #ifndef DOTTA_CMD_SYNC_H

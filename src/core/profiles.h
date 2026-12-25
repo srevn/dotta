@@ -1045,6 +1045,10 @@ typedef enum {
  * What settles a merge's conflicts: the paths that name some for each side, and
  * a side for the rest (cmds/sync.c: --ours, --theirs and --conflicts)
  *
+ * A path's side is kept whole: what that side holds at the name, and nothing of
+ * the other's beside it. The rest's is kept where both sides changed, every other
+ * change of either standing. A claim's axis is one value, its side's either way.
+ *
  * A path names a conflict as it names any path, by its two names and its kind
  * (infra/pathspec.h pathspec_matches), but a side given no paths names nothing:
  * its NULL is none, where a filter that narrows a run lets every path through.
@@ -1053,9 +1057,9 @@ typedef enum {
  * filters with it, for the open.
  */
 typedef struct {
-    pathspec_t *ours;      /* The paths whose conflicts are settled for ours; NULL: none */
-    pathspec_t *theirs;    /* The paths whose conflicts are settled for theirs; NULL: none */
-    profile_side_t rest;   /* Every conflict no path names; NONE: it stands */
+    pathspec_t *ours;      /* The paths whose conflicts keep ours, whole; NULL: none */
+    pathspec_t *theirs;    /* The paths whose conflicts keep theirs, whole; NULL: none */
+    profile_side_t rest;   /* Every conflict no path names, where both changed; NONE: it stands */
 } profile_sides_t;
 
 /**
@@ -1080,8 +1084,10 @@ typedef enum {
  * as the walk decodes it over that side's own tree
  *
  * A sum type, spelled as infra/input.h input_path_t spells one: the axis says
- * which pair is set, and a reader asks it before reading either. It carries what
- * a path filter reads of any path, its two names and its kind, so the paths that
+ * which pair is set, and a reader asks it before reading either. A content settled
+ * says what came of it, never what was asked: its side's file whole, or one that
+ * holds both sides' changes, its side's where both changed. It carries what a
+ * path filter reads of any path, its two names and its kind, so the paths that
  * settle it (profile_sides_t) and the ones that name no conflict (cmds/sync.c
  * sync_print_misses) are asked of one subject.
  */
@@ -1091,6 +1097,7 @@ typedef struct {
     path_kind_t kind;                            /* The claim's; a file for the content */
     profile_axis_t axis;                         /* What both moved apart there: which pair is set */
     profile_side_t side;                         /* The side it is settled for; NONE: it stands */
+    bool composed;                               /* A content's: both sides' changes stand in it */
     union {
         struct {                                 /* PROFILE_AXIS_CONTENT */
             profile_held_t entry_ours;           /* What ours' tree holds at the name */
@@ -1133,7 +1140,12 @@ typedef struct {
  *   - the profile's ignore file holds its two sides' rules, united where Git
  *     refused them (sys/stage.h stage_compose);
  *   - any other is a content conflict, settled for its side once every rule is
- *     in: that side's bytes, its entries at and beneath the name.
+ *     in: where a path names it, by that side's whole name, its entries at and
+ *     beneath it; where the rest's side answers, by that side's lines where both
+ *     changed, every other change of either standing (sys/stage.h stage_compose)
+ *     — and by its whole name there too, where the merge base and the two sides
+ *     are no three files with lines: a deletion, a directory or a link among
+ *     them, a file both added, one Git reads as binary, as it does every seal.
  *
  * Then the claims, into a sheet of the draft's own. A claim the three sheets
  * hold alike is carried as it stands. One a side moved is composed from each
@@ -1161,12 +1173,13 @@ typedef struct {
  * so a refusal names every conflict a settled run does. Its side is the one whose
  * paths name it, else the rest's (profile_sides_t), so a path answers for a file's
  * bytes and its claim's axes alike; and it takes that side on its grain — the
- * content its bytes, an axis its value, Git's merged bytes kept. One no side
- * settles stands, and refuses the open whatever settles the others: ERR_CONFLICT,
- * "Merging profile '%s' met %zu conflict%s", each listed beside its side, and
- * no draft made. Two settled for two sides may leave no room for both — one side's
- * file at a name, the other's beneath it — and the open is then refused in the
- * stage's words, which name the two (sys/stage.h stage_settle), no conflict listed.
+ * content its file or its lines, an axis its value, Git's merged bytes kept.
+ * One no side settles stands, and refuses the open whatever settles the others:
+ * ERR_CONFLICT, "Merging profile '%s' met %zu conflict%s", each listed beside
+ * its side, and no draft made. Two settled for two sides may leave no room for
+ * both — one side's file at a name, the other's beneath it — and the open is
+ * then refused in the stage's words, which name the two (sys/stage.h stage_settle),
+ * no conflict listed.
  *
  * Every sheet is read strictly: ours' as every writer's base, in the loader's
  * words; theirs' and the merge base's by the role each plays, said by theirs'

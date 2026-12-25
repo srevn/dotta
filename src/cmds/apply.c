@@ -1461,7 +1461,9 @@ static size_t apply_print_withheld(
  * honoured, not an anomaly; the ownership is spelled as chown(1) spells it —
  * owner, owner:group, or :group — since a half the claim does not name is not
  * unknown, the owner being the invoker's and the group no change; and a symlink,
- * whose row records no mode by design, says so instead.
+ * whose row records no mode by design, says so instead. An owner this host cannot
+ * resolve is one the run did not set (core/deploy.h deploy_verdict_t), so the
+ * row names none.
  *
  * Work the run skipped is not here: the plan decided it, apply_print_withheld
  * reports it, and it must be said even on runs that never execute. A failure IS
@@ -1516,7 +1518,7 @@ static void apply_print_deploy_receipt(
                     out, OUTPUT_VERBOSE, "  {green}✓{reset} %s (symlink",
                     file->filesystem_path
                 );
-                if (file->owner || file->group) {
+                if (v->uid != (uid_t) -1 && (file->owner || file->group)) {
                     output_print(
                         out, OUTPUT_VERBOSE, ", owner: %s%s%s",
                         file->owner ? file->owner : "", file->group ? ":" : "",
@@ -1531,7 +1533,7 @@ static void apply_print_deploy_receipt(
                 out, OUTPUT_VERBOSE, "  {green}✓{reset} %s (mode: %04o",
                 file->filesystem_path, file->mode
             );
-            if (file->owner || file->group) {
+            if (v->uid != (uid_t) -1 && (file->owner || file->group)) {
                 output_print(
                     out, OUTPUT_VERBOSE, ", owner: %s%s%s",
                     file->owner ? file->owner : "", file->group ? ":" : "",
@@ -1554,7 +1556,7 @@ static void apply_print_deploy_receipt(
                 out, OUTPUT_VERBOSE, "  {green}✓{reset} %s (mode: %04o",
                 dir->filesystem_path, dir->mode
             );
-            if (dir->owner || dir->group) {
+            if (v->uid != (uid_t) -1 && (dir->owner || dir->group)) {
                 output_print(
                     out, OUTPUT_VERBOSE, ", owner: %s%s%s",
                     dir->owner ? dir->owner : "", dir->group ? ":" : "",
@@ -1593,7 +1595,7 @@ static void apply_print_deploy_receipt(
                 out, OUTPUT_VERBOSE, "  {green}✓{reset} %s (mode: %04o",
                 dir->filesystem_path, dir->mode
             );
-            if (dir->owner || dir->group) {
+            if (v->uid != (uid_t) -1 && (dir->owner || dir->group)) {
                 output_print(
                     out, OUTPUT_VERBOSE, ", owner: %s%s%s",
                     dir->owner ? dir->owner : "", dir->group ? ":" : "",
@@ -1629,13 +1631,14 @@ static void apply_print_deploy_receipt(
     if (receipt->ancestors.count > 0) {
         output_section(out, OUTPUT_VERBOSE, "Created ancestors (outside the plan)");
         for (size_t i = 0; i < receipt->ancestors.count; i++) {
-            const manifest_row_t *dir = receipt->ancestors.entries[i].verdict->item->row;
+            const deploy_verdict_t *v = receipt->ancestors.entries[i].verdict;
+            const manifest_row_t *dir = v->item->row;
 
             output_print(
                 out, OUTPUT_VERBOSE, "  {green}✓{reset} %s (mode: %04o",
                 dir->filesystem_path, dir->mode
             );
-            if (dir->owner || dir->group) {
+            if (v->uid != (uid_t) -1 && (dir->owner || dir->group)) {
                 output_print(
                     out, OUTPUT_VERBOSE, ", owner: %s%s%s",
                     dir->owner ? dir->owner : "", dir->group ? ":" : "",

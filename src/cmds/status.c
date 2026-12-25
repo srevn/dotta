@@ -476,7 +476,7 @@ static void status_print_manifest(
  */
 typedef struct {
     workspace_items_t conflicts;     /* CONFLICT and KIND: neither verb's by default */
-    workspace_items_t unconfirmed;   /* UNCONFIRMED: no base proves who moved */
+    workspace_items_t unconfirmed;   /* UNCONFIRMED: no base of its profile's proves the edit */
     workspace_items_t squatted;      /* KIND_DERIVED: one verb, and no decision */
     workspace_items_t displaced;     /* DISPLACED_*: beneath a squatter, not looked at */
     workspace_items_t unverifiable;  /* UNVERIFIABLE, and UNSCANNED: the looks that failed */
@@ -560,8 +560,8 @@ static void status_partition(
 
                     case WORKSPACE_ROUTE_UNCONFIRMED:
                         /* Neither verb's by default either, and for another reason:
-                         * no base proves who moved — its own header names both
-                         * ways out */
+                         * no base of the profile's proves the edit — its own
+                         * header names both ways out */
                         workspace_buckets_add(buckets, item, &partition->unconfirmed);
                         break;
 
@@ -686,32 +686,33 @@ static void status_print_workspace(
 ) {
     /* Section 1: Conflicts — the buckets no default verb resolves lead, each a
      * choice between disk's side and Git's, in the words the frame and the route
-     * bind (core/workspace.h divergence_type_t, workspace_route_t): content or
-     * a kind moved on both sides, or a kind no capture commits on a row a plan
-     * can hold — a rung dotta only passes through, which the user squats, has
-     * its own section below, since no flag lifts it. The header names the side
-     * that loses nothing, as git's own conflict names "git add": `update --force`
-     * commits disk's bytes into the profile each row is from, and Git keeps the
-     * other side in its history, where `apply --force` would overwrite bytes
-     * nothing else holds. It is named with the path it takes, as `apply --force`
-     * is, since a bare one takes every conflict and unconfirmed path of the run.
-     * The legend names Git's side beside it, by the tag a row leads with. `update
-     * --force` keeps disk's bytes and not its kind: a change across file and
-     * directory is a re-shaping of the tree no capture commits (core/workspace.h
-     * workspace_capturable), which update skips whatever its flags (cmds/update.c
-     * update_partition) — so a [type] row's line names `dotta remove` instead,
-     * which stops tracking the path on every machine and keeps the node, its
-     * reach said with it, since a row on this machine reads as this machine's
-     * to settle, and never `apply --force`, which replaces a directory in a blob
-     * row's way only with all it holds, its walk stopping at what no landing
-     * removes, --force included (core/deploy.c check_clearance), which status,
-     * reading no clearance, cannot tell apart. A link standing at a file row is
-     * a node the capture commits, so the [type] line says more than its row needs
-     * there (stated: the tag cannot tell the link from the directory). Every
-     * other row is a file row with a file or a link standing, whose bytes `apply
-     * --force` replaces, named with the path it lifts the skip at, since a bare
-     * one lifts every consent skip of the run, the edited copies other machines'
-     * deletions left among them. */
+     * bind (core/workspace.h divergence_type_t, workspace_route_t): an edit of
+     * the content or the kind beside a move of Git's, to either, to a claim or
+     * to the path's own profile, whose [reassigned] its line then carries; or a
+     * kind no capture commits on a row a plan can hold — a rung dotta only passes
+     * through, which the user squats, has its own section below, since no flag
+     * lifts it. The header names the side that loses nothing, as git's own conflict
+     * names "git add": `update --force` commits disk's bytes into the profile
+     * each row is from, and Git keeps the other side in its history, where `apply
+     * --force` would overwrite bytes nothing else holds. It is named with the
+     * path it takes, as `apply --force` is, since a bare one takes every conflict
+     * and unconfirmed path of the run. The legend names Git's side beside it,
+     * by the tag a row leads with. `update --force` keeps disk's bytes and not
+     * its kind: a change across file and directory is a re-shaping of the tree
+     * no capture commits (core/workspace.h workspace_capturable), which update
+     * skips whatever its flags (cmds/update.c update_partition) — so a [type]
+     * row's line names `dotta remove` instead, which stops tracking the path on
+     * every machine and keeps the node, its reach said with it, since a row on
+     * this machine reads as this machine's to settle, and never `apply --force`,
+     * which replaces a directory in a blob row's way only with all it holds,
+     * its walk stopping at what no landing removes, --force included (core/deploy.c
+     * check_clearance), which status, reading no clearance, cannot tell apart.
+     * A link standing at a file row is a node the capture commits, so the [type]
+     * line says more than its row needs there (stated: the tag cannot tell the
+     * link from the directory). Every other row is a file row with a file or a
+     * link standing, whose bytes `apply --force` replaces, named with the path
+     * it lifts the skip at, since a bare one lifts every consent skip of the
+     * run, the edited copies other machines' deletions left among them. */
     if (partition->conflicts.count > 0) {
         output_list_t *list = output_list_create(
             out, "Conflicts", "run 'dotta update --force <path>' to keep disk's"
@@ -736,26 +737,28 @@ static void status_print_workspace(
         output_list_free(list);
     }
 
-    /* Section 2: Unconfirmed paths — bytes no base proves (the route's
-     * UNCONFIRMED): disk is not the row's, and the record holds no confirmation
-     * of what stands there, nor, where it could be asked, did the row's own branch
-     * hold disk's bytes at the name (core/workspace.c workspace_ask_bases), so
-     * nothing says whose move that is — the second bucket no default verb resolves,
-     * beside the conflicts. Its title is the route's label (core/workspace.h
-     * workspace_route_t), which diff's status line says as a sentence where no
-     * title stands, so its header says the way out alone, as the Conflicts header
-     * does. Its header and its legend name the two sides as theirs do, each
-     * unqualified: every row is a file row with a regular file or a link standing
-     * — a directory row and every other kind answer at KIND, above — which a
-     * capture commits (core/workspace.h workspace_capturable) and `apply --force`
-     * replaces, named with its path. The header names disk's, the side that loses
-     * nothing, as the Conflicts header does, in the place such bytes most often
-     * want: a machine new to dotta, whose own files meet the profiles it clones,
-     * keeps them in a profile of its own, created and enabled above the others
-     * while the row's own keeps its version — where `update --force`, which takes
-     * these rows too (cmds/update.c update_partition), would commit them into
-     * the row's profile for every machine. The legend names Git's, true of every
-     * row. */
+    /* Section 2: Unconfirmed paths — bytes no base of the row's profile proves
+     * (the route's UNCONFIRMED): disk is not the row's, and the record holds no
+     * confirmation of what stands there, nor, where it could be asked, did the
+     * row's own branch hold disk's bytes at the name (core/workspace.c
+     * workspace_ask_bases); or it holds another profile's alone, of the machine's
+     * own file, which dotta found as that profile has it and never put there.
+     * So nothing says the edit is one of this profile's file — the second bucket
+     * no default verb resolves, beside the conflicts. Its title is the route's
+     * label (core/workspace.h workspace_route_t), which diff's status line says
+     * as a sentence where no title stands, so its header says the way out alone,
+     * as the Conflicts header does. Its header and its legend name the two sides
+     * as theirs do, each unqualified: every row is a file row with a regular
+     * file or a link standing — a directory row and every other kind answer at
+     * KIND, above — which a capture commits (core/workspace.h workspace_capturable)
+     * and `apply --force` replaces, named with its path. The header names disk's,
+     * the side that loses nothing, as the Conflicts header does, in the place
+     * such bytes most often want: a machine new to dotta, whose own files meet
+     * the profiles it clones, keeps them in a profile of its own, created and
+     * enabled above the others while the row's own keeps its version — where
+     * `update --force`, which takes these rows too (cmds/update.c
+     * update_partition), would commit them into the row's profile for every
+     * machine. The legend names Git's, true of every row. */
     if (partition->unconfirmed.count > 0) {
         output_list_t *list = output_list_create(
             out, "Unconfirmed paths",

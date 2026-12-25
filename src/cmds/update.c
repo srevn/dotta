@@ -209,15 +209,16 @@ typedef struct {
  * deleted deliberately does not (a deleted directory is a deletion), and the
  * deployed files split by what diverged (core/workspace.h divergence_type_t): a
  * path bit is a modification — a conflict --force took among them, its line's
- * [stale] saying Git moved too — save over bytes no base proves, which --force
- * takes into a fate of their own, their line reading as a modification's
- * (workspace_item_line); the blob bit, ENCRYPTION, a policy violation the commit
- * seals. A file with both kinds of bit is in both; a violator with nothing changed
- * on disk only among the violations — it is committed for the re-store, not for
- * a modification; and one a link stands over only in its path bit's fate — its
- * capture commits the link's target, never sealed (update_capture), which resolves
- * the violation by removing the plaintext, as a deletion's commit does. So every
- * accepted item has a fate, and a file may have two.
+ * [stale] or [reassigned] saying what Git moved — save over bytes no base proves,
+ * which --force takes into a fate of their own, their line reading as a
+ * modification's (workspace_item_line); the blob bit, ENCRYPTION, a policy
+ * violation the commit seals. A file with both kinds of bit is in both; a violator
+ * with nothing changed on disk only among the violations — it is committed for
+ * the re-store, not for a modification; and one a link stands over only in its
+ * path bit's fate — its capture commits the link's target, never sealed
+ * (update_capture), which resolves the violation by removing the plaintext, as
+ * a deletion's commit does. So every accepted item has a fate, and a file may
+ * have two.
  *
  * The lists are slices one classification fills (core/workspace.h
  * workspace_buckets_t), each in the diverged items' order, in the arena the
@@ -370,8 +371,9 @@ static void update_partition(
                     /* Both sides moved: under --force disk's, where the capture
                      * commits the node standing (workspace_capturable) — never
                      * a change across file and directory, which STALE answers
-                     * before KIND. Its fate is an edit's, its line's [stale]
-                     * saying the commit goes over a move of Git's */
+                     * before KIND. Its fate is an edit's, its line's [stale] or
+                     * [reassigned] saying which move of Git's the commit goes
+                     * over */
                     case WORKSPACE_ROUTE_KIND:
                         /* A kind no capture commits, Git having moved nothing
                          * past it: the ladder reads KIND only where
@@ -386,11 +388,11 @@ static void update_partition(
                         continue;
 
                     case WORKSPACE_ROUTE_UNCONFIRMED:
-                        /* No base proves who moved: under --force disk's, where
-                         * the capture commits the node standing — every such
-                         * row, KIND answering first, asked as its twin above
-                         * asks it. Listed apart, its line reading as a
-                         * modification's (workspace_item_line) */
+                        /* No base of the profile's proves the edit: under --force
+                         * disk's, where the capture commits the node standing —
+                         * every such row, KIND answering first, asked as its
+                         * twin above asks it. Listed apart, its line reading as
+                         * a modification's (workspace_item_line) */
                         if (opts->force && workspace_capturable(item)) {
                             workspace_buckets_add(buckets, item, &partition->unconfirmed);
                             break;
@@ -1120,7 +1122,7 @@ static void update_print_preview(
 
     /* Display modified files section — the deployed files with a path bit:
      * divergent content or metadata, a conflict --force took among them, its
-     * line's [stale] saying Git moved too */
+     * line's [stale] or [reassigned] saying what Git moved */
     if (partition->modified_files.count > 0) {
         output_list_t *list = output_list_create(
             out, "Modified files",

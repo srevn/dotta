@@ -79,16 +79,19 @@ static const char *apply_consent_label(const workspace_item_t *orphan) {
  * One producer for the two reasons --force lifts there, so a kind and an edit
  * read alike wherever they route alike: deploy keeps the decision, the route
  * the characterization (workspace_item_route). What moved is the route's — both
- * sides, Git's alone, a kind no capture commits, bytes no base proves — and the
- * capture's is the bit's, the kind first: TYPE never rides beside CONTENT, each
- * analysis ending its measure at another kind. Readers: apply_print_deploy_skips'
- * TYPE line at the row's own path, and its CONTENT line. A reader not on this
- * list is a bug.
+ * sides, Git's alone, a kind no capture commits, bytes no base proves — and two
+ * arms say more than their route: a conflict's, where Git's move is the path's
+ * own profile, whatever else of the path moved with it (core/workspace.h
+ * divergence_type_t), its row then naming both; and the capture's, by the bit,
+ * the kind first: TYPE never rides beside CONTENT, each analysis ending its measure
+ * at another kind. Readers: apply_print_deploy_skips' TYPE line at the row's
+ * own path, and its CONTENT line. A reader not on this list is a bug.
  */
 static const char *apply_route_label(const workspace_item_t *item) {
     switch (workspace_item_route(item)) {
         case WORKSPACE_ROUTE_CONFLICT:
-            return "changed in Git and on disk";
+            return workspace_reassigned(item->row, item->record, item->occupant)
+                ? "changed on disk and reassigned" : "changed in Git and on disk";
         case WORKSPACE_ROUTE_STALE:
             /* A TYPE skip's alone: dotta's own directory, which Git retyped,
              * held back by a copy beneath it that only --force removes */
@@ -354,17 +357,19 @@ static void apply_print_health(output_t *out, const scope_t *scope, const manife
  * reasons --force lifts read the row's route at its own path, a kind as an edit
  * (apply_route_label — one producer for the characterization; deploy keeps its
  * decision): modified locally, or type changed locally, where only disk moved
- * over a base, changed in Git and on disk where both sides did, unconfirmed where
- * no base proves either, a different kind where no capture commits what stands,
- * and changed in Git where Git alone moved and a copy beneath the row holds it
- * back. An UNREADABLE label reads the item's fault the same way (apply_fault_label
- * — locked, unreadable, or the plain "cannot verify"). Every skip carries its
- * row's item (deploy_skip_t), and at a row's own path the three are path rungs,
- * asked only where the ancestry did not answer, so each reads a look at that
- * path — a TYPE or a CONTENT one DEPLOYED, something standing there and no path
- * bit surviving absence, which makes the route read total here. A TYPE whose
- * clearance met a copy only --force removes names that copy after the profile,
- * and why (apply_consent_label).
+ * over a base, changed in Git and on disk where both sides did, changed on disk
+ * and reassigned where Git's half is the path's own profile — the one row that
+ * names two, from the profile whose copy was edited to the row's — unconfirmed
+ * where no base of the row's profile proves the edit, a different kind where no
+ * capture commits what stands, and changed in Git where Git alone moved and a
+ * copy beneath the row holds it back. An UNREADABLE label reads the item's fault
+ * the same way (apply_fault_label — locked, unreadable, or the plain "cannot
+ * verify"). Every skip carries its row's item (deploy_skip_t), and at a row's
+ * own path the three are path rungs, asked only where the ancestry did not answer,
+ * so each reads a look at that path — a TYPE or a CONTENT one DEPLOYED, something
+ * standing there and no path bit surviving absence, which makes the route read
+ * total here. A TYPE whose clearance met a copy only --force removes names that
+ * copy after the profile, and why (apply_consent_label).
  *
  * Dotta's node above rows the run keeps carries no row (core/deploy.h
  * deploy_skip_reason_t: its two reasons). Its PERMISSION reads the landing's
@@ -528,6 +533,15 @@ static void apply_print_deploy_skips(
                     output_colored(
                         out, row_level, OUTPUT_COLOR_RED, "(%s from ", apply_route_label(s->item)
                     );
+                    if (workspace_item_route(s->item) == WORKSPACE_ROUTE_CONFLICT &&
+                        workspace_reassigned(s->item->row, s->item->record, s->item->occupant)) {
+                        /* The reassignment the label says, from whose copy it
+                         * is. Asked of a conflict alone: a kind no capture commits
+                         * can stand over another profile's copy too, and its
+                         * line names the row's profile alone */
+                        output_print(out, row_level, "{cyan}%s{reset}", s->item->record->profile);
+                        output_colored(out, row_level, OUTPUT_COLOR_RED, " to ");
+                    }
                 }
                 output_print(out, row_level, "{cyan}%s{reset}", s->item->profile);
                 if (s->blocker.item) {
@@ -548,6 +562,12 @@ static void apply_print_deploy_skips(
                 output_colored(
                     out, row_level, OUTPUT_COLOR_RED, "(%s from ", apply_route_label(s->item)
                 );
+                if (workspace_reassigned(s->item->row, s->item->record, s->item->occupant)) {
+                    /* The same: other bytes over another profile's copy are always
+                     * that conflict */
+                    output_print(out, row_level, "{cyan}%s{reset}", s->item->record->profile);
+                    output_colored(out, row_level, OUTPUT_COLOR_RED, " to ");
+                }
                 output_print(out, row_level, "{cyan}%s{reset}", s->item->profile);
                 output_colored(out, row_level, OUTPUT_COLOR_RED, ")\n");
                 break;

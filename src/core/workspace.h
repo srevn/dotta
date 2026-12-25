@@ -193,22 +193,26 @@ typedef enum {
  * bit for both axes attributing none — and "changed in Git and on disk" where
  * the route reads both sides moved (CONFLICT, workspace_item_route): apply's
  * skip label and diff's status line, status's Conflicts header naming the way
- * out instead (cmds/status.c status_print_workspace). The words are the three-way
- * frame's: Git's side differs from what dotta last saw or left at the path —
- * the record, save the mode of a directory a run could not narrow back
- * (core/deploy.h deploy_working_mode, stated), or a first look where none stands:
- * its claim, or a blob the row's own branch held, which it found disk at. Read
- * as "a commit moved it" they are true of a move of Git's alone, and not of a
- * claim dotta never saw disk stand on, which the record cannot tell apart from
- * one Git moved once the first flush has written what the look found, nor of a
- * blob disk held when dotta first looked, which Git had moved past before it,
- * nor of an owner no host here can name (stated). The frame's other side, a move
- * of the user's said in a clause of its own, is "locally", never "here": what a
- * capture commits — "modified locally", "type changed locally", "<axes> changed
- * locally" (workspace_route_t) — a deletion's "deleted locally" on diff's status
- * line, and status's Undeployed legend, "gone locally" (cmds/status.c
- * status_print_workspace); "changed in Git and on disk" names both moves in one
- * phrase, and keeps it.
+ * out instead (cmds/status.c status_print_workspace). The one move of Git's side
+ * no bit carries, the path's own profile (workspace_reassigned), is [reassigned]
+ * on a tag, and beside an edit the same two say "changed on disk and reassigned",
+ * whatever else of the path moved with it: a profile disabled changes nothing
+ * in Git. The words are the three-way frame's: Git's side differs from what dotta
+ * last saw or left at the path — the record, save the mode of a directory a run
+ * could not narrow back (core/deploy.h deploy_working_mode, stated), or a first
+ * look where none stands: its claim, or a blob the row's own branch held, which
+ * it found disk at. Read as "a commit moved it" they are true of a move of Git's
+ * alone, and not of a claim dotta never saw disk stand on, which the record cannot
+ * tell apart from one Git moved once the first flush has written what the look
+ * found, nor of a blob disk held when dotta first looked, which Git had moved
+ * past before it, nor of an owner no host here can name, nor of what came with
+ * the path's own profile, said so wherever no edit stands beside it (stated).
+ * The frame's other side, a move of the user's said in a clause of its own, is
+ * "locally", never "here": what a capture commits — "modified locally", "type
+ * changed locally", "<axes> changed locally" (workspace_route_t) — a deletion's
+ * "deleted locally" on diff's status line, and status's Undeployed legend, "gone
+ * locally" (cmds/status.c status_print_workspace); "changed in Git and on disk"
+ * and "changed on disk and reassigned" name both moves in one phrase, and keep it.
  *
  * A path bit names its axis — CONTENT the bytes, MODE the mode, OWNERSHIP the
  * owner and group — so a mask of them can name axes where no difference is meant:
@@ -333,14 +337,15 @@ typedef enum {
  * a squatted directory" (cmds/diff.c diff_status_line, cmds/status.c
  * status_print_workspace's legend line for a displaced orphan), and where the
  * squatter is dotta's own copy the first adds its state in the squatter's own
- * words — "changed in Git", "changed in Git and on disk"; the Displaced paths
- * header, where the word is grounded, spells the squatter out instead; and apply's
- * label for a row beneath a squatter it skipped names the squatter by its path,
- * "not looked at, beneath <dir>", the squatter's own line listed above it
- * (cmds/apply.c apply_print_deploy_skips). A landing's reason is no such sentence:
- * it names the way, never the look, and apply's ANCESTOR says the squatter "is
- * not a directory" — the one line that names it where the run gives the squatter
- * no fate.
+ * words — "changed in Git", "changed in Git and on disk", the second of another
+ * profile's copy too, whose own line says "changed on disk and reassigned": the
+ * class is the route's, and names no profile (stated); the Displaced paths header,
+ * where the word is grounded, spells the squatter out instead; and apply's label
+ * for a row beneath a squatter it skipped names the squatter by its path, "not
+ * looked at, beneath <dir>", the squatter's own line listed above it (cmds/apply.c
+ * apply_print_deploy_skips). A landing's reason is no such sentence: it names
+ * the way, never the look, and apply's ANCESTOR says the squatter "is not a
+ * directory" — the one line that names it where the run gives the squatter no fate.
  *
  * Readers of the class, each through the squatter an item keeps (workspace_item_t's
  * squatter_above, whose paragraph names the readers of its presence):
@@ -956,13 +961,14 @@ static inline compare_result_t workspace_compare_confirmed(
  * workspace_type_occupant above). Of the row's kind, the record is the row's
  * own node's history, and the reassignment stands whatever the look found: a
  * copy the user edited, replaced or deleted is still the one the record names,
- * and the write that answers the row re-stamps the record under it — for a deleted
- * copy, apply's landing: absence over another profile's record reads UNDEPLOYED,
- * never the user's deletion of the row's claim (core/workspace.c classify_absent).
- * Of another kind, it is another node's — a link where the row claims a file, a
- * file where it claims a directory — reassigned only while that node stands:
- * the row's deployment then replaces dotta's own node, and the replacement is
- * the acknowledgement, the line a same-kind reassignment reads. A look that found
+ * and the write that answers the row re-stamps the record under it. Neither a
+ * deletion of that copy nor an edit of it is one of the row's file: the absence
+ * reads UNDEPLOYED, apply's to land (core/workspace.c classify_absent), and the
+ * edit CONFLICT, --force's to settle either way (workspace_item_route). Of another
+ * kind, it is another node's — a link where the row claims a file, a file where
+ * it claims a directory — reassigned only while that node stands: the row's
+ * deployment then replaces dotta's own node, and the replacement is the
+ * acknowledgement, the line a same-kind reassignment reads. A look that found
  * anything else found that node gone — the row's own kind in its place, another
  * node, or nothing — and there is nothing to reassign: the path reads as one
  * the record does not name, and where the row's own kind stands the load's flush
@@ -998,23 +1004,27 @@ static inline compare_result_t workspace_compare_confirmed(
  * Orphans: false by construction — an orphan item carries no row, so no reader
  * needs an orphan guard.
  *
- * Readers: the route table, with the item's — the diverged items list a clean
- * row that carries this through it (core/workspace.c workspace_list) — and the
- * line's DEPLOYED and UNDEPLOYED arms (workspace_item_line), with the item's;
- * diff's "acknowledged by apply" line (cmds/diff.c diff_status_line), with the
- * item's; apply's two acknowledgement loops — the writers that move the record
- * onto the row's profile — with the item's, and its pending reassignments off
- * the verdicts and its record phase, with the verdict's (cmds/apply.c cmd_apply,
- * apply_write_record). A record's WRITER asks the whole binding — profile and
- * storage path both — of the record dotta owns of the row's own node, which is
- * workspace_unacknowledged below; this is the half the screens name and the
- * receipts count. Not manifest_diff_stats_t's `reassigned`, which counts one
- * transition's own delta between two views; this is the record against the view,
- * standing from whenever it began.
+ * Readers: the route table, with the item's — a conflict beside an edit, and
+ * alone the reassignment, for which the diverged items list a clean row
+ * (core/workspace.c workspace_list) — and the line's DEPLOYED and UNDEPLOYED
+ * arms (workspace_item_line), with the item's; the words of that conflict, apply's
+ * label and the rows that name both profiles (cmds/apply.c apply_route_label,
+ * apply_print_deploy_skips) and diff's line, beside its "acknowledged by apply"
+ * of one alone (cmds/diff.c diff_status_line), with the item's; apply's two
+ * acknowledgement loops — the writers that move the record onto the row's profile
+ * — with the item's, and its pending reassignments off the verdicts and its record
+ * phase, with the verdict's (cmds/apply.c cmd_apply, apply_write_record). A
+ * record's WRITER asks the whole binding — profile and storage path both — of
+ * the record dotta owns of the row's own node, which is workspace_unacknowledged
+ * below; this is the half the screens name and the receipts count. Not
+ * manifest_diff_stats_t's `reassigned`, which counts one transition's own delta
+ * between two views; this is the record against the view, standing from whenever
+ * it began.
  *
  * The record against the view has three words, and this is the binding's — the
  * one of the three that reads the look; workspace_stale below is the content's,
- * workspace_claims_moved the claim's.
+ * workspace_claims_moved the claim's. Each is a move of Git's side, apply's to
+ * bring, and a conflict beside an edit (workspace_item_route).
  */
 static inline bool workspace_reassigned(
     const manifest_row_t *row, const state_record_t *record, fs_occupant_t occupant
@@ -1085,11 +1095,11 @@ static inline bool workspace_unacknowledged(
  * event, and the one it never owned at a learning of its content under the row,
  * which writes the row's binding with it (core/workspace.c workspace_learning).
  * So the binding of a record dotta never owned names the row a load last learned
- * its content under: what a blob it confirmed opens under, what an absence asks
- * of it (core/workspace.c classify_absent), what the verbs' reclaims and an
- * orphan's scope read of it. The whole binding, as the acknowledgement asks it;
- * a record of another kind gives way to the row's first observation instead
- * (workspace_load).
+ * its content under: what a blob it confirmed opens under, what an absence and
+ * an edit ask of it (core/workspace.c classify_absent, workspace_item_route),
+ * what the verbs' reclaims and an orphan's scope read of it. The whole binding,
+ * as the acknowledgement asks it; a record of another kind gives way to the row's
+ * first observation instead (workspace_load).
  *
  * Asked where a load finds the row's content standing with no byte read, where
  * the binding is the whole of what such a record lacks: the slow path's read
@@ -1129,12 +1139,13 @@ static inline bool workspace_unlearned(
  * classify_absent (whether the bytes an absence removed were ones dotta confirmed);
  * workspace_stale below (whether the bytes are asked at all); workspace_untouched
  * below (whether a measured copy is the one dotta confirmed); workspace_item_route
- * (whether a base proves an edit's mover: the UNCONFIRMED arm); cmds/add.c
- * add_refuse_ancestry (whether only --force replaces dotta's own link above a
- * capture, the half of workspace_untouched no measure is needed for); cmds/diff.c
- * diff_print_view (whether an absent row of a commit is a file the user had,
- * classify_absent's rule less its stale clause) and diff_vouched (the base fast
- * path's bytes, asked of a commit's row). A reader not on this list is a bug.
+ * (whether a base proves an edit's mover, and of whose file it is: the UNCONFIRMED
+ * arm); cmds/add.c add_refuse_ancestry (whether only --force replaces dotta's
+ * own link above a capture, the half of workspace_untouched no measure is needed
+ * for); cmds/diff.c diff_print_view (whether an absent row of a commit is a file
+ * the user had, classify_absent's rule less its stale clause) and diff_vouched
+ * (the base fast path's bytes, asked of a commit's row). A reader not on this
+ * list is a bug.
  */
 static inline const state_record_t *workspace_base(const state_record_t *record) {
     return record && !git_oid_is_zero(&record->base_oid) ? record : NULL;
@@ -1410,18 +1421,19 @@ typedef struct {
  *                  saying the way out alone, the noun of update's skipped count
  *                  (cmds/update.c update_print_skipped), and "unconfirmed" on
  *                  apply's skip label; the sentence is apply_consent_label's
- *                  too, of an orphan whose record confirmed no bytes: the same
- *                  fact, read off no route (cmds/apply.c)
+ *                  too, of an orphan whose record confirmed no bytes: the fact
+ *                  where no base stands at all, read off no route (cmds/apply.c)
  *   CAPTURE        what moved, by the bit, the kind first — "type changed
  *                  locally", "modified locally", "<axes> changed locally" — diff's
  *                  status line; the first two on apply's skip label, a claim
  *                  waiting on no consent
  *
  * The route is the first arm its ladder reaches (workspace_item_route), so a
- * multi-bit divergence routes under the reason the ladder meets first: the
- * content's axis is asked before the claim's, CONFLICT and STALE answering on
- * both. The values are listed where the ladder first meets them, CLEAN, the zero
- * value, first.
+ * multi-bit divergence routes under the reason the ladder meets first: of Git's
+ * three moves the content's is asked first, then the profile's, then a claim's
+ * — beside an edit each is CONFLICT, and alone the content's and a claim's are
+ * STALE, the profile's REASSIGNED. The values are listed where the ladder first
+ * meets them, CLEAN, the zero value, first.
  *
  * Deployed items only. Every other state routes trivially by the state itself
  * (DELETED → update's, UNDEPLOYED → apply's, UNTRACKED → update --include-new's,
@@ -1458,11 +1470,11 @@ typedef enum {
     WORKSPACE_ROUTE_DISPLACED_STALE,    /* … dotta's own copy Git moved past, untouched (apply) */
     WORKSPACE_ROUTE_DISPLACED_CONFLICT, /* … that copy, edited since or never confirmed (apply --force) */
     WORKSPACE_ROUTE_UNVERIFIABLE,       /* A fault — dotta could not look */
-    WORKSPACE_ROUTE_CONFLICT,           /* STALE, or CLAIM_MOVED over a base, beside CONTENT ∨ TYPE — both moved */
+    WORKSPACE_ROUTE_CONFLICT,           /* STALE, a reassignment or CLAIM_MOVED, beside CONTENT ∨ TYPE — both moved */
     WORKSPACE_ROUTE_STALE,              /* STALE ∨ CLAIM_MOVED alone — Git moved, disk did not */
     WORKSPACE_ROUTE_KIND,               /* TYPE alone no capture commits, a row a plan can hold */
     WORKSPACE_ROUTE_KIND_DERIVED,       /* … on a rung dotta only passes through — never planned */
-    WORKSPACE_ROUTE_UNCONFIRMED,        /* CONTENT ∨ TYPE over no base for the bytes — neither verb's by default */
+    WORKSPACE_ROUTE_UNCONFIRMED,        /* CONTENT ∨ TYPE over no base of its profile's — neither verb's by default */
     WORKSPACE_ROUTE_CAPTURE,            /* Any other divergence — update's to commit */
     WORKSPACE_ROUTE_REASSIGNED          /* No divergence; the record names another profile */
 } workspace_route_t;
@@ -1477,9 +1489,11 @@ typedef enum {
  * the live record means). The route is asked over two records — the load's list
  * before its flush (core/workspace.c workspace_list), every screen after it —
  * and answers alike over both: the flush gives a base to no item carrying CONTENT
- * or TYPE, nor takes one from it, and moves no owned record's binding
+ * or TYPE, nor takes one from it, and moves no binding a rung reads — never an
+ * owned record's, nor, beside either bit, that of a record holding a base
  * (core/workspace.c workspace_flush, workspace_learning). No syscall, no options;
- * the first rung that answers wins, the content's axis asked before the claim's:
+ * the first rung that answers wins, Git's three moves asked in turn, the content's,
+ * the profile's, a claim's:
  *
  *   displaced, TRACKED       DISPLACED_TRACKED — the user's squatter a tracked
  *                            row claims stands above the path, so nothing there
@@ -1568,24 +1582,45 @@ typedef enum {
  *                            row is the subject and manifest_is_derived is the
  *                            whole test — the kind gating the read inside it, a
  *                            file row's tracked field being a don't-care.
- *   CONTENT ∨ TYPE           UNCONFIRMED — disk is not the row's, and dotta holds
- *     over no base           no confirmation of what stands there (workspace_base:
- *                            no record, or one that confirmed no bytes), nor,
- *                            where it could be asked, did the row's own branch
- *                            hold disk's bytes at the name — asked before the
- *                            route is read, its answer kept (core/workspace.c
- *                            workspace_ask_bases), a blob it held reading STALE
- *                            above: nothing proves the user moved, nor that Git
- *                            did, and no default rests on what is not known. A
- *                            plain update skips it — its capture would commit
- *                            bytes nobody has shown are the user's over the
- *                            profile's — and apply skips it, as it skips any
- *                            edit, since they may be bytes Git lacks: apply --force
- *                            keeps Git's, update --force keeps disk's, into the
- *                            profile the row is from — and a new profile's add
- *                            keeps them in a profile of their own, the place a
- *                            machine new to dotta most often wants and the one
- *                            the screens name (cmds/status.c
+ *   CONTENT ∨ TYPE over      CONFLICT — the path is this profile's now, and what
+ *     another profile's      was edited is the copy dotta put there for another
+ *     copy                   (workspace_reassigned): Git's side moved, by its
+ *                            profile and not its version, and disk moved too.
+ *                            The edit is of that copy and none of this profile's
+ *                            file, as a deletion of it is none (core/workspace.c
+ *                            classify_absent), until an apply has brought the
+ *                            path — whether or not the two profiles hold one
+ *                            text, STALE having answered above where they do
+ *                            not. The profile alone is asked, as the deletion
+ *                            asks it: a copy under another of this profile's
+ *                            names is its own. A kind no capture commits has
+ *                            answered at KIND, and the ways out are the conflict's,
+ *                            above, either of which leaves the copy this profile's.
+ *   CONTENT ∨ TYPE over      UNCONFIRMED — disk is not the row's, and dotta holds
+ *     no base of this        no confirmation of this profile's file there. Where
+ *     profile's              no base stands at all (workspace_base: no record,
+ *                            or one that confirmed no bytes), the row's own branch,
+ *                            where it could be asked, held disk's bytes nowhere
+ *                            at the name — asked before the route is read, its
+ *                            answer kept (core/workspace.c workspace_ask_bases),
+ *                            a blob it held reading STALE above — so nothing
+ *                            proves the user moved, nor that Git did. Where the
+ *                            base is another profile's, of a file dotta never
+ *                            put there, a load found the machine's own file as
+ *                            that profile has it and none has as this one does:
+ *                            the edit is the user's, and nothing proves it one
+ *                            of this profile's file — the branch unasked, so an
+ *                            older version of this profile's put there by hand
+ *                            reads here too (stated). No default rests on what
+ *                            is not known. A plain update skips it — its capture
+ *                            would commit bytes nobody has shown are the user's
+ *                            over the profile's — and apply skips it, as it skips
+ *                            any edit, since they may be bytes Git lacks: apply
+ *                            --force keeps Git's, update --force keeps disk's,
+ *                            into the profile the row is from — and a new profile's
+ *                            add keeps them in a profile of their own, the place
+ *                            a machine new to dotta most often wants and the
+ *                            one the screens name (cmds/status.c
  *                            status_print_workspace, cmds/apply.c
  *                            apply_print_deploy_skips). A kind a capture commits
  *                            (file ↔ symlink on a file row) reads here too, every
@@ -1595,21 +1630,23 @@ typedef enum {
  *                            "changed in Git and on disk".
  *   CLAIM_MOVED beside       CONFLICT — a claim Git's to bring (divergence_type_t:
  *     CONTENT ∨ TYPE         moved past the record's, or naming an owner this host
- *                            cannot resolve) beside an edit a base proves the
- *                            user's: update would commit disk's claim over it,
- *                            and apply would overwrite the edit — neither verb's
- *                            by default, as above. TYPE never rides beside a
- *                            claim bit — each analysis asks the claim only of a
- *                            look at the row's own kind — so the mask is the
- *                            content rung's, the two read as one rule.
+ *                            cannot resolve) beside an edit a base of this
+ *                            profile's proves the user's: update would commit
+ *                            disk's claim over it, and apply would overwrite
+ *                            the edit — neither verb's by default, as above.
+ *                            TYPE never rides beside a claim bit — each analysis
+ *                            asks the claim only of a look at the row's own kind
+ *                            — so the mask is the content rung's, the two read
+ *                            as one rule.
  *   CLAIM_MOVED alone        STALE — a claim Git's to bring that disk has not
  *                            followed, the content unmoved: apply's, whatever
  *                            claims of the user's ride beside it. A claim naming
  *                            an owner this host cannot resolve reads here too:
  *                            no run here brings it, and apply is the verb that
  *                            says why every time it is run.
- *   any other divergence     CAPTURE — the user's own, an edit a base proves or
- *                            a claim Git did not move: update's to commit. A
+ *   any other divergence     CAPTURE — the user's own, an edit a base of this
+ *                            profile's proves or a claim Git did not move, over
+ *                            another profile's copy too: update's to commit. A
  *                            file row's file ↔ symlink over a base Git did not
  *                            move stays here: the capture commits the new kind.
  *   none, record disagrees   REASSIGNED — a pending reassignment apply

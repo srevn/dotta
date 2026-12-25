@@ -95,7 +95,7 @@ dotta update --force ~/.bashrc
 dotta update -m "Update shell config"
 ```
 
-A plain `update` leaves alone a file that changed both on disk and in its profile -- a pull over an edit you had not committed -- and one dotta has not confirmed, such as a file this machine already had: `dotta status` lists them under Conflicts and Unconfirmed paths. `dotta apply --force <path>` takes the profile's version; `dotta update --force <path>` keeps yours, its permissions and owner with it, in the profile `dotta status` names. It never commits a file only the profile changed -- `dotta apply` brings that one to you -- nor one that became a directory or the other way round.
+A plain `update` leaves alone a file you edited whose profile changed too -- a pull brought another version, or another profile took the file over, since your last `dotta apply` -- and one dotta has not confirmed, such as a file this machine already had: `dotta status` lists them under Conflicts and Unconfirmed paths. `dotta apply --force <path>` takes the profile's version; `dotta update --force <path>` keeps yours, its permissions and owner with it, in the profile `dotta status` names. It never commits a file only the profile changed -- `dotta apply` brings that one to you -- nor one that became a directory or the other way round.
 
 To delete a file everywhere, delete it and run `dotta update`: see [Removing Files](#removing-files).
 

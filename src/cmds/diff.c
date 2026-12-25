@@ -151,21 +151,30 @@ static const char *diff_status_line(
 
         case WORKSPACE_ROUTE_CONFLICT:
             /* Both sides moved: the user's bytes or kind beside a move Git made,
-             * to the bytes, the kind or a claim — in the frame's words
-             * (core/workspace.h divergence_type_t), as apply's skip label says
-             * it. Upstream its --force is qualified: a directory in a blob row's
-             * way goes only with all it holds (core/deploy.c check_clearance) */
+             * to the bytes, the kind, a claim or the path's own profile — in
+             * the frame's words (core/workspace.h divergence_type_t), as apply's
+             * skip label says it, the profile's first, whatever else of the path
+             * moved with it. Upstream its --force is qualified: a directory in
+             * a blob row's way goes only with all it holds (core/deploy.c
+             * check_clearance). The user's edit is listed downstream too, which
+             * a plain update refuses, its capture committing disk over the move
+             * Git made: the --force that commits it where the capture commits
+             * the node standing (core/workspace.h workspace_capturable) — exact
+             * for the one row — and update's skip where none does, a change across
+             * file and directory */
+            if (workspace_reassigned(item->row, item->record, item->occupant)) {
+                if (direction == DIFF_UPSTREAM) {
+                    return "changed on disk and reassigned (apply --force <path> keeps Git's, "
+                           "a directory only if all dotta's)";
+                }
+                return workspace_capturable(item)
+                       ? "changed on disk and reassigned (update --force <path> keeps disk's)"
+                       : "changed on disk and reassigned (update skips it)";
+            }
             if (direction == DIFF_UPSTREAM) {
                 return "changed in Git and on disk (apply --force <path> keeps Git's, "
                        "a directory only if all dotta's)";
             }
-
-            /* The user's edit is listed downstream too, which a plain update
-             * refuses, its capture committing disk over the move Git made: the
-             * --force that commits it where the capture commits the node standing
-             * (core/workspace.h workspace_capturable) — exact for the one row —
-             * and update's skip where none does, a change across file and
-             * directory */
             return workspace_capturable(item)
                    ? "changed in Git and on disk (update --force <path> keeps disk's)"
                    : "changed in Git and on disk (update skips it)";
@@ -218,19 +227,20 @@ static const char *diff_status_line(
                    "('dotta update <dir>' re-derives it)";
 
         case WORKSPACE_ROUTE_UNCONFIRMED:
-            /* Bytes no base proves: disk is not the row's, and dotta holds no
-             * confirmation of what stands there, nor, where it could be asked,
-             * did the row's own branch hold disk's bytes at the name
-             * (core/workspace.c workspace_ask_bases), so no default's sentence
-             * is true of it — apply overwrites it only under --force, and update
-             * commits it only under its own. Both directions, in the words status's
-             * Unconfirmed header says it; each --force unqualified, as status's
-             * Unconfirmed legend line names Git's: a file row with a file or a
-             * link standing, a node the capture commits (core/workspace.h
-             * workspace_capturable), KIND answering first. Downstream names
-             * update's own --force, the verb this direction previews, where
-             * status's header names the screens' example for such bytes, a profile
-             * of its own */
+            /* Bytes no base of the row's profile proves: disk is not the row's,
+             * and dotta holds no confirmation of what stands there, nor, where
+             * it could be asked, did the row's own branch hold disk's bytes at
+             * the name (core/workspace.c workspace_ask_bases); or it holds another
+             * profile's alone, of a file it never put there. So no default's
+             * sentence is true of it — apply overwrites it only under --force,
+             * and update commits it only under its own. Both directions, in the
+             * words status's Unconfirmed header says it; each --force unqualified,
+             * as status's Unconfirmed legend line names Git's: a file row with
+             * a file or a link standing, a node the capture commits
+             * (core/workspace.h workspace_capturable), KIND answering first.
+             * Downstream names update's own --force, the verb this direction
+             * previews, where status's header names the screens' example for
+             * such bytes, a profile of its own */
             return direction == DIFF_UPSTREAM
                    ? "not confirmed by dotta (apply --force <path> keeps Git's)"
                    : "not confirmed by dotta (update --force <path> keeps disk's)";

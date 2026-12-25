@@ -1015,13 +1015,14 @@ static error_t workspace_compare_base(
  * the row's stands, the kind being the content's axis across kinds. Each is a
  * verdict in its own right — STALE without CONTENT is apply-side work that
  * overwrites nothing of the user's; CONTENT without STALE is a local edit Git
- * has not raced where a base confirmed the bytes, and over none, bytes neither
- * verb takes by default (core/workspace.h workspace_item_route, UNCONFIRMED);
- * both together is a conflict. Over no base the bytes have a second witness,
- * the row's own branch, asked of them once the join is done: a blob it held at
- * the row's name is a base both sides held, and the verdict STALE
- * (workspace_ask_bases), the answer kept either way, so the bytes a load kept
- * unconfirmed are read again only once disk, the binding or the head moves.
+ * has not raced where a base of the row's profile confirmed the bytes, and over
+ * none, bytes neither verb takes by default (core/workspace.h workspace_item_route:
+ * UNCONFIRMED, or a reassignment's conflict, below); both together is a conflict.
+ * Over no base the bytes have a second witness, the row's own branch, asked of
+ * them once the join is done: a blob it held at the row's name is a base both
+ * sides held, and the verdict STALE (workspace_ask_bases), the answer kept either
+ * way, so the bytes a load kept unconfirmed are read again only once disk, the
+ * binding or the head moves.
  *
  * The claim's verdict is one question per axis (workspace_analyze_claim): does
  * Git's side hold it otherwise than the record of this node, or did no record
@@ -1035,16 +1036,17 @@ static error_t workspace_compare_base(
  * who deployed the disk content, the row says who owns the path now, and the
  * two differing is a state — "disk holds what A deployed; B owns the path now"
  * — that apply acknowledges by rewriting the record (the adoption loop for a
- * clean row, the deployment itself for a stale one). Only an owned record
- * qualifies: an observed or confirmed record that dotta never deployed names
- * the row a load last learned its content under, or first saw the path under,
- * never a deployer — this analysis's notes move it onto the row (core/workspace.h
- * workspace_unlearned) — and apply adopts such a path rather than acknowledging
- * it. And across kinds only while the look finds the record's own node standing
- * — that is when disk holds what A deployed (workspace_reassigned). No bit of
- * this verdict says so: the route reads it off the item's sources and look, and
- * a clean reassignment is among the diverged items by that reading alone
- * (workspace_list).
+ * clean row, the deployment itself for a stale one), and that makes an edit of
+ * the content a conflict, one of A's file and none of B's (core/workspace.h
+ * workspace_item_route). Only an owned record qualifies: an observed or confirmed
+ * record that dotta never deployed names the row a load last learned its content
+ * under, or first saw the path under, never a deployer — this analysis's notes
+ * move it onto the row (core/workspace.h workspace_unlearned) — and apply adopts
+ * such a path rather than acknowledging it. And across kinds only while the look
+ * finds the record's own node standing — that is when disk holds what A deployed
+ * (workspace_reassigned). No bit of this verdict says so: the route reads it
+ * off the item's sources and look, and a clean reassignment is among the diverged
+ * items by that reading alone (workspace_list).
  *
  * The blob bit, ENCRYPTION (workspace.h, divergence_type_t), is settled here
  * too, once per row, from the row and the config alone: row->encrypted is byte
@@ -1164,16 +1166,17 @@ static void workspace_analyze_file(
      * When ours ≠ theirs: CONTENT iff user_edited — TYPE where ours is another
      * kind than theirs — and STALE iff git_moved. STALE without CONTENT means
      * "overwrite loses nothing"; CONTENT without STALE means "Git has not moved
-     * since dotta last saw it"; both means both sides moved. Disk is at the base
-     * where it is the node dotta last saw there: a file or a link by its confirmed
-     * pair — the stat, or a read — and a directory by its kind alone, since it
-     * holds no bytes. Where the record confirmed no bytes, nothing says disk's
-     * are the ones dotta saw: any difference from theirs is CONTENT, or TYPE
-     * across kinds, whose mover no base proves (core/workspace.h
-     * workspace_item_route, UNCONFIRMED), beside Git's move where the record is
-     * of another kind — save the row's own branch, asked of the bytes once the
-     * join is done, whose blob at the name is a base both sides held
-     * (workspace_ask_bases).
+     * the content since dotta last saw it" — whose file it saw, no bit says and
+     * the route asks (core/workspace.h workspace_item_route); both means both
+     * sides moved. Disk is at the base where it is the node dotta last saw there:
+     * a file or a link by its confirmed pair — the stat, or a read — and a
+     * directory by its kind alone, since it holds no bytes. Where the record
+     * confirmed no bytes, nothing says disk's are the ones dotta saw: any
+     * difference from theirs is CONTENT, or TYPE across kinds, whose mover no
+     * base proves (core/workspace.h workspace_item_route, UNCONFIRMED), beside
+     * Git's move where the record is of another kind — save the row's own branch,
+     * asked of the bytes once the join is done, whose blob at the name is a base
+     * both sides held (workspace_ask_bases).
      *
      * Source of truth for the base: the record (the path_records row). No record
      * is no base, and nothing for Git to have moved past — and where it holds
@@ -1428,13 +1431,13 @@ static void workspace_analyze_file(
              * record bound to the row keeps its own, and one dotta never owned
              * takes the row's — on such a record the binding names the row a
              * load last learned its content under, which its blob opens under
-             * and an absence asks of it (classify_absent), and no reassignment
-             * reads one (core/workspace.h workspace_reassigned,
-             * workspace_unlearned). A record dotta owns, bound to another row,
-             * is the reassignment or the rename an ownership event moves onto
-             * this row: no learning moves it, so it takes the slow path on every
-             * load until apply's acknowledgement does, the stat above riding
-             * that ownership event. */
+             * and an absence and an edit ask of it (classify_absent,
+             * core/workspace.h workspace_item_route), and no reassignment reads
+             * one (workspace_reassigned, workspace_unlearned). A record dotta
+             * owns, bound to another row, is the reassignment or the rename an
+             * ownership event moves onto this row: no learning moves it, so it
+             * takes the slow path on every load until apply's acknowledgement
+             * does, the stat above riding that ownership event. */
             if (!workspace_unacknowledged(row, record)) {
                 item->confirmation |= DIVERGENCE_CONTENT;
             }
@@ -1517,10 +1520,10 @@ static void workspace_analyze_file(
              * is both sides moved: TYPE, the kind a capture would commit, beside
              * STALE, the move it would commit over (the route's CONFLICT). No
              * record, or one Git did not move past, is TYPE alone: the user's
-             * kind where a base confirmed the node's bytes, and where none did
-             * a kind no base attributes (the route's UNCONFIRMED, for the pair
-             * a capture commits). One question, asked under the record's own
-             * kind, whichever path asked it.
+             * kind where a base confirmed the node's bytes, of whichever profile's
+             * file the route asks, and where none did a kind no base attributes
+             * (the route's UNCONFIRMED, for the pair a capture commits). One
+             * question, asked under the record's own kind, whichever path asked it.
              *
              * Either way the look stands at another kind than the row's, so the
              * claim is not asked of it; the sources ride along, the same shape
@@ -3736,29 +3739,30 @@ static void workspace_list(workspace_t *ws) {
  * the one it was confirmed under, which the record takes with it. It is the one
  * learning that writes a binding, the binding naming the row a load last learned
  * the content under: what an encrypted blob opens under, and what an absence
- * asks of the record (classify_absent); a record whose binding names who deployed
- * what — one dotta owns, bound to another row, which an acknowledgement owes
- * the row — is never noted the content (workspace_analyze_file). The mode
- * (DIVERGENCE_MODE) and the owner and group (DIVERGENCE_OWNERSHIP) are the row's
- * claim, written under the binding the record holds: a base a confirmation left
- * under another binding opens under that one alone. Every other column is the
- * one it is written onto — the node and the stamp of the record handed in, and
- * its binding wherever the content is not learned. So a learning of the claim
- * alone writes the content back as the record holds it — over no base, the entry
- * and the head an earlier load kept, where this one's ask kept none (an unread
- * history, a refused capture) — which a load believes only where disk returns
- * to its triple, as it would the record unwritten. The node needs no word of
- * the row's: every learning is written onto a record of the row's kind, since a
- * record of another kind gives way to the row's first observation before anything
- * is learned onto it, or, where the observation cannot be spelled or does not
- * take its place, has nothing learned onto it (workspace_flush), so the content
- * is confirmed as the node that record already names. A learning of the content
- * keeps one of the two: a base, a blob Git holds and never zero — the row's, or
- * one the row's own branch held at its name — or bytes no base proves with their
- * head, every note over no base being completed by the bases' ask before the
- * flush reads it, or dropped (workspace_ask_bases). Save a directory's, whose
- * whole content is its kind: its learning writes the binding alone, beside no
- * id and an unset stat (workspace_analyze_directory).
+ * and an edit ask of the record (classify_absent, core/workspace.h
+ * workspace_item_route); a record whose binding names who deployed what — one
+ * dotta owns, bound to another row, which an acknowledgement owes the row — is
+ * never noted the content (workspace_analyze_file). The mode (DIVERGENCE_MODE)
+ * and the owner and group (DIVERGENCE_OWNERSHIP) are the row's claim, written
+ * under the binding the record holds: a base a confirmation left under another
+ * binding opens under that one alone. Every other column is the one it is written
+ * onto — the node and the stamp of the record handed in, and its binding wherever
+ * the content is not learned. So a learning of the claim alone writes the content
+ * back as the record holds it — over no base, the entry and the head an earlier
+ * load kept, where this one's ask kept none (an unread history, a refused capture)
+ * — which a load believes only where disk returns to its triple, as it would
+ * the record unwritten. The node needs no word of the row's: every learning is
+ * written onto a record of the row's kind, since a record of another kind gives
+ * way to the row's first observation before anything is learned onto it, or,
+ * where the observation cannot be spelled or does not take its place, has nothing
+ * learned onto it (workspace_flush), so the content is confirmed as the node
+ * that record already names. A learning of the content keeps one of the two: a
+ * base, a blob Git holds and never zero — the row's, or one the row's own branch
+ * held at its name — or bytes no base proves with their head, every note over
+ * no base being completed by the bases' ask before the flush reads it, or dropped
+ * (workspace_ask_bases). Save a directory's, whose whole content is its kind:
+ * its learning writes the binding alone, beside no id and an unset stat
+ * (workspace_analyze_directory).
  *
  * Three callers, which would otherwise drift apart: workspace_flush, over what
  * the analyses noted; workspace_learn, over the claims apply's fix set; and
@@ -4404,47 +4408,59 @@ workspace_route_t workspace_item_route(const workspace_item_t *item) {
     /* A look that failed outranks every bit a look settled */
     if (item->fault != WORKSPACE_FAULT_NONE) return WORKSPACE_ROUTE_UNVERIFIABLE;
 
-    /* The content's axis first. Git's side that disk did not follow — the bytes
-     * a base confirmed or the kind every record names, which Git moved past what
-     * dotta last saw (STALE): a real edit beside it — of the bytes (CONTENT) or
-     * of the kind (TYPE) — means both sides moved; alone — the user's own claims
-     * riding included, since a claim is never an edit — it is apply's to bring */
+    /* An edit: what disk holds that no default gives up — other bytes (CONTENT),
+     * or another kind (TYPE). Git's side moves three ways, each its own rung
+     * below — the content, the path's profile, a claim — and the rung that finds
+     * its move beside an edit finds both sides moved. */
+    const divergence_type_t edit = divergence & (DIVERGENCE_CONTENT | DIVERGENCE_TYPE);
+
+    /* The content's move first: the bytes a base confirmed or the kind every
+     * record names, which Git moved past what dotta last saw (STALE). Alone —
+     * the user's own claims riding included, since a claim is never an edit —
+     * it is apply's to bring. */
     if (divergence & DIVERGENCE_STALE) {
-        return (divergence & (DIVERGENCE_CONTENT | DIVERGENCE_TYPE))
-               ? WORKSPACE_ROUTE_CONFLICT : WORKSPACE_ROUTE_STALE;
+        return edit ? WORKSPACE_ROUTE_CONFLICT : WORKSPACE_ROUTE_STALE;
     }
 
     /* A kind mismatch Git did not move is an edit only where a capture commits
      * the node standing (workspace_capturable) — file ↔ symlink on a file row —
-     * and the user's only over a base (the rung below). Every other occupant is
-     * no verb's default, and a directory row's splits by the claim that holds
-     * the path: a tracked row is the plan's (--force replaces the squatter), a
-     * derived rung is never planned (the named re-derivation retires the claim).
-     * A deployed item is a view row's (the join), so the row holds; a file row's
-     * tracked field is a don't-care, so the kind gates the read. */
+     * and update's only over a base of this profile's (the two rungs below).
+     * Every other occupant is no verb's default, and a directory row's splits
+     * by the claim that holds the path: a tracked row is the plan's (--force
+     * replaces the squatter), a derived rung is never planned (the named
+     * re-derivation retires the claim). A deployed item is a view row's (the
+     * join), so the row holds; a file row's tracked field is a don't-care, so
+     * the kind gates the read. */
     if ((divergence & DIVERGENCE_TYPE) && !workspace_capturable(item)) {
         return manifest_is_derived(item->row) ? WORKSPACE_ROUTE_KIND_DERIVED
                                               : WORKSPACE_ROUTE_KIND;
     }
 
-    /* An edit — the bytes, or a kind a capture commits, every other having answered
-     * above — over no base for the bytes (workspace_base): disk is not the row's,
-     * and nothing dotta holds says whose move that is, the user's or Git's, so
-     * no default verb rests on it. Asked before the claim's axis: a claim of
-     * Git's riding beside such bytes does not make them both sides'. */
-    if ((divergence & (DIVERGENCE_CONTENT | DIVERGENCE_TYPE)) &&
-        !workspace_base(item->record)) {
+    /* The profile's move: the path is this one's now, and what was edited — the
+     * bytes, or a kind a capture commits, every other having answered above —
+     * is the copy dotta put there for another (workspace_reassigned). The edit
+     * is none of this profile's until an apply has brought the path, whether or
+     * not the two hold one text: where they do not, the content's move answered
+     * above. */
+    if (edit && workspace_reassigned(item->row, item->record, item->occupant)) {
+        return WORKSPACE_ROUTE_CONFLICT;
+    }
+
+    /* An edit over no base of this profile's. None for the bytes (workspace_base):
+     * nothing dotta holds says whose move disk is, the user's or Git's. Or another
+     * profile's, of a file dotta never put there: found as that one has it, and
+     * by no load as this one does, so nothing says the edit is of this profile's
+     * file. No default verb rests on either. Asked before the claim's move: a
+     * claim of Git's riding beside such an edit does not make it both sides'. */
+    if (edit && (!workspace_base(item->record) ||
+        strcmp(item->record->profile, item->profile) != 0)) {
         return WORKSPACE_ROUTE_UNCONFIRMED;
     }
 
-    /* Then the claim's axis: a claim Git's to bring — moved past the record's,
-     * or naming an owner this host cannot resolve (CLAIM_MOVED) — beside an edit
-     * a base proves means both sides moved, and alone it is apply's to bring.
-     * TYPE never rides beside a claim bit, so the content rung's mask reads as
-     * one rule for both axes. */
+    /* A claim's move: past the record's, or naming an owner this host cannot
+     * resolve (CLAIM_MOVED). Alone it is apply's, as the content's is. */
     if (divergence & DIVERGENCE_CLAIM_MOVED) {
-        return (divergence & (DIVERGENCE_CONTENT | DIVERGENCE_TYPE))
-               ? WORKSPACE_ROUTE_CONFLICT : WORKSPACE_ROUTE_STALE;
+        return edit ? WORKSPACE_ROUTE_CONFLICT : WORKSPACE_ROUTE_STALE;
     }
 
     if (divergence != DIVERGENCE_NONE) return WORKSPACE_ROUTE_CAPTURE;

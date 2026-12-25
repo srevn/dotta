@@ -30,7 +30,7 @@ dotta profile list
 dotta profile list --all
 ```
 
-Enabling a profile puts its files in play: dotta now expects them on disk, and a higher profile still wins any path they share, or one beneath a file of its own (see [Layering and Precedence](#layering-and-precedence)). Disabling takes them back out: at the next `apply`, a path a lower profile also holds falls back to it, a file dotta deployed is pruned where unchanged, and one it only found there is left alone, under the [usual cleanup rules](concepts.md#the-view-and-the-record). Neither touches a file until you run `dotta apply`; `dotta apply --dry-run` shows what it will do.
+Enabling a profile puts its files in play: dotta now expects them on disk, and a higher profile still wins any path they share, or one beneath a file of its own (see [Layering and Precedence](#layering-and-precedence)). Disabling takes them back out: at the next `apply`, a path a lower profile also holds falls back to it, a file dotta deployed is pruned where unchanged, and one it only found there is left alone, under the [usual cleanup rules](concepts.md#the-view-and-the-record). Neither touches a file until you run `dotta apply`; `dotta apply --dry-run` shows what it will do. Run it before you edit a file that changed profile: until then the copy on disk is the first profile's, and an edit to it is a [conflict](workflows.md#updating-filesystem-to-repo) for you to settle.
 
 `enable`, `disable`, `reorder` and `fetch` also work without the `profile` in front of them: `dotta enable global` is `dotta profile enable global`.
 

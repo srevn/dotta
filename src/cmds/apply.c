@@ -1427,9 +1427,9 @@ static size_t apply_print_withheld(
  * The deploy layer only collects outcomes; this function and the summary's
  * (apply_print_deploy_summary) handle all presentation — the run's receipt here,
  * per-item sections at verbose and the failures at every level, and the counts
- * there. Every number is the same fold the preview takes over the verdicts
- * (apply_print_deploy_preview), taken over the verdicts the run carried out —
- * so the receipt restates the preview by construction, adding nothing of its own.
+ * there. Each row's verb is its verdict's, as the preview reads it
+ * (apply_print_deploy_preview), so the receipt restates the preview by
+ * construction, adding nothing of its own.
  *
  * Categories (each semantically distinct), the sections' and the counts' alike:
  * - deployed: Files written to disk (green)
@@ -1483,19 +1483,6 @@ static void apply_print_deploy_receipt(
     output_t *out,
     const deploy_receipt_t *receipt
 ) {
-    /* The verbs, folded off the carried-out fates exactly as the preview folds
-     * them off the verdicts (apply_print_deploy_preview) — the receipt restates
-     * the preview by construction: one producer, so they cannot drift. */
-    size_t created = 0; size_t fixed = 0; size_t replaced = 0;
-
-    for (size_t i = 0; i < receipt->converged.count; i++) {
-        switch (deploy_convergence(receipt->converged.entries[i].verdict->occupant)) {
-            case DEPLOY_CONVERGE_CREATE:  created++; break;
-            case DEPLOY_CONVERGE_FIX:     fixed++; break;
-            case DEPLOY_CONVERGE_REPLACE: replaced++; break;
-        }
-    }
-
     /* Verbose mode: show individual items per outcome */
     if (receipt->deployed.count > 0) {
         output_section(out, OUTPUT_VERBOSE, "Deployed files");
@@ -1544,66 +1531,64 @@ static void apply_print_deploy_receipt(
         }
     }
 
-    if (created > 0) {
-        output_section(out, OUTPUT_VERBOSE, "Created tracked directories");
-        for (size_t i = 0; i < receipt->converged.count; i++) {
-            const deploy_verdict_t *v = receipt->converged.entries[i].verdict;
+    /* The directories, a section a verb, each opened by its first row */
+    size_t created = 0;
+    for (size_t i = 0; i < receipt->converged.count; i++) {
+        const deploy_verdict_t *v = receipt->converged.entries[i].verdict;
+        const manifest_row_t *dir = v->item->row;
 
-            if (deploy_convergence(v->occupant) != DEPLOY_CONVERGE_CREATE) continue;
-            const manifest_row_t *dir = v->item->row;
+        if (deploy_convergence(v->occupant) != DEPLOY_CONVERGE_CREATE) continue;
+        if (created++ == 0) output_section(out, OUTPUT_VERBOSE, "Created tracked directories");
 
+        output_print(
+            out, OUTPUT_VERBOSE, "  {green}✓{reset} %s (mode: %04o",
+            dir->filesystem_path, dir->mode
+        );
+        if (v->uid != (uid_t) -1 && (dir->owner || dir->group)) {
             output_print(
-                out, OUTPUT_VERBOSE, "  {green}✓{reset} %s (mode: %04o",
-                dir->filesystem_path, dir->mode
+                out, OUTPUT_VERBOSE, ", owner: %s%s%s",
+                dir->owner ? dir->owner : "", dir->group ? ":" : "",
+                dir->group ? dir->group : ""
             );
-            if (v->uid != (uid_t) -1 && (dir->owner || dir->group)) {
-                output_print(
-                    out, OUTPUT_VERBOSE, ", owner: %s%s%s",
-                    dir->owner ? dir->owner : "", dir->group ? ":" : "",
-                    dir->group ? dir->group : ""
-                );
-            }
-            output_print(out, OUTPUT_VERBOSE, ")\n");
         }
+        output_print(out, OUTPUT_VERBOSE, ")\n");
     }
 
-    if (fixed > 0) {
-        output_section(out, OUTPUT_VERBOSE, "Fixed tracked directories");
-        for (size_t i = 0; i < receipt->converged.count; i++) {
-            const deploy_verdict_t *v = receipt->converged.entries[i].verdict;
+    size_t fixed = 0;
+    for (size_t i = 0; i < receipt->converged.count; i++) {
+        const deploy_verdict_t *v = receipt->converged.entries[i].verdict;
 
-            if (deploy_convergence(v->occupant) != DEPLOY_CONVERGE_FIX) continue;
+        if (deploy_convergence(v->occupant) != DEPLOY_CONVERGE_FIX) continue;
+        if (fixed++ == 0) output_section(out, OUTPUT_VERBOSE, "Fixed tracked directories");
 
-            output_print(
-                out, OUTPUT_VERBOSE, "  {green}✓{reset} %s",
-                v->item->filesystem_path
-            );
-            apply_print_claims(out, v);
-            output_endline(out, OUTPUT_VERBOSE);
-        }
+        output_print(
+            out, OUTPUT_VERBOSE, "  {green}✓{reset} %s",
+            v->item->filesystem_path
+        );
+        apply_print_claims(out, v);
+        output_endline(out, OUTPUT_VERBOSE);
     }
 
-    if (replaced > 0) {
-        output_section(out, OUTPUT_VERBOSE, "Replaced directories");
-        for (size_t i = 0; i < receipt->converged.count; i++) {
-            const deploy_verdict_t *v = receipt->converged.entries[i].verdict;
+    size_t replaced = 0;
+    for (size_t i = 0; i < receipt->converged.count; i++) {
+        const deploy_verdict_t *v = receipt->converged.entries[i].verdict;
+        const manifest_row_t *dir = v->item->row;
 
-            if (deploy_convergence(v->occupant) != DEPLOY_CONVERGE_REPLACE) continue;
-            const manifest_row_t *dir = v->item->row;
+        if (deploy_convergence(v->occupant) != DEPLOY_CONVERGE_REPLACE) continue;
+        if (replaced++ == 0) output_section(out, OUTPUT_VERBOSE, "Replaced directories");
 
+        output_print(
+            out, OUTPUT_VERBOSE, "  {green}✓{reset} %s (mode: %04o",
+            dir->filesystem_path, dir->mode
+        );
+        if (v->uid != (uid_t) -1 && (dir->owner || dir->group)) {
             output_print(
-                out, OUTPUT_VERBOSE, "  {green}✓{reset} %s (mode: %04o",
-                dir->filesystem_path, dir->mode
+                out, OUTPUT_VERBOSE, ", owner: %s%s%s",
+                dir->owner ? dir->owner : "", dir->group ? ":" : "",
+                dir->group ? dir->group : ""
             );
-            if (v->uid != (uid_t) -1 && (dir->owner || dir->group)) {
-                output_print(
-                    out, OUTPUT_VERBOSE, ", owner: %s%s%s",
-                    dir->owner ? dir->owner : "", dir->group ? ":" : "",
-                    dir->group ? dir->group : ""
-                );
-            }
-            output_print(out, OUTPUT_VERBOSE, ")\n");
         }
+        output_print(out, OUTPUT_VERBOSE, ")\n");
     }
 
     if (receipt->replaced.count > 0) {
@@ -1729,7 +1714,8 @@ static void apply_print_deploy_summary(
         return;
     }
 
-    /* The verbs, folded off the carried-out fates as the receipt folds them */
+    /* The verbs, folded off the carried-out fates as the preview folds them off
+     * the verdicts (apply_print_deploy_preview) */
     size_t created = 0; size_t fixed = 0; size_t replaced = 0;
 
     for (size_t i = 0; i < receipt->converged.count; i++) {

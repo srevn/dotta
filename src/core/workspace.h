@@ -1208,14 +1208,11 @@ static inline const state_record_t *workspace_unconfirmed(
  * confirmed it, which holds no bytes Git lacks, goes unasked where a landing
  * needs its place; any other — edited, never confirmed, unread — only under
  * --force. The view squatter's own test, read there off the base's compare alone
- * (core/workspace.c workspace_analyze_directory). Asked of a measured copy alone:
- * dotta's node above a row, which the join measures, and a file or link beneath
- * a standing blob, which the orphan analysis does.
+ * (core/workspace.c workspace_analyze_directory).
  *
- * Readers: core/workspace.c workspace_look_orphan (the class of dotta's node
- * above a row), core/deploy.h deploy_clearance (a landing's consent to remove a
- * file or a link of dotta's: its node above a row, a copy beneath a blob row).
- * A reader not on this list is a bug.
+ * Asked only of an orphan's file or link the load measured, or failed to: one
+ * it released, or left displaced beneath a squatter, carries no bit and no fault
+ * either, and would read as untouched.
  */
 static inline bool workspace_untouched(const workspace_item_t *item) {
     return workspace_base(item->record) && item->fault == WORKSPACE_FAULT_NONE &&

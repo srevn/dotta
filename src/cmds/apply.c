@@ -2034,12 +2034,10 @@ static void apply_print_paths(
 }
 
 /**
- * Print the cleanup preview
+ * Print the cleanup preview: what cleanup will do, read off its verdicts
  *
- * Shows what cleanup will do BEFORE user confirmation. Every number here is one
- * cleanup decided; this function reads them and adds nothing of its own, so the
- * preview, the prompt below it and the outcome after it are three sentences about
- * the same work — in the same words, because a preview line and its outcome line
+ * The preview, the prompt below it and the outcome after it are three sentences
+ * about the same work, in the same words: a preview line and its outcome line
  * name one verdict with one verb ("will be pruned" / "Pruned"), differing only
  * in tense. Equal counts for a run the world did not move under: a path gone,
  * or a directory refilled, between the prompt and the removal moves one item
@@ -2053,9 +2051,7 @@ static void apply_print_paths(
  * under one count — the skip is the fate, and the record stays either way — named
  * apart by what stands in their way: the item's own reason and the one lever
  * that overrides it (apply_print_cleanup_skips), or the parent that refuses the
- * run and the command that holds root (apply_print_cleanup_refused). Cleanup
- * took that split when it bucketed each file; this is display, so it counts nothing
- * and only routes per item.
+ * run and the command that holds root (apply_print_cleanup_refused).
  */
 static void apply_print_cleanup_preview(
     output_t *out,
@@ -2132,6 +2128,24 @@ static void apply_print_cleanup_preview(
                 "  {yellow}%zu{reset} file%s will be pruned "
                 "(relocated: the claim moved with its target or home)\n",
                 moved, moved == 1 ? "" : "s"
+            );
+        }
+
+        /* What a forced prune takes that Git may lack, whatever took the claim:
+         * asked of the copy and never of its skip reason (cleanup_skip_reason),
+         * where a moved home outranks an edit, and a moved claim is a reason
+         * and no edit */
+        size_t discards = 0;
+        for (size_t i = 0; i < verdicts->prunable_files.count; i++) {
+            if (!workspace_untouched(verdicts->prunable_files.entries[i])) {
+                discards++;
+            }
+        }
+        if (discards > 0) {
+            output_print(
+                out, OUTPUT_NORMAL,
+                "  {yellow}%zu{reset} of them discard%s local changes\n",
+                discards, discards == 1 ? "s" : ""
             );
         }
 

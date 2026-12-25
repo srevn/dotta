@@ -1102,10 +1102,11 @@ typedef struct {
  * draft's is at the tree its stage opened; the sheet's own name holding the base's
  * sheet, as every draft's index does — Git's merge of it is no document dotta
  * reads; and each name Git could not compose, in name order:
- *   - a removal beside a change of the executable bit alone is the removal, at
- *     any name: one side holding no regular file there — nothing, a directory
- *     or a link — and the other the merge base's blob under its other regular
- *     filemode;
+ *   - a change of the executable bit alone is no change of the content, at any
+ *     name: one side holding the merge base's blob under its other regular
+ *     filemode, the name is the other side's — its removal, the directory or
+ *     the link it put there, or its edit of a file Git reads as binary, under
+ *     the bit;
  *   - the profile's ignore file holds its two sides' rules, united where Git
  *     refused them (sys/stage.h stage_unite);
  *   - any other is a content conflict, settled for `side` once every rule is

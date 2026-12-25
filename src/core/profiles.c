@@ -2224,36 +2224,34 @@ static const metadata_item_t *profile_merge_kept(
 }
 
 /**
- * Whether a name is a removal beside a change of the executable bit alone, `flip`
- * the side that changed the bit and `removal` the other
+ * Whether a regular file stands at a name, under either blob filemode
  *
- * The merge base a regular file there; `flip` the same blob under the other regular
- * filemode; `removal` no regular file — nothing, a directory or a link, the file
- * replaced by another kind — and no gitlink either, which a settle refuses, so
- * it stays the content conflict it is. A type change at one blob is no bit's: a
- * link holding the file's bytes changed the file, and never flips it.
+ * Readers: profile_merge_flipped, of the merge base and of a side; and
+ * profile_merge_name, of the other side, whose file takes the bit.
+ */
+static bool profile_regular(const profile_held_t *held) {
+    return held->kind == PROFILE_HELD_FILE && held->filemode != GIT_FILEMODE_LINK;
+}
+
+/**
+ * Whether a side changed a file's executable bit alone: the merge base's blob,
+ * a regular file's, under the other regular filemode
  *
- * Reader: profile_merge_name, each side as the flip in turn.
+ * A type change at one blob is no bit's: a link holding the file's bytes changed
+ * the file, and never flips it.
+ *
+ * Reader: profile_merge_name, each side in turn.
  *
  * @param merge_base What the merge base's tree holds at the name
- * @param flip What one side's holds
- * @param removal What the other side's holds
- * @return true where the name is the removal, `removal`'s tree its settle
+ * @param side What the side's holds
+ * @return true where the side moved the bit and no byte
  */
-static bool profile_merge_removed(
-    const profile_held_t *merge_base, const profile_held_t *flip, const profile_held_t *removal
+static bool profile_merge_flipped(
+    const profile_held_t *merge_base, const profile_held_t *side
 ) {
-    /* The merge base a regular file, and `flip` its blob under the other regular
-     * filemode: the bit, changed alone */
-    if (merge_base->kind != PROFILE_HELD_FILE || merge_base->filemode == GIT_FILEMODE_LINK ||
-        flip->kind != PROFILE_HELD_FILE || flip->filemode == GIT_FILEMODE_LINK ||
-        flip->filemode == merge_base->filemode || !git_oid_equal(&flip->oid, &merge_base->oid)) {
-        return false;
-    }
-
-    /* And no regular file on the other side, nor a gitlink */
-    return removal->kind == PROFILE_HELD_NOTHING || removal->kind == PROFILE_HELD_DIRECTORY ||
-           (removal->kind == PROFILE_HELD_FILE && removal->filemode == GIT_FILEMODE_LINK);
+    return profile_regular(merge_base) && profile_regular(side) &&
+           side->filemode != merge_base->filemode &&
+           git_oid_equal(&side->oid, &merge_base->oid);
 }
 
 /**
@@ -2262,9 +2260,13 @@ static bool profile_merge_removed(
  *
  * What each side's tree holds at the name decides (profile_entry), the names of
  * internal files among them, which a tree answers alike. In order:
- *   - a removal beside a change of the executable bit alone is the removal, at
- *     any name (profile_merge_removed): the name settled from the side holding
- *     no regular file there;
+ *   - a side that changed the executable bit alone changed no content, at any
+ *     name (profile_merge_flipped): what the other side holds there is settled
+ *     from its tree, and a file put under the bit, as git takes each side's one
+ *     move (lib/git/merge-ort.c handle_content_merge), where libgit2 has its
+ *     text merge alone, which composes no file it reads as binary
+ *     (lib/libgit2/src/libgit2/merge_file.c merge_file__from_inputs). A gitlink
+ *     there, which a settle refuses, stays the content conflict it is;
  *   - the profile's ignore file holds its two sides' rules (sys/stage.h
  *     stage_unite); a union refused — a side holding nothing there, a version
  *     Git reads as binary — is the content conflict it is;
@@ -2277,7 +2279,7 @@ static bool profile_merge_removed(
  * @param merge The merge
  * @param name A name Git's merge left in conflict
  * @return Error or NULL on success: a tree's, under "Cannot read '%s' in profile
- *         '%s'"; a settle's or a union's own
+ *         '%s'"; a settle's, a put's or a union's own
  */
 static error_t profile_merge_name(profile_merge_t *merge, const char *name) {
     stage_t *stage = merge->draft->stage;
@@ -2289,13 +2291,20 @@ static error_t profile_merge_name(profile_merge_t *merge, const char *name) {
     if (!err) err = profile_entry(merge->theirs, name, &entry_theirs);
     if (err) return err;
 
-    /* A removal beside a change of the executable bit alone: the removal, settled
-     * from the side holding no regular file there */
-    if (profile_merge_removed(&entry_merge_base, &entry_ours, &entry_theirs)) {
-        return stage_settle(stage, name, stage_theirs(stage));
+    /* A side that changed the executable bit alone moved no content: the name
+     * is the other side's, whatever it holds there but a gitlink, which a settle
+     * refuses; and a file there takes the bit */
+    if (profile_merge_flipped(&entry_merge_base, &entry_ours) &&
+        entry_theirs.kind != PROFILE_HELD_SUBMODULE) {
+        err = stage_settle(stage, name, stage_theirs(stage));
+        if (err || !profile_regular(&entry_theirs)) return err;
+        return stage_put_blob(stage, name, &entry_theirs.oid, entry_ours.filemode);
     }
-    if (profile_merge_removed(&entry_merge_base, &entry_theirs, &entry_ours)) {
-        return stage_settle(stage, name, stage_tree(stage));
+    if (profile_merge_flipped(&entry_merge_base, &entry_theirs) &&
+        entry_ours.kind != PROFILE_HELD_SUBMODULE) {
+        err = stage_settle(stage, name, stage_tree(stage));
+        if (err || !profile_regular(&entry_ours)) return err;
+        return stage_put_blob(stage, name, &entry_ours.oid, entry_theirs.filemode);
     }
 
     /* The profile's ignore file: both sides' rules, a set by its lines. A union
@@ -2426,12 +2435,12 @@ static metadata_item_t profile_merge_word(
  * stand, and the merge base's where Git composed bytes neither side holds.
  *
  * And the entry follows its claim. The tree carries one bit of the mode the sheet
- * says whole (core/metadata.h), merged there by Git or taken with a side's bytes,
- * the sheets unread; so the blob is put again under the composed mode's bit,
- * and a claim naming no mode, a link's or a hand's, leaves it as the tree has
- * it. It is the one write a claim makes to the tree it is composed over, and
- * moves nothing another claim reads there: which blob stands at a name, and whether
- * it is a link.
+ * says whole (core/metadata.h), and came by it with the sheets unread: merged
+ * by Git, kept by a rule or taken with a side's bytes. So the blob is put again
+ * under the composed mode's bit, and a claim naming no mode, a link's or a hand's,
+ * leaves it as the tree has it. It is the one write a claim makes to the tree
+ * it is composed over, and moves nothing another claim reads there: which blob
+ * stands at a name, and whether it is a link.
  *
  * Reader: profile_merge_claims, each file's claim the three sheets do not hold
  * alike.

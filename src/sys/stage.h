@@ -257,9 +257,9 @@ const git_oid *stage_head(const stage_t *st);
  * edit session opens on (cmds/ignore.c ignore_edit, ignore_modify, cmds/bootstrap.c
  * bootstrap_edit), read from the tree the session commits on; and the tree a
  * merge settles a name from for ours — its sheet's own name and a content conflict
- * the run settles for ours (core/profiles.c profile_merge_tree), and a removal
- * beside a change of the executable bit alone (profile_merge_name); and the tree
- * the sheet's own name is settled back from past a commit's whole tree read
+ * the run settles for ours (core/profiles.c profile_merge_tree), and a name theirs
+ * changed the executable bit of alone (profile_merge_name); and the tree the
+ * sheet's own name is settled back from past a commit's whole tree read
  * (profile_restore_tree). Never NULL: an orphan's stage stands on the empty tree,
  * and a profile's draft — the one reader that opens one, for add — reads it as
  * a profile with nothing in it yet, no entry and no sheet. Borrowed; valid until
@@ -276,9 +276,8 @@ const git_tree *stage_tree(const stage_t *st);
  *
  * Readers: core/profiles.c profile_draft_merge, the profile at theirs; and the
  * tree a merge settles a name from for theirs (stage_settle) — a content conflict
- * the run settles for theirs (profile_merge_tree), and a removal beside a change
- * of the executable bit alone (profile_merge_name). Borrowed; valid until
- * stage_free.
+ * the run settles for theirs (profile_merge_tree), and a name ours changed the
+ * executable bit of alone (profile_merge_name). Borrowed; valid until stage_free.
  *
  * @param st Stage (must not be NULL)
  * @return Theirs' tree, or NULL
@@ -552,9 +551,9 @@ error_t stage_conflicts(const stage_t *st, arena_t *arena, string_array_t *out);
  *
  * Readers: core/profiles.c profile_merge_tree — the sheet's own name from the
  * opened tree, the base's, and each content conflict from the side the run names
- * — profile_merge_name, a removal beside a change of the executable bit alone,
- * from the side holding no regular file there; and profile_restore_tree, the
- * sheet's own name from the opened tree, past a commit's whole tree read.
+ * — profile_merge_name, a name one side changed the executable bit of alone,
+ * from the other side; and profile_restore_tree, the sheet's own name from the
+ * opened tree, past a commit's whole tree read.
  *
  * @param st Stage (must not be NULL)
  * @param path Tree path (must not be NULL; canonical, see the header)

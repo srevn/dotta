@@ -42,15 +42,16 @@
  * first; a commit's whole tree takes the index whole but the sheet's own name,
  * settled back to the base's as a merge settles it, and its sheet the copy's
  * place; dotta's own file is put beside the claims. A merge composes its tree
- * first — each name Git could not compose settled by a rule, or for the run's
- * side — then its claims, one pass a kind over the three sides' sheets in step,
- * each claim a side moved composed from the three sides' words, each read over
- * its own tree, and standing where the merged tree leaves it room. The change
- * test holds each document against the one the draft opened, and the changes
- * merge what each says moved into the explicit claims the commit adds, updates
- * and removes; and the commit, where an edit moved either, prunes the sheet it
- * carries, saves it where its claims are no longer the base's, renders its message
- * from the writer's words over those changes and commits.
+ * first — each name Git could not compose settled by a rule, or for the side
+ * the run's paths name it for, else the rest's — then its claims, one pass a
+ * kind over the three sides' sheets in step, each claim a side moved composed
+ * from the three sides' words, each read over its own tree, and standing where
+ * the merged tree leaves it room. The change test holds each document against
+ * the one the draft opened, and the changes merge what each says moved into the
+ * explicit claims the commit adds, updates and removes; and the commit, where
+ * an edit moved either, prunes the sheet it carries, saves it where its claims
+ * are no longer the base's, renders its message from the writer's words over
+ * those changes and commits.
  */
 
 #include "core/profiles.h"
@@ -2140,18 +2141,20 @@ error_t profile_put_internal_file(
 
 /**
  * A merge as it composes (profile_draft_merge): its draft, the profiles at the
- * merge base and at theirs beside the draft's base, which is ours; the run's
- * side; the claims composed so far; and the conflicts met, a list for the content
- * and one for each kind of claim, each list in name order
+ * merge base and at theirs beside the draft's base, which is ours; what places
+ * its conflicts and settles them; the claims composed so far; and the conflicts
+ * met, a list for the content and one for each kind of claim, each list in name
+ * order
  *
  * Readers: profile_draft_merge, which makes it, and the statics it calls, from
- * profile_merge_note to profile_merge_conflicts.
+ * profile_conflict_seed to profile_merge_conflicts.
  */
 typedef struct {
     profile_draft_t *draft;            /* Its draft: the stage, the base — ours — and its arena */
     profile_t *merge_base;             /* The profile at the merge base */
     profile_t *theirs;                 /* The profile at theirs */
-    profile_side_t side;               /* The run's side, PROFILE_SIDE_NONE where it named none */
+    const mount_table_t *mounts;       /* This machine's table, which places each conflict */
+    const profile_sides_t *sides;      /* What settles each conflict */
     metadata_t *sheet;                 /* The claims composed so far, in the draft's arena */
     arena_t *arena;                    /* The caller's: every conflict, and the words that say it */
     ptr_array_t content_conflicts;     /* Names Git could not compose, nor any rule */
@@ -2160,29 +2163,78 @@ typedef struct {
 } profile_merge_t;
 
 /**
- * A claim's axis both sides moved apart, noted in its list: the name, the axis
- * and each side's claim — all of it copied into the caller's arena, since the
- * profiles a claim was read from go with the open and the words that say a conflict
- * outlive it
+ * A conflict of a merge, all but its pair: its name, where the name stands here,
+ * its kind, what both sides moved apart there, and the side it is settled for —
+ * the one whose paths name it, else the rest's
+ *
+ * All of it in the caller's arena, since the profiles it was read from go with
+ * the open and the words that say a conflict outlive it.
+ *
+ * Readers: profile_merge_note, a claim's axis; and profile_merge_name, a name's
+ * content.
+ *
+ * @param merge The merge
+ * @param name The name: the tree's, or the claim's key
+ * @param kind Its kind, as a path reads it
+ * @param axis What both sides moved apart there
+ * @return The conflict, its pair its reader's to set
+ */
+static profile_conflict_t *profile_conflict_seed(
+    const profile_merge_t *merge, const char *name, path_kind_t kind, profile_axis_t axis
+) {
+    /* Where the name stands here, by the table: nowhere for an internal file's,
+     * which no label places, nor for a custom/ name its profile has no target
+     * for */
+    const char *filesystem_path = NULL;
+    if (label_prefixes(name)) {
+        filesystem_path = mount_resolve(
+            merge->arena, merge->mounts, merge->draft->base->name, name
+        );
+    }
+
+    /* The side whose paths name it, else the rest's. Each filter is asked only
+     * where the line gave one: a NULL one lets every path through elsewhere
+     * (infra/pathspec.h pathspec_matches), and names nothing here */
+    const profile_sides_t *sides = merge->sides;
+    profile_side_t side = sides->rest;
+    if (sides->ours &&
+        pathspec_matches(sides->ours, filesystem_path, name, kind)) {
+        side = PROFILE_SIDE_OURS;
+    } else if (sides->theirs &&
+        pathspec_matches(sides->theirs, filesystem_path, name, kind)) {
+        side = PROFILE_SIDE_THEIRS;
+    }
+
+    profile_conflict_t *conflict = arena_alloc(merge->arena, sizeof(*conflict));
+    *conflict = (profile_conflict_t){
+        .storage_path = arena_strdup(merge->arena, name),
+        .filesystem_path = filesystem_path,
+        .kind = kind,
+        .axis = axis,
+        .side = side,
+    };
+    return conflict;
+}
+
+/**
+ * A claim's axis both sides moved apart, noted in its kind's list beside each
+ * side's claim, and the side the conflict is settled for
  *
  * Readers: profile_merge_file and profile_merge_directory, each axis apart.
  *
  * @param merge The merge
- * @param list The list the conflict is noted in
- * @param storage_path The name
- * @param axis The claim's axis both sides moved apart there
- * @param claim_ours Ours' claim, decoded
+ * @param axis The claim's axis both sides moved apart
+ * @param claim_ours Ours' claim, decoded: its name and its kind the conflict's
  * @param claim_theirs Theirs', likewise
+ * @return The conflict's side, PROFILE_SIDE_NONE where it stands
  */
-static void profile_merge_note(
-    profile_merge_t *merge, ptr_array_t *list, const char *storage_path, profile_axis_t axis,
-    const profile_claim_t *claim_ours, const profile_claim_t *claim_theirs
+static profile_side_t profile_merge_note(
+    profile_merge_t *merge, profile_axis_t axis, const profile_claim_t *claim_ours,
+    const profile_claim_t *claim_theirs
 ) {
-    profile_conflict_t *conflict = arena_alloc(merge->arena, sizeof(*conflict));
-    *conflict = (profile_conflict_t){
-        .storage_path = arena_strdup(merge->arena, storage_path),
-        .axis = axis,
-    };
+    profile_conflict_t *conflict = profile_conflict_seed(
+        merge, claim_ours->storage_path, path_type_kind(claim_ours->type), axis
+    );
 
     /* Each side's claim as the merge read it, under the conflict's name, its
      * owner and group copied off the sheet they were read from */
@@ -2197,16 +2249,21 @@ static void profile_merge_note(
     conflict->claim_ours = &claims[0];
     conflict->claim_theirs = &claims[1];
 
-    ptr_array_push(list, conflict);
+    ptr_array_push(
+        conflict->kind == PATH_KIND_FILE
+            ? &merge->file_conflicts : &merge->directory_conflicts,
+        conflict
+    );
+    return conflict->side;
 }
 
 /**
- * The word an axis both sides moved apart keeps: the run's side's, none where
- * it named none
+ * The word an axis both sides moved apart keeps: its conflict's side's, none
+ * where no side settles it
  *
  * Readers: profile_merge_file and profile_merge_directory, each axis apart.
  *
- * @param side The run's side
+ * @param side The side the conflict is settled for (profile_merge_note)
  * @param ours Ours' word on the axis
  * @param theirs Theirs'
  * @return The kept word, or NULL under PROFILE_SIDE_NONE
@@ -2270,8 +2327,8 @@ static bool profile_merge_flipped(
  *   - the profile's ignore file holds its two sides' rules (sys/stage.h
  *     stage_unite); a union refused — a side holding nothing there, a version
  *     Git reads as binary — is the content conflict it is;
- *   - any other is a content conflict, noted beside what each side's tree holds
- *     at the name, and settled for the run's side once every rule is in
+ *   - any other is a content conflict, noted beside its side and what each side's
+ *     tree holds at the name, and settled for that side once every rule is in
  *     (profile_merge_tree).
  *
  * Reader: profile_merge_tree, each name in name order.
@@ -2317,13 +2374,11 @@ static error_t profile_merge_name(profile_merge_t *merge, const char *name) {
     /* Any other: the content, both sides' moves of it apart, noted beside what
      * each side's tree holds at the name — values, so the name is all the caller's
      * arena copies */
-    profile_conflict_t *conflict = arena_alloc(merge->arena, sizeof(*conflict));
-    *conflict = (profile_conflict_t){
-        .storage_path = arena_strdup(merge->arena, name),
-        .axis = PROFILE_AXIS_CONTENT,
-        .entry_ours = entry_ours,
-        .entry_theirs = entry_theirs,
-    };
+    profile_conflict_t *conflict = profile_conflict_seed(
+        merge, name, PATH_KIND_FILE, PROFILE_AXIS_CONTENT
+    );
+    conflict->entry_ours = entry_ours;
+    conflict->entry_theirs = entry_theirs;
     ptr_array_push(&merge->content_conflicts, conflict);
 
     return NULL;
@@ -2331,18 +2386,20 @@ static error_t profile_merge_name(profile_merge_t *merge, const char *name) {
 
 /**
  * A merge's tree: the sheet's own name, each name Git's merge could not compose,
- * and the run's side at each content conflict
+ * and its side's bytes at each content conflict
  *
  * The sheet's own name holds the base's sheet, as every draft's index does: Git's
  * merge of it — a clean take of theirs' bytes, or its text merge — is no document
  * dotta reads, and the commit's save stands as written, the composed claims put
  * there where they are no longer the base's and its bytes kept otherwise. Then
  * each name Git could not compose, in name order, by a rule or as a content
- * conflict (profile_merge_name); and once every rule is in, the side's bytes at
- * each content conflict — its entries at and beneath the name, from its tree —
- * so a settle above a name a rule composed takes the side's whole name, and every
- * claim composed after reads the tree the commit will record, less an entry's
- * executable bit, which its own claim sets (profile_merge_file).
+ * conflict (profile_merge_name); and once every rule is in, each content conflict's
+ * side's bytes — its entries at and beneath the name, from its tree — so a settle
+ * above a name a rule composed takes the side's whole name, one beneath a name
+ * settled for the other side says what stands at its own (sys/stage.h
+ * stage_settle), and every claim composed after reads the tree the commit will
+ * record, less an entry's executable bit, which its own claim sets
+ * (profile_merge_file).
  *
  * Reader: profile_draft_merge, the tree before the claims.
  *
@@ -2362,14 +2419,16 @@ static error_t profile_merge_tree(profile_merge_t *merge) {
         err = profile_merge_name(merge, names.entries[i]);
     }
 
-    /* The side's bytes at each content conflict, from its tree — none where the
-     * run named none: the conflicts refuse the open */
-    if (err || merge->side == PROFILE_SIDE_NONE) return err;
-    const git_tree *tree = merge->side == PROFILE_SIDE_OURS
-        ? stage_tree(stage) : stage_theirs(stage);
+    /* Each content conflict's bytes, from its side's tree, once every rule is
+     * in; one that stands keeps its stages, and refuses the open */
     for (size_t i = 0; !err && i < merge->content_conflicts.count; i++) {
         const profile_conflict_t *conflict = merge->content_conflicts.entries[i];
-        err = stage_settle(stage, conflict->storage_path, tree);
+        if (conflict->side == PROFILE_SIDE_NONE) continue;
+
+        err = stage_settle(
+            stage, conflict->storage_path,
+            conflict->side == PROFILE_SIDE_OURS ? stage_tree(stage) : stage_theirs(stage)
+        );
     }
 
     return err;
@@ -2421,10 +2480,10 @@ static metadata_item_t profile_merge_word(
  * each side's over the merge base's, which a side silent on a grain says. Each
  * axis by its three-way (core/metadata.h metadata_merge_axis); one both sides
  * moved apart is a conflict — both hold a blob there, a silent side moving nothing
- * — noted beside each side's claim decoded over its own blob, and keeps the run's
- * side's word, none where it named none. The axes read the three sides alone,
- * so the conflicts at a name are the same whatever the merged tree holds there:
- * those at a content conflict's name are listed under no side as under either.
+ * — noted beside each side's claim decoded over its own blob, and keeps its side's
+ * word, none where it stands. The axes read the three sides alone, so the conflicts
+ * at a name are the same whatever the merged tree holds there: those at a content
+ * conflict's name are listed under no side as under either.
  *
  * Then the merged tree, read for what stands: no blob at the name — nothing, a
  * subtree, a conflict's stages, a gitlink — or an axis left without a value,
@@ -2479,7 +2538,7 @@ static error_t profile_merge_file(
     );
 
     /* Each axis by its three-way; one both sides moved apart a conflict, noted
-     * beside each side's claim, and the run's side's word kept */
+     * beside each side's claim, and its side's word kept */
     const metadata_item_t *mode = metadata_merge_axis(
         METADATA_AXIS_MODE, &word_merge_base, &word_ours, &word_theirs
     );
@@ -2494,18 +2553,16 @@ static error_t profile_merge_file(
             key, &entry_theirs.oid, entry_theirs.filemode, theirs
         );
         if (!mode) {
-            profile_merge_note(
-                merge, &merge->file_conflicts, key, PROFILE_AXIS_MODE, &claim_ours,
-                &claim_theirs
+            const profile_side_t side = profile_merge_note(
+                merge, PROFILE_AXIS_MODE, &claim_ours, &claim_theirs
             );
-            mode = profile_merge_kept(merge->side, &word_ours, &word_theirs);
+            mode = profile_merge_kept(side, &word_ours, &word_theirs);
         }
         if (!ownership) {
-            profile_merge_note(
-                merge, &merge->file_conflicts, key, PROFILE_AXIS_OWNERSHIP, &claim_ours,
-                &claim_theirs
+            const profile_side_t side = profile_merge_note(
+                merge, PROFILE_AXIS_OWNERSHIP, &claim_ours, &claim_theirs
             );
-            ownership = profile_merge_kept(merge->side, &word_ours, &word_theirs);
+            ownership = profile_merge_kept(side, &word_ours, &word_theirs);
         }
     }
 
@@ -2586,7 +2643,7 @@ static bool profile_merge_contradicted(const profile_merge_t *merge, const char 
  * ours moved nothing on it, else ours' — a derived side saying nothing of a tracked
  * claim's attributes, and each attribute by its three-way (core/metadata.h
  * metadata_merge_axis), one both sides moved apart a conflict, noted beside each
- * side's claim, keeping the run's side's word, none where it named none.
+ * side's claim, keeping its side's word, none where it stands.
  *
  * The claim stands where the merged tree holds no blob at its name or above it
  * (profile_merge_contradicted), the decode's rule; a derivation, besides, where
@@ -2653,7 +2710,7 @@ static error_t profile_merge_directory(
         const metadata_item_t *word_theirs = tracked && !theirs->tracked ? &derived : theirs;
 
         /* Each attribute by its three-way; one both sides moved apart a conflict,
-         * noted beside each side's claim, and the run's side's word kept */
+         * noted beside each side's claim, and its side's word kept */
         const metadata_item_t *mode = metadata_merge_axis(
             METADATA_AXIS_MODE, &derived, word_ours, word_theirs
         );
@@ -2664,18 +2721,16 @@ static error_t profile_merge_directory(
             const profile_claim_t claim_ours = profile_decode_directory(ours);
             const profile_claim_t claim_theirs = profile_decode_directory(theirs);
             if (!mode) {
-                profile_merge_note(
-                    merge, &merge->directory_conflicts, key, PROFILE_AXIS_MODE,
-                    &claim_ours, &claim_theirs
+                const profile_side_t side = profile_merge_note(
+                    merge, PROFILE_AXIS_MODE, &claim_ours, &claim_theirs
                 );
-                mode = profile_merge_kept(merge->side, word_ours, word_theirs);
+                mode = profile_merge_kept(side, word_ours, word_theirs);
             }
             if (!ownership) {
-                profile_merge_note(
-                    merge, &merge->directory_conflicts, key, PROFILE_AXIS_OWNERSHIP,
-                    &claim_ours, &claim_theirs
+                const profile_side_t side = profile_merge_note(
+                    merge, PROFILE_AXIS_OWNERSHIP, &claim_ours, &claim_theirs
                 );
-                ownership = profile_merge_kept(merge->side, word_ours, word_theirs);
+                ownership = profile_merge_kept(side, word_ours, word_theirs);
             }
         }
 
@@ -2808,12 +2863,15 @@ static profile_conflicts_t profile_merge_conflicts(const profile_merge_t *merge)
 }
 
 error_t profile_draft_merge(
-    git_repository *repo, const char *name, const git_oid *theirs, profile_side_t side,
-    arena_t *arena, profile_conflicts_t *out_conflicts, profile_draft_t **out
+    git_repository *repo, const char *name, const git_oid *theirs, const mount_table_t *mounts,
+    const profile_sides_t *sides, arena_t *arena, profile_conflicts_t *out_conflicts,
+    profile_draft_t **out
 ) {
     CHECK_NULL(repo);
     CHECK_NULL(name);
     CHECK_NULL(theirs);
+    CHECK_NULL(mounts);
+    CHECK_NULL(sides);
     CHECK_NULL(arena);
     CHECK_NULL(out_conflicts);
     CHECK_NULL(out);
@@ -2840,7 +2898,8 @@ error_t profile_draft_merge(
         .draft      = draft,
         .merge_base = profile_seed(name, stage_merge_base(stage), NULL),
         .theirs     = profile_seed(name, stage_theirs(stage), NULL),
-        .side       = side,
+        .mounts     = mounts,
+        .sides      = sides,
         .sheet      = metadata_create(draft->arena),
         .arena      = arena,
     };
@@ -2882,10 +2941,12 @@ error_t profile_draft_merge(
         return err;
     }
 
-    /* The conflicts, settled or refusing; with no side to settle them, the refusal,
+    /* The conflicts, each settled for its side; where one stands, the refusal,
      * and no draft */
     *out_conflicts = profile_merge_conflicts(&merge);
-    if (out_conflicts->count > 0 && side == PROFILE_SIDE_NONE) {
+    for (size_t i = 0; i < out_conflicts->count; i++) {
+        if (out_conflicts->entries[i].side != PROFILE_SIDE_NONE) continue;
+
         profile_draft_free(draft);
         return error_create(
             ERR_CONFLICT, "Merging profile '%s' met %zu conflict%s", name,

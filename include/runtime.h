@@ -231,16 +231,17 @@ typedef enum dotta_verbosity {
  * (`mount_resolve`). Naming a path beneath its roots is the view's own over the
  * table it lends and no verb here (`core/manifest.h` `manifest_name`). Requires
  * `state`. A command declares it when it asks one of the table's verbs: where a
- * claim stands (`mount_resolve`: diff, ignore, remove, revert, update), a view
- * of one profile placed by it (`manifest_build_profile`: diff, export, ignore,
- * list, remove, revert, show, and `__complete`, whose commit slot after a path
- * asks the profile's name for it), or a claim's ancestors climbed
+ * claim stands (`mount_resolve`: diff, ignore, remove, revert, update, and sync,
+ * whose merge places each conflict for the paths that name one), a view of one
+ * profile placed by it (`manifest_build_profile`: diff, export, ignore, list,
+ * remove, revert, show, and `__complete`, whose commit slot after a path asks
+ * the profile's name for it), or a claim's ancestors climbed
  * (`profile_capture_ancestors`, `profile_derive_ancestors`: update). Reading a
  * CLI path is not one of those verbs: an argument's key is the normalizer's own
  * string and no root's spelling is read to make it (`infra/input.h`), so apply,
- * whose path filter is those strings, and status and sync, which filter by profile
- * alone and compile none, declare no table. add asks the verbs and declares none:
- * it brings a binding no row need hold (`add --target`) and builds the same table
+ * whose path filter is those strings, and status, which filters by profile alone
+ * and compiles none, declare no table. add asks the verbs and declares none: it
+ * brings a binding no row need hold (`add --target`) and builds the same table
  * with that binding standing for its profile's row (`core/manifest.h`
  * `manifest_mount_table`), where the dispatcher's would be a second build of
  * the same rows. A command that declares the view as well borrows the view's

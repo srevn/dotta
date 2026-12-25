@@ -23,6 +23,7 @@
 #include "infra/commit.h"
 #include "infra/epoch.h"
 #include "infra/label.h"
+#include "infra/pathspec.h"
 #include "sys/gitops.h"
 #include "sys/history.h"
 #include "sys/remote.h"
@@ -63,9 +64,9 @@ typedef enum {
 /**
  * What carrying a row's verdict out came to — read by the receipt
  * (sync_print_receipt) and the glyph its rows lead with (sync_print_lead), by
- * the run's summary (sync_print_summary) and the side a merge's conflicts keep
- * (sync_print_conflicts), and, through the row's error, by the run's failure
- * (sync_failure)
+ * the run's summary (sync_print_summary) and the lines that say which side a
+ * merge's conflicts kept (sync_print_conflicts), and, through the row's error,
+ * by the run's failure (sync_failure)
  *
  * One act moves the branch before a step that can fail after it: a merge, then
  * its push, the merge standing where it was committed — the branch ahead of the
@@ -99,14 +100,14 @@ typedef struct {
  * the act did
  *
  * Each column is written once, by its phase: the decision its ref, the relation,
- * the verdict and of a merge its draft and the conflicts its open met — refusing
- * it, or each settled for the run's side; the act the outcome, what its push
- * sent, and of a merge that landed the names its two sides took one deleting
- * and one removing. The row's error is the failure the run met for it, whichever
- * phase met it — said on the row's line, counted and named by sync_failure. A
- * row whose ref or relation failed has no verdict, and every reader asks its
- * error before its reading: a failed relation's zeroed state reads as up to date
- * otherwise.
+ * the verdict and of a merge its draft and the conflicts its open met — each
+ * settled for its side, or one that stands refusing it; the act the outcome,
+ * what its push sent, and of a merge that landed the names its two sides took
+ * one deleting and one removing. The row's error is the failure the run met for
+ * it, whichever phase met it — said on the row's line, counted and named by
+ * sync_failure. A row whose ref or relation failed has no verdict, and every
+ * reader asks its error before its reading: a failed relation's zeroed state
+ * reads as up to date otherwise.
  */
 typedef struct {
     const char *profile;                 /* The run's name, borrowed */
@@ -114,7 +115,7 @@ typedef struct {
     remote_relation_t relation;          /* Its branch against the remote: the heads every act writes from */
     sync_verdict_t verdict;              /* The act the reading calls for */
     profile_draft_t *draft;              /* A merge's, opened at the decision, committed at the act; NULL elsewhere */
-    profile_conflicts_t conflicts;       /* A merge's open's, refusing it or settled; none elsewhere */
+    profile_conflicts_t conflicts;       /* A merge's open's, each with its side; none elsewhere */
     sync_outcome_t outcome;              /* What carrying the verdict out came to */
     transfer_wire_t sent;                /* What the act sent: its push's, none where no push landed */
     sync_disagreements_t disagreements;  /* A merge's that landed; none elsewhere */
@@ -200,7 +201,7 @@ static bool sync_acts(const sync_row_t *row, bool no_push) {
  * its order, its branch's ref spelled once, each read against the remote three
  * ways (sys/remote.h remote_relation), given the act its reading calls for
  * (sync_verdict), and of a merge the draft opened — each conflict settled for
- * --conflicts' side, or the open refused naming each where the run named none
+ * the side the line names for it, or the open refused by one it names none for
  * (core/profiles.h profile_draft_merge) — so a conflict refuses its row before
  * anything moves, in a dry run too
  *
@@ -211,29 +212,30 @@ static bool sync_acts(const sync_row_t *row, bool no_push) {
  * that fails is its row's error, which no verdict reads; an open that fails is
  * its row's too. The open hands its conflicts back where it succeeds and where
  * they refuse it, and nowhere else, in the command arena the receipt reads them
- * from: a merge whose conflicts stand listed with no draft is their refusal,
- * said as the row's own off the list, each conflict beneath it — the row naming
- * its profile, as the push's compare is said (sync_push) — and every other refusal
- * of the open stands whole. The open reads the branch's head itself (sys/stage.h
- * stage_merge), moments after the relation read it: a commit another process
- * lands between the two is merged with the rest, and the push is refused where
- * that process pushed (stated).
+ * from: where one stands, the refusal is said as the row's own, the row naming
+ * its profile, as the push's compare is said (sync_push), and counting every
+ * conflict met, those the line leaves beneath it (sync_print_conflicts). Every
+ * other refusal of the open stands whole. The open reads the branch's head itself
+ * (sys/stage.h stage_merge), moments after the relation read it: a commit another
+ * process lands between the two is merged with the rest, and the push is refused
+ * where that process pushed (stated).
  *
- * @param ctx Dispatch context: the store, and the command arena the rows and
- *            their conflicts live in (must not be NULL)
+ * @param ctx Dispatch context: the store, this machine's table, which places
+ *            each conflict, and the command arena the rows and their conflicts
+ *            live in (must not be NULL)
  * @param remote The session, its fetch run (must not be NULL)
  * @param profiles The run's profiles, in its order (must not be NULL; borrowed)
- * @param opts Command options: --conflicts' side (must not be NULL)
+ * @param sides What the line settles a conflict by (must not be NULL)
  * @return The rows, each merge's draft its own (released by profile_draft_free)
  */
 static sync_rows_t sync_decide(
     const dotta_ctx_t *ctx, const remote_t *remote, const string_array_t *profiles,
-    const cmd_sync_options_t *opts
+    const profile_sides_t *sides
 ) {
     CHECK_NULL(ctx);
     CHECK_NULL(remote);
     CHECK_NULL(profiles);
-    CHECK_NULL(opts);
+    CHECK_NULL(sides);
 
     sync_rows_t rows = {
         .entries = arena_calloc(ctx->arena, profiles->count, sizeof(*rows.entries)),
@@ -257,7 +259,7 @@ static sync_rows_t sync_decide(
         if (row->verdict != SYNC_VERDICT_MERGE) continue;
 
         row->error = profile_draft_merge(
-            ctx->run.repo, row->profile, &row->relation.remote, opts->conflicts_side,
+            ctx->run.repo, row->profile, &row->relation.remote, ctx->run.mounts, sides,
             ctx->arena, &row->conflicts, &row->draft
         );
         if (row->conflicts.count > 0 && !row->draft) {
@@ -269,6 +271,107 @@ static sync_rows_t sync_decide(
     }
 
     return rows;
+}
+
+/**
+ * Refuse a line whose --ours and --theirs name one conflict, before any row acts
+ *
+ * The one mistake of the two flags no reading of the line sees: a directory, a
+ * pattern and a name can meet at one conflict, and which conflicts there are is
+ * known once every merge is open. It is the line's and no row's, so the whole
+ * run is refused, naming the first such conflict in the rows' order. A line that
+ * names paths for one side alone contradicts nothing. An open that failed handed
+ * no conflict back (core/profiles.h profile_draft_merge), so a contradiction
+ * that ended one — theirs' file kept at a name, and ours beneath it — is that
+ * row's failure alone, in words that name the two (stated).
+ *
+ * @param rows The run, decided (must not be NULL)
+ * @param sides What the line settles a conflict by (must not be NULL)
+ * @return ERR_INVALID_ARG naming the conflict, or NULL
+ */
+static error_t sync_validate_sides(
+    const sync_rows_t *rows, const profile_sides_t *sides
+) {
+    if (!sides->ours || !sides->theirs) return NULL;
+
+    for (size_t r = 0; r < rows->count; r++) {
+        const profile_conflicts_t *conflicts = &rows->entries[r].conflicts;
+
+        for (size_t c = 0; c < conflicts->count; c++) {
+            const profile_conflict_t *conflict = &conflicts->entries[c];
+            const char *filesystem_path = conflict->filesystem_path;
+            const char *storage_path = conflict->storage_path;
+
+            if (pathspec_matches(sides->ours, filesystem_path, storage_path, conflict->kind) &&
+                pathspec_matches(sides->theirs, filesystem_path, storage_path, conflict->kind)) {
+                return error_create(
+                    ERR_INVALID_ARG, "'%s' is named by --ours and by --theirs", storage_path
+                );
+            }
+        }
+    }
+
+    return NULL;
+}
+
+/**
+ * Whether an entry of a side's paths names a conflict of the run, or may
+ *
+ * Every conflict met counts, whichever row's and settled or not, and the entry
+ * is asked alone (infra/pathspec.h pathspec_entry_matches), so a negation that
+ * leaves one out names it as any entry does. A row that failed before its conflicts
+ * were read — its relation, or an open some other refusal ended — proves no entry
+ * names none, so beside one every entry may.
+ */
+static bool sync_names_conflict(
+    const sync_rows_t *rows, const pathspec_t *paths, size_t i
+) {
+    for (size_t r = 0; r < rows->count; r++) {
+        const sync_row_t *row = &rows->entries[r];
+        if (row->error && row->conflicts.count == 0) return true;
+
+        for (size_t c = 0; c < row->conflicts.count; c++) {
+            const profile_conflict_t *conflict = &row->conflicts.entries[c];
+
+            if (pathspec_entry_matches(
+                paths, i, conflict->filesystem_path, conflict->storage_path, conflict->kind
+                )) {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+/**
+ * Print each path --ours and --theirs name that no conflict stands at, once the
+ * run is decided and before any row acts
+ *
+ * Said and passed by, as every path argument that reaches nothing is (cmds/apply.c
+ * cmd_apply): the flags answer for conflicts there may be, so a line kept in a
+ * script holds on a day with none; and said ahead of the acts, where a mistyped
+ * path beside --conflicts leaves its file to the side of the rest.
+ */
+static void sync_print_misses(
+    output_t *out, const sync_rows_t *rows, const profile_sides_t *sides
+) {
+    const pathspec_t *const named[] = { sides->ours, sides->theirs };
+
+    size_t missed = 0;
+    for (size_t n = 0; n < sizeof(named) / sizeof(named[0]); n++) {
+        for (size_t i = 0; i < pathspec_count(named[n]); i++) {
+            if (sync_names_conflict(rows, named[n], i)) continue;
+
+            /* One block, its boundary asked by its first line */
+            if (missed++ == 0) output_gap(out, OUTPUT_NORMAL);
+            const pathspec_entry_t entry = pathspec_entry(named[n], i);
+            output_warning(
+                out, OUTPUT_NORMAL, "No conflict matches %s'%s'",
+                entry.rule ? "pattern " : "", entry.text
+            );
+        }
+    }
 }
 
 /**
@@ -820,25 +923,28 @@ static const char *sync_entry_noun(const profile_held_t *entry) {
 }
 
 /**
- * Print, beneath a merge's row, each conflict its open met: the name, and what
+ * Print, beneath a merge's row, the conflicts its open met: the name, and what
  * both sides moved apart there — the content, each side's entry named where the
  * two differ in what they are, or a claim's mode or ownership with each side's
- * value — then, where the open settled it, the run's side it keeps; LIST_LIMIT
- * lines, and a count of the rest
+ * value — then, where the open settled it, the side it keeps; LIST_LIMIT lines,
+ * a count of the rest, and beneath a refusal one of those the line settles
  *
- * The open's list, in its order (core/profiles.h profile_draft_merge): the same
- * conflicts whether the open refused naming each, the run having named no side,
- * or settled each for the side the run named (`side`), in a dry run's preview
- * as in the receipt. A merge whose commit failed after a settled open landed no
- * side's value, so its lines name the conflicts alone, as a refusal's do.
+ * The open's list, in its order (core/profiles.h profile_draft_merge), in a dry
+ * run's preview as in the receipt: of a merge that opened every conflict, and
+ * of one refused only those that stand, which are what the line has yet to answer.
+ * The ones it settles are counted after them: listed too, they could fill the
+ * list and leave the others out of it. A merge whose commit failed after a settled
+ * open landed no side's value, so its lines name the conflicts alone, as a
+ * refusal's do.
  */
-static void sync_print_conflicts(
-    output_t *out, const sync_row_t *row, profile_side_t side
-) {
+static void sync_print_conflicts(output_t *out, const sync_row_t *row) {
     const profile_conflicts_t *conflicts = &row->conflicts;
 
-    for (size_t i = 0; i < conflicts->count && i < LIST_LIMIT; i++) {
+    size_t listed = 0;
+    for (size_t i = 0; i < conflicts->count; i++) {
         const profile_conflict_t *conflict = &conflicts->entries[i];
+        if (!row->draft && conflict->side != PROFILE_SIDE_NONE) continue;
+        if (listed++ >= LIST_LIMIT) continue;
 
         /* The content is Git's refusal at the name, each side's entry named where
          * the two differ in what they are — a deletion beside an edit, a file
@@ -862,7 +968,7 @@ static void sync_print_conflicts(
         } else {
             output_print(
                 out, OUTPUT_NORMAL, "    %s%s (%s: ", conflict->storage_path,
-                path_kind_suffix(path_type_kind(conflict->claim_ours->type)),
+                path_kind_suffix(conflict->kind),
                 conflict->axis == PROFILE_AXIS_MODE ? "mode" : "ownership"
             );
             sync_print_value(out, conflict->axis, conflict->claim_ours);
@@ -871,21 +977,24 @@ static void sync_print_conflicts(
             output_print(out, OUTPUT_NORMAL, " theirs)");
         }
 
-        /* An open that settled each for the run's side — its draft standing —
-         * keeps that side where its merge has not failed since: a preview's, or
-         * one that landed, pushed or not */
+        /* An open that settled each conflict — its draft standing — keeps each
+         * one's side where its merge has not failed since: a preview's, or one
+         * that landed, pushed or not */
         if (row->draft && row->outcome != SYNC_OUTCOME_FAILED) {
             output_print(
                 out, OUTPUT_NORMAL, " — %s kept",
-                side == PROFILE_SIDE_OURS ? "ours" : "theirs"
+                conflict->side == PROFILE_SIDE_OURS ? "ours" : "theirs"
             );
         }
         output_endline(out, OUTPUT_NORMAL);
     }
-    if (conflicts->count > LIST_LIMIT) {
+    if (listed > LIST_LIMIT) {
+        output_print(out, OUTPUT_NORMAL, "    ... and %zu more\n", listed - LIST_LIMIT);
+    }
+    if (listed < conflicts->count) {
         output_print(
-            out, OUTPUT_NORMAL, "    ... and %zu more\n",
-            conflicts->count - LIST_LIMIT
+            out, OUTPUT_NORMAL, "    ... and %zu with a side named\n",
+            conflicts->count - listed
         );
     }
 }
@@ -897,12 +1006,11 @@ static void sync_print_conflicts(
  * The receipt's sibling (sync_print_receipt), in the future tense, each row in
  * the line both print: its lead, then what its act will do (sync_print_will),
  * or, for a row the run does not act on (sync_acts), where it stands, as the
- * receipt says it (sync_print_state); and beneath a merge's, each conflict its
- * open met, refusing it or with the side it keeps (sync_print_conflicts).
+ * receipt says it (sync_print_state); and beneath a merge's, its conflicts, each
+ * with the side it keeps, or each that refused it (sync_print_conflicts).
  */
 static void sync_print_preview(
-    output_t *out, const char *remote_name, const sync_rows_t *rows,
-    bool no_push, profile_side_t side
+    output_t *out, const char *remote_name, const sync_rows_t *rows, bool no_push
 ) {
     output_section(out, OUTPUT_NORMAL, "Sync preview for '{cyan}%s{reset}'", remote_name);
 
@@ -916,7 +1024,7 @@ static void sync_print_preview(
             sync_print_state(out, row, no_push);
         }
         output_endline(out, OUTPUT_NORMAL);
-        sync_print_conflicts(out, row, side);
+        sync_print_conflicts(out, row);
     }
 }
 
@@ -931,12 +1039,11 @@ static void sync_print_preview(
  * nothing moved, where it stands, as the preview says it (sync_print_state) —
  * one whose act failed by its cause. Beneath a merge that landed, pushed or not,
  * the names its two sides took one deleting and one removing
- * (sync_print_disagreements); and beneath a merge each conflict its open met,
- * refusing it or kept for `side`, the run's (sync_print_conflicts).
+ * (sync_print_disagreements); and beneath a merge its conflicts, each with the
+ * side it kept, or each that refused it (sync_print_conflicts).
  */
 static void sync_print_receipt(
-    output_t *out, const char *remote_name, const sync_rows_t *rows,
-    bool no_push, profile_side_t side
+    output_t *out, const char *remote_name, const sync_rows_t *rows, bool no_push
 ) {
     output_section(out, OUTPUT_NORMAL, "Sync with '{cyan}%s{reset}'", remote_name);
 
@@ -962,7 +1069,7 @@ static void sync_print_receipt(
         sync_print_wire(out, row->sent);
         output_endline(out, OUTPUT_NORMAL);
         sync_print_disagreements(out, row);
-        sync_print_conflicts(out, row, side);
+        sync_print_conflicts(out, row);
     }
 }
 
@@ -1336,16 +1443,17 @@ static void sync_print_summary(
  * Print the remedies the rows call for, the last lines of the run's summary in
  * both tenses
  *
- * A merge its conflicts refused — its conflicts listed, and no draft (sync_decide)
- * — calls for --conflicts' two words, said once however many rows it refused: a
- * re-run keeps whatever else the run's line said. Then each reading the run keeps
- * and says (sync_verdict), a remedy a row in the rows' order, its ways out naming
- * the row's profile and the run's remote: commits beyond a line the remote deleted
- * — deleted here too, published again, or kept under another name, the one way
- * left where the remote holds a profile beneath the name and refuses its push;
- * commits beyond a line it recreated — kept under another name, the next sync
- * taking the remote's; no branch here, the remote's deleted — dropped, or the
- * line this store last took published again; no branch on either side — dropped.
+ * A merge its conflicts refused (sync_decide) calls for a side: --conflicts'
+ * two words for them all, or a path's for one, said once however many rows were
+ * refused: a re-run keeps whatever else the run's line said. Then each reading
+ * the run keeps and says (sync_verdict), a remedy a row in the rows' order, its
+ * ways out naming the row's profile and the run's remote: commits beyond a line
+ * the remote deleted — deleted here too, published again, or kept under another
+ * name, the one way left where the remote holds a profile beneath the name and
+ * refuses its push; commits beyond a line it recreated — kept under another name,
+ * the next sync taking the remote's; no branch here, the remote's deleted —
+ * dropped, or the line this store last took published again; no branch on either
+ * side — dropped.
  */
 static void sync_print_remedies(
     output_t *out, const char *remote_name, const sync_rows_t *rows
@@ -1356,7 +1464,8 @@ static void sync_print_remedies(
         if (row->conflicts.count > 0 && !row->draft) {
             output_hint(
                 out, OUTPUT_NORMAL, "Re-run this sync with --conflicts ours or "
-                "--conflicts theirs to keep that side of every conflict"
+                "--conflicts theirs to keep that side of every conflict, or with "
+                "--ours <path> or --theirs <path> for one file"
             );
             break;
         }
@@ -1722,6 +1831,19 @@ error_t cmd_sync(const dotta_ctx_t *ctx, const cmd_sync_options_t *opts) {
     err = scope_require_enabled(state, &enabled_profiles, ctx->arena);
     if (err) goto cleanup;
 
+    /* What the line settles a conflict by: --conflicts' side, and the paths --ours
+     * and --theirs name, compiled here so that a path no reading takes refuses
+     * the line before the hook and the network — never at the parse, which comes
+     * before the HOME a path is read under (main.c main) */
+    profile_sides_t sides = { .rest = opts->conflicts_side };
+    err = pathspec_create(
+        opts->ours, opts->ours_count, ctx->arena, &sides.ours
+    );
+    if (!err) err = pathspec_create(
+        opts->theirs, opts->theirs_count, ctx->arena, &sides.theirs
+    );
+    if (err) goto cleanup;
+
     /* Which remote, early — fail fast, before the hook and the network; its URL
      * is the open's to read (sys/remote.h remote_default) */
     err = remote_default(repo, ctx->arena, &remote_name);
@@ -1796,10 +1918,17 @@ error_t cmd_sync(const dotta_ctx_t *ctx, const cmd_sync_options_t *opts) {
     sync_reconcile_epoch(ctx, remote, remote_name, opts);
 
     /* The run, decided whole before any row acts: each row read against the remote,
-     * its act off its reading, a merge's draft opened, so a conflict refuses
-     * its row before anything moves — read by the preview, the act and the receipt,
-     * none of which decides again */
-    rows = sync_decide(ctx, remote, profiles, opts);
+     * its act off its reading, a merge's draft opened, so a conflict no side
+     * settles refuses its row before anything moves — read by the preview, the
+     * act and the receipt, none of which decides again */
+    rows = sync_decide(ctx, remote, profiles, &sides);
+
+    /* The paths the line names a side for, held against every conflict met: one
+     * named for both sides refuses the line, and a path that names none is said
+     * and passed by */
+    err = sync_validate_sides(&rows, &sides);
+    if (err) goto cleanup;
+    sync_print_misses(out, &rows, &sides);
 
     /* A dry run ends here, its preview shown, and nothing pulled or pushed: the
      * fetch moved tracking refs forward alone, and a merge's open wrote the blobs
@@ -1808,7 +1937,7 @@ error_t cmd_sync(const dotta_ctx_t *ctx, const cmd_sync_options_t *opts) {
      * — a row the decision refused is a question the dry run failed to answer,
      * not a profile it found no work for. */
     if (opts->dry_run) {
-        sync_print_preview(out, remote_name, &rows, opts->no_push, opts->conflicts_side);
+        sync_print_preview(out, remote_name, &rows, opts->no_push);
         output_summary(out, OUTPUT_NORMAL, "Dry run: nothing was pulled or pushed");
         sync_print_remedies(out, remote_name, &rows);
         err = sync_failure(ctx->arena, &rows);
@@ -1819,16 +1948,16 @@ error_t cmd_sync(const dotta_ctx_t *ctx, const cmd_sync_options_t *opts) {
      * commit the hook makes is in both views and no act's (sync_view) */
     manifest_t *before = sync_view(ctx);
 
-    /* The act: every verdict carried out — a merge's draft committed, its conflicts
-     * settled for the run's side at its open — and nothing said but the remote's
-     * words a push brings (sync_execute). Git only — no state is written, so
-     * the write lock is never held across network IO. Nothing catches up afterwards
-     * either: the view is computed, and the block that follows only reports what
-     * the act did to it. */
+    /* The act: every verdict carried out — a merge's draft committed, each of
+     * its conflicts settled for its side at its open — and nothing said but the
+     * remote's words a push brings (sync_execute). Git only — no state is written,
+     * so the write lock is never held across network IO. Nothing catches up
+     * afterwards either: the view is computed, and the block that follows only
+     * reports what the act did to it. */
     sync_execute(ctx, remote, remote_name, &rows, opts);
 
     /* The receipt, once every act is done, a row for every profile */
-    sync_print_receipt(out, remote_name, &rows, opts->no_push, opts->conflicts_side);
+    sync_print_receipt(out, remote_name, &rows, opts->no_push);
 
     /* The view after the acts, and the Manifest block where both views stand,
      * attributed to every enabled row (sync_print_manifest) */
@@ -1874,8 +2003,9 @@ cleanup:
  * ══════════════════════════════════════════════════════════════════ */
 
 /**
- * The conflicts' side the line names, judged before the store opens, a word neither
- * of the two refusing the line: ours or theirs, --conflicts' alone.
+ * The side --conflicts names, judged before the store opens, a word neither of
+ * the two refusing the line: ours or theirs, --conflicts' alone. The paths --ours
+ * and --theirs name are the command's to read, HOME being known by then (cmd_sync).
  */
 static error_t sync_post_parse(
     void *opts_v, arena_t *arena, const args_command_t *cmd
@@ -1901,7 +2031,8 @@ static error_t sync_post_parse(
 
 /**
  * What can stand at the cursor: an enabled profile, by -p or bare; for --conflicts,
- * a side.
+ * a side; for --ours and --theirs an active path, whichever profile wins it and
+ * the line names, since each profile merges over its own tree.
  */
 static args_want_t sync_complete(
     const void *ctx_v, const void *opts_v, const args_completion_t *at, FILE *out
@@ -1913,6 +2044,11 @@ static args_want_t sync_complete(
         fputs("ours\tKeep the local side of every conflict\n", out);
         fputs("theirs\tKeep the remote's side of every conflict\n", out);
         return ARGS_WANT_NONE;
+    }
+    if (ARGS_VALUE_IS(at, cmd_sync_options_t, ours) ||
+        ARGS_VALUE_IS(at, cmd_sync_options_t, theirs)) {
+        completion_files(ctx, out, NULL, 0);
+        return ARGS_WANT_FILES;
     }
 
     completion_profiles(ctx, out, COMPLETION_ENABLED);
@@ -1945,6 +2081,16 @@ static const args_opt_t sync_opts[] = {
         "conflicts",       "<side>",
         cmd_sync_options_t,conflicts,
         "Keep one side of every conflict: ours or theirs"
+    ),
+    ARGS_APPEND(
+        "ours",            "<path>",
+        cmd_sync_options_t,ours,      ours_count,
+        "Keep the local side of a conflicting file, whole (repeatable)"
+    ),
+    ARGS_APPEND(
+        "theirs",          "<path>",
+        cmd_sync_options_t,theirs,    theirs_count,
+        "Keep the remote's side of a conflicting file, whole (repeatable)"
     ),
     ARGS_FLAG_SET(
         "v verbose",
@@ -1982,14 +2128,18 @@ const args_command_t spec_sync = {
         "  permissions. Where both sides changed the same thing differently,\n"
         "  the profile is not merged and each conflict is listed: --conflicts\n"
         "  ours keeps the local side of every one, --conflicts theirs the\n"
-        "  remote's. The side not kept stays in the profile's history.\n",
+        "  remote's. --ours <path> and --theirs <path> keep that side of one\n"
+        "  file or directory, alone or beside --conflicts. The side not kept\n"
+        "  stays in the profile's history.\n",
     .examples    =
         "  %s sync                         # All enabled profiles\n"
         "  %s sync global                  # Single profile\n"
         "  %s sync global darwin           # Multiple profiles\n"
         "  %s sync -n                      # Preview without pulling or pushing\n"
         "  %s sync --no-push               # Pull and merge, push nothing\n"
-        "  %s sync --conflicts theirs      # Keep the remote's side of every conflict\n",
+        "  %s sync --conflicts theirs      # Keep the remote's side of every conflict\n"
+        "  %s sync --ours ~/.zshrc         # Keep the local side of one file\n"
+        "  %s sync --theirs ~/.config/nvim # Keep the remote's side of a directory\n",
     .epilogue    =
         "See also:\n"
         "  %s update          # Commit local changes first\n"
@@ -2001,6 +2151,7 @@ const args_command_t spec_sync = {
     .payload     = &(const dotta_needs_t){
         .repo    = DOTTA_REPO_OPEN,
         .state   = DOTTA_STATE_READ,
+        .mounts  = true,
     },
     .dispatch    = sync_dispatch,
 };

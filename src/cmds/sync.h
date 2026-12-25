@@ -13,7 +13,8 @@
  * (core/profiles.h profile_draft_merge); a learned deletion takes a branch only
  * where the remote held all of it; a re-creation is taken only where the branch
  * here holds nothing beyond the old line; and a conflict refuses its row until
- * --conflicts settles it. An act that writes a branch here off the remote moves
+ * the line names a side for it, by its path or with the rest of them (--ours,
+ * --theirs, --conflicts). An act that writes a branch here off the remote moves
  * its tracking ref to the remote's head after it. Then the receipt, and the
  * Manifest block over two views the live run builds itself. The files on disk
  * and the record are no part of it: apply lands what a pull brought, and update
@@ -40,6 +41,10 @@ typedef struct {
     int verbosity;               /* dotta_verbosity_t (int for ARGS_FLAG_SET) */
     const char *conflicts;       /* --conflicts' word (NULL: none) */
     profile_side_t conflicts_side; /* Its side, PROFILE_SIDE_NONE without it (sync_post_parse) */
+    char **ours;                 /* --ours' paths, whose conflicts keep the local side */
+    size_t ours_count;           /* Number of them */
+    char **theirs;               /* --theirs' paths, whose conflicts keep the remote's */
+    size_t theirs_count;         /* Number of them */
 } cmd_sync_options_t;
 
 /**
@@ -47,11 +52,13 @@ typedef struct {
  *
  * The run, in its order: the pre-sync hook; the remote's listing, the fetch and
  * the epoch; then the run decided whole — each row read three ways, its act off
- * its reading, a merge's draft opened, a conflict refusing its row — before any
- * row acts; then the view before, the acts, which say nothing but the remote's
- * words a push brings, and their receipt — beneath a merge that landed, each
- * name its two sides took, one deleting it and the other removing it, and beneath
- * a merge each conflict it met, refusing it or kept for --conflicts' side — the
+ * its reading, a merge's draft opened, a conflict no side settles refusing its
+ * row — and the paths the line names a side for held against the conflicts the
+ * opens handed back, a line naming one for both sides refused, before any row
+ * acts; then the view before, the acts, which say nothing but the remote's words
+ * a push brings, and their receipt — beneath a merge that landed, each name its
+ * two sides took, one deleting it and the other removing it, and beneath a merge
+ * each conflict it met, with the side it kept, or each that refused it — the
  * Manifest block over the view after and the import's health, the summary and
  * its remedies, and post-sync.
  *

@@ -1,5 +1,5 @@
 /**
- * pathspec.c - The positional path filter
+ * pathspec.c - The filter a line's paths make
  */
 
 #include "infra/pathspec.h"

@@ -161,11 +161,12 @@ label_split_t label_split(const char *s);
  *
  * Readers: the profile's walk (core/profiles.c profile_step), the put of an
  * internal file onto a profile's draft, which no name in the grammar passes
- * (core/profiles.c profile_put_internal_file), and the changes a draft's commit
- * names, which name its internal files apart (profile_changes); the refspec
- * completion (cmds/completion.c completion_offer_file), diff's delta selection
- * (cmds/diff.c diff_select_delta_cb) and sync's of a tree diff's deletions
- * (cmds/sync.c sync_disagreements), the rule compiler (infra/pathspec.c
+ * (core/profiles.c profile_put_internal_file), a merge's conflict, placed on
+ * this machine where its name passes (profile_conflict_seed), and the changes a
+ * draft's commit names, which name its internal files apart (profile_changes);
+ * the refspec completion (cmds/completion.c completion_offer_file), diff's delta
+ * selection (cmds/diff.c diff_select_delta_cb) and sync's of a tree diff's
+ * deletions (cmds/sync.c sync_disagreements), the rule compiler (infra/pathspec.c
  * compile_rule), the resolver's storage arm and the question its neighbour asks
  * of a positional whose slot is undecided (infra/input.c input_resolve,
  * input_announces_path), the two input heads that dispatch on shape before reading

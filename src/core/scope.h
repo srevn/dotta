@@ -22,8 +22,9 @@
  * at the tree its reader selected. The commands that build no scope would give
  * one nothing but the set to carry: sync narrows a set of its own, every enabled
  * row whether its branch is here or not, by the same filter (scope_filter), and
- * every other one's -p names any local profile, enabled or not, and never reads
- * the set.
+ * the paths its line names narrow nothing, a side's answer to a merge's conflicts
+ * (core/profiles.h profile_sides_t); and every other one's -p names any local
+ * profile, enabled or not, and never reads the set.
  *
  * A scope answers, for a command that holds the view, "what subset of the view
  * — every enabled profile, each at the revision the run reads it at, precedence

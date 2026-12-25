@@ -72,8 +72,8 @@ void completion_profiles(
  * verb with that filter acts on; a path a filtered profile holds but does not
  * win is not offered because the verb would skip it. Directory rows ride along
  * slash-marked: a directory claim is a subtree filter with prefix semantics for
- * the verbs that act on it (apply, update, diff), and a path whose history list
- * shows, its every change beneath.
+ * the verbs that act on it (apply, update, diff) and for the paths sync settles
+ * a conflict by, and a path whose history list shows, its every change beneath.
  *
  * @param winners Optional winner filter (NULL/0 for every row)
  */

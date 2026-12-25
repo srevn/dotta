@@ -26,13 +26,13 @@
  * draft opened at, and edits the draft: never the two documents, which the draft
  * keeps together by the rules its type states — and a merge of two of its histories
  * is a draft too, its claims composed over the merged tree and every conflict
- * settled at its open (profile_draft_merge). The draft looks at the disk in one
- * place, the way to a leaf — first captured above a file a writer captured from
- * it, and re-derived where a named run's paths reach it — and asks the host twice
- * more: the names of a look's owner and group, where a capture names them
- * (core/metadata.h metadata_capture_file, metadata_capture_directory), and the
- * commit's signature where Git's configuration names none (sys/gitops.h
- * gitops_get_signature).
+ * settled at its open, each for its own side (profile_draft_merge). The draft
+ * looks at the disk in one place, the way to a leaf — first captured above a
+ * file a writer captured from it, and re-derived where a named run's paths reach
+ * it — and asks the host twice more: the names of a look's owner and group, where
+ * a capture names them (core/metadata.h metadata_capture_file,
+ * metadata_capture_directory), and the commit's signature where Git's configuration
+ * names none (sys/gitops.h gitops_get_signature).
  *
  * The decode, stated once, applied by the walk to every name it meets
  * (profile_walk) and by profile_find to the one it is asked, by the same rules
@@ -79,7 +79,7 @@
  * profile's draft cannot make is refused in its own document's words
  * (profile_remove), a name, a capture or a restore it cannot admit under "Cannot
  * stage '%s'" (profile_admit, profile_capture_file, profile_restore_file,
- * profile_restore_directory), and a merge whose conflicts no side settles under
+ * profile_restore_directory), and a merge with a conflict no side settles under
  * "Merging profile '%s' met %zu conflict%s" (profile_draft_merge). A restore's
  * own refusal names the claim by the commit's name for it — "in profile" would
  * read as the head's, which the writer names — beside the name it writes where
@@ -127,9 +127,9 @@
  * (sys/history.h). A profile's draft renders its commit's message from a writer's
  * words over what the commit changes (infra/commit.h), takes a capture of a file
  * (infra/content.h), has a restored file resealed under its key manager
- * (crypto/keymgr.h), climbs through a mount table (infra/mount.h) and asks a
- * run's path filter (infra/pathspec.h). Each is by pointer, named here and defined
- * there. */
+ * (crypto/keymgr.h), climbs through a mount table, which places a merge's conflicts
+ * too (infra/mount.h), and asks a run's path filters (infra/pathspec.h). Each
+ * is by pointer, named here and defined there. */
 typedef struct commit_changes commit_changes_t;
 typedef struct commit_words commit_words_t;
 typedef struct content_capture content_capture_t;
@@ -1032,14 +1032,31 @@ error_t profile_draft_open(git_repository *repo, const char *name, profile_draft
 error_t profile_draft_orphan(git_repository *repo, const char *name, profile_draft_t **out);
 
 /**
- * The side a merge's every conflict is settled for: the run's word (cmds/sync.c,
- * --conflicts), none where it named none
+ * A side of a merge, the one a conflict is settled for: the run's word, for the
+ * conflicts its paths name or for the rest of them (profile_sides_t)
  */
 typedef enum {
-    PROFILE_SIDE_NONE,     /* None named: a conflict refuses the merge */
+    PROFILE_SIDE_NONE,     /* None named: the conflict stands, and refuses the merge */
     PROFILE_SIDE_OURS,     /* The branch the merge is made on, its first parent: this machine's */
     PROFILE_SIDE_THEIRS,   /* The commit merged into it, its second */
 } profile_side_t;
+
+/**
+ * What settles a merge's conflicts: the paths that name some for each side, and
+ * a side for the rest (cmds/sync.c: --ours, --theirs and --conflicts)
+ *
+ * A path names a conflict as it names any path, by its two names and its kind
+ * (infra/pathspec.h pathspec_matches), but a side given no paths names nothing:
+ * its NULL is none, where a filter that narrows a run lets every path through.
+ * One conflict both sides' paths name is the line's contradiction, its caller's
+ * to refuse (cmds/sync.c sync_validate_sides), and ours' here. Borrowed, the
+ * filters with it, for the open.
+ */
+typedef struct {
+    pathspec_t *ours;      /* The paths whose conflicts are settled for ours; NULL: none */
+    pathspec_t *theirs;    /* The paths whose conflicts are settled for theirs; NULL: none */
+    profile_side_t rest;   /* Every conflict no path names; NONE: it stands */
+} profile_sides_t;
 
 /**
  * What both sides of a merge moved apart at a name: its content, Git's refusal,
@@ -1057,17 +1074,23 @@ typedef enum {
 } profile_axis_t;
 
 /**
- * One conflict a merge met: a name, what both sides moved apart there, and each
- * side's value on it — for the content, what the side's tree holds at the name;
- * for a claim's axis, the side's claim, decoded as the walk decodes it over that
- * side's own tree
+ * One conflict a merge met: a name, what both sides moved apart there, the side
+ * it is settled for, and each side's value on it — for the content, what the
+ * side's tree holds at the name; for a claim's axis, the side's claim, decoded
+ * as the walk decodes it over that side's own tree
  *
  * A sum type, spelled as infra/input.h input_path_t spells one: the axis says
- * which pair is set, and a reader asks it before reading either.
+ * which pair is set, and a reader asks it before reading either. It carries what
+ * a path filter reads of any path, its two names and its kind, so the paths that
+ * settle it (profile_sides_t) and the ones that name no conflict (cmds/sync.c
+ * sync_print_misses) are asked of one subject.
  */
 typedef struct {
     const char *storage_path;                    /* The name: the tree's, or the claim's key */
+    const char *filesystem_path;                 /* Where it stands here; NULL: nowhere, as an internal file */
+    path_kind_t kind;                            /* The claim's; a file for the content */
     profile_axis_t axis;                         /* What both moved apart there: which pair is set */
+    profile_side_t side;                         /* The side it is settled for; NONE: it stands */
     union {
         struct {                                 /* PROFILE_AXIS_CONTENT */
             profile_held_t entry_ours;           /* What ours' tree holds at the name */
@@ -1091,7 +1114,7 @@ typedef struct {
 
 /**
  * Open the draft of a profile's merge with another commit of its history, every
- * conflict settled at the open for `side`, or the open refused
+ * conflict settled at the open for its side, or the open refused
  *
  * Two halves, each where its authority lives.
  *
@@ -1109,8 +1132,8 @@ typedef struct {
  *     the bit;
  *   - the profile's ignore file holds its two sides' rules, united where Git
  *     refused them (sys/stage.h stage_unite);
- *   - any other is a content conflict, settled for `side` once every rule is
- *     in: the side's bytes, its entries at and beneath the name.
+ *   - any other is a content conflict, settled for its side once every rule is
+ *     in: that side's bytes, its entries at and beneath the name.
  *
  * Then the claims, into a sheet of the draft's own. A claim the three sheets
  * hold alike is carried as it stands. One a side moved is composed from each
@@ -1135,10 +1158,15 @@ typedef struct {
  *
  * A conflict is a name and what both sides moved apart there: its content, or a
  * claim's mode or ownership. Each is read off the three sides before any settle,
- * so a refusal names every conflict a side's run settles. Each takes `side` on
- * its grain — the content its bytes, an axis its value, Git's merged bytes kept
- * — or, where one stands and `side` is PROFILE_SIDE_NONE, the open is refused
- * ERR_CONFLICT, "Merging profile '%s' met %zu conflict%s", and no draft is made.
+ * so a refusal names every conflict a settled run does. Its side is the one whose
+ * paths name it, else the rest's (profile_sides_t), so a path answers for a file's
+ * bytes and its claim's axes alike; and it takes that side on its grain — the
+ * content its bytes, an axis its value, Git's merged bytes kept. One no side
+ * settles stands, and refuses the open whatever settles the others: ERR_CONFLICT,
+ * "Merging profile '%s' met %zu conflict%s", each listed beside its side, and
+ * no draft made. Two settled for two sides may leave no room for both — one side's
+ * file at a name, the other's beneath it — and the open is then refused in the
+ * stage's words, which name the two (sys/stage.h stage_settle), no conflict listed.
  *
  * Every sheet is read strictly: ours' as every writer's base, in the loader's
  * words; theirs' and the merge base's by the role each plays, said by theirs'
@@ -1156,22 +1184,25 @@ typedef struct {
  *             copied)
  * @param theirs The commit merged into the profile's head: any commit the store
  *               holds (must not be NULL)
- * @param side The side every conflict is settled for, or PROFILE_SIDE_NONE
+ * @param mounts This machine's table: where each conflict's name stands here,
+ *               for a path typed as on disk (must not be NULL)
+ * @param sides What settles the conflicts (must not be NULL)
  * @param arena The arena the conflicts live in, the words that say each with
  *              them (must not be NULL)
- * @param out_conflicts Every conflict met, settled or refusing, in name order
- *                      (must not be NULL; written on success and on the refusal,
- *                      none where any other failure came first)
+ * @param out_conflicts Every conflict met, settled or standing, in name order
+ *                      (must not be NULL; written on success and on the refusal
+ *                      of one that stands, none where any other failure came first)
  * @param out The draft (must not be NULL; released by profile_draft_free); NULL
  *            on a failure
- * @return Error or NULL on success: ERR_CONFLICT where a conflict stands and no
- *         side settles it; the stage's, the sheets' or a tree's
+ * @return Error or NULL on success: ERR_CONFLICT where a conflict stands, no
+ *         side settling it; the stage's, the sheets' or a tree's
  */
 error_t profile_draft_merge(
     git_repository *repo,
     const char *name,
     const git_oid *theirs,
-    profile_side_t side,
+    const mount_table_t *mounts,
+    const profile_sides_t *sides,
     arena_t *arena,
     profile_conflicts_t *out_conflicts,
     profile_draft_t **out

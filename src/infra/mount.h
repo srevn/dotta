@@ -417,23 +417,25 @@ const mount_root_t *mount_root_of(
  * an argument this machine places nowhere too, its search in each profile as
  * its restore (cmds/revert.c revert_select_profile, revert_restore_path);
  * user-facing contexts fall back to a display spelling (remove.c, and revert.c,
- * whose hooks and record phase it places) or let a hint stand in (ignore.c).
- * HOME and ROOT lookups always answer — those entries are unconditional in every
- * well-formed mount table.
+ * whose hooks and record phase it places) or let a hint stand in (ignore.c);
+ * and a merge's conflict there stands nowhere, so its name alone reaches it
+ * (core/profiles.c profile_conflict_seed). HOME and ROOT lookups always answer
+ * — those entries are unconditional in every well-formed mount table.
  *
  * Nothing else can happen, so nothing here fails. A storage path is validated
  * where it is read, not only where it was written (infra/label.h
  * label_validate_storage): a sheet's keys at its parse (core/metadata.c
  * metadata_from_json), a tree's entries at their walk (core/profiles.c
  * profile_step), an argument at its resolver (infra/input.h input_resolve), and
- * the state's column by its own constraint (core/state.c storage_spelling). Two
+ * the state's column by its own constraint (core/state.c storage_spelling). Three
  * readers join a tree's name no shape rule read, past the content gate alone
  * (infra/label.h label_prefixes) — a commit range's names under a path filter,
  * its deltas and its two trees' entries (cmds/diff.c diff_select_delta_cb,
- * diff_cover_entry_cb) — and may: the path they join is only matched against
- * the filter, never touched, so a name a hand spelled with a '..' component is
- * matched under a spelling it escapes, and nothing more. One under no label is
- * a caller's bug, and dies.
+ * diff_cover_entry_cb), and a merge's content conflicts under its sides' paths
+ * (core/profiles.c profile_conflict_seed) — and may: the path they join is only
+ * matched against the filter, never touched, so a name a hand spelled with a
+ * '..' component is matched under a spelling it escapes, and nothing more. One
+ * under no label is a caller's bug, and dies.
  *
  * @param arena        Arena the answer is spelled in (must not be NULL)
  * @param table        Mount table (must not be NULL)

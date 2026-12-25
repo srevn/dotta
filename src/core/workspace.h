@@ -180,39 +180,35 @@ typedef enum {
  * every other surface reads the route. A reader not on this list is a bug.
  *
  * The words on screen: MODE is the mode and OWNERSHIP the ownership wherever a
- * screen names a claim axis that differs — the tags (workspace_item_line), which
- * apply's fixed directories print too (cmds/apply.c apply_print_deploy_receipt),
- * diff's status line (cmds/diff.c diff_status_line), and a skipped orphan's label
- * and legend (cmds/apply.c apply_print_cleanup_skips, cmds/status.c
- * status_print_workspace) — and a sentence that names both says "mode and
- * ownership", never "permissions", which is one word for two axes. STALE and
- * CLAIM_MOVED are one word: [stale] on a tag (workspace_item_line), and "changed
- * in Git" in a sentence — apply's count (cmds/apply.c cmd_apply) and skip label
- * (cmds/apply.c apply_route_label), diff's status line (cmds/diff.c
- * diff_status_line), which names a claim's axes in the act after it, this one
- * bit for both axes attributing none — and "changed in Git and on disk" where
- * the route reads both sides moved (CONFLICT, workspace_item_route): apply's
- * skip label and diff's status line, status's Conflicts header naming the way
- * out instead (cmds/status.c status_print_workspace). The one move of Git's side
- * no bit carries, the path's own profile (workspace_reassigned), is [reassigned]
- * on a tag, and beside an edit the same two say "changed on disk and reassigned",
- * whatever else of the path moved with it: a profile disabled changes nothing
- * in Git. The words are the three-way frame's: Git's side differs from what dotta
- * last saw or left at the path — the record, save the mode of a directory a run
- * could not narrow back (core/deploy.h deploy_working_mode, stated), or a first
- * look where none stands: its claim, or a blob the row's own branch held, which
- * it found disk at. Read as "a commit moved it" they are true of a move of Git's
- * alone, and not of a claim dotta never saw disk stand on, which the record cannot
- * tell apart from one Git moved once the first flush has written what the look
- * found, nor of a blob disk held when dotta first looked, which Git had moved
- * past before it, nor of an owner no host here can name, nor of what came with
- * the path's own profile, said so wherever no edit stands beside it (stated).
- * The frame's other side, a move of the user's said in a clause of its own, is
- * "locally", never "here": what a capture commits — "modified locally", "type
- * changed locally", "<axes> changed locally" (workspace_route_t) — a deletion's
- * "deleted locally" on diff's status line, and status's Undeployed legend, "gone
- * locally" (cmds/status.c status_print_workspace); "changed in Git and on disk"
- * and "changed on disk and reassigned" name both moves in one phrase, and keep it.
+ * screen names a claim axis that differs, and a sentence of both names each,
+ * never "permissions", which is one word for two axes. STALE and CLAIM_MOVED
+ * are one word: [stale] on a tag (workspace_item_line), and "changed in Git" in
+ * a sentence — apply's count (cmds/apply.c cmd_apply) and skip label (cmds/apply.c
+ * apply_route_label), diff's status line (cmds/diff.c diff_status_line), which
+ * names a claim's axes in the act after it, this one bit for both axes attributing
+ * none — and "changed in Git and on disk" where the route reads both sides moved
+ * (CONFLICT, workspace_item_route): apply's skip label and diff's status line,
+ * status's Conflicts header naming the way out instead (cmds/status.c
+ * status_print_workspace). The one move of Git's side no bit carries, the path's
+ * own profile (workspace_reassigned), is [reassigned] on a tag, and beside an
+ * edit the same two say "changed on disk and reassigned", whatever else of the
+ * path moved with it: a profile disabled changes nothing in Git. The words are
+ * the three-way frame's: Git's side differs from what dotta last saw or left at
+ * the path — the record, save the mode of a directory a run could not narrow
+ * back (core/deploy.h deploy_working_mode, stated), or a first look where none
+ * stands: its claim, or a blob the row's own branch held, which it found disk
+ * at. Read as "a commit moved it" they are true of a move of Git's alone, and
+ * not of a claim dotta never saw disk stand on, which the record cannot tell
+ * apart from one Git moved once the first flush has written what the look found,
+ * nor of a blob disk held when dotta first looked, which Git had moved past before
+ * it, nor of an owner no host here can name, nor of what came with the path's
+ * own profile, said so wherever no edit stands beside it (stated). The frame's
+ * other side, a move of the user's said in a clause of its own, is "locally",
+ * never "here": what a capture commits — "modified locally", "type changed
+ * locally", "<axes> changed locally" (workspace_route_t) — a deletion's "deleted
+ * locally" on diff's status line, and status's Undeployed legend, "gone locally"
+ * (cmds/status.c status_print_workspace); "changed in Git and on disk" and "changed
+ * on disk and reassigned" name both moves in one phrase, and keep it.
  *
  * A path bit names its axis — CONTENT the bytes, MODE the mode, OWNERSHIP the
  * owner and group — so a mask of them can name axes where no difference is meant:
@@ -2268,8 +2264,7 @@ workspace_items_t workspace_displaced_orphans(
  * the tags each bracketed, a space between, spelled as each is added — the string
  * a list prints and its legend explains (base/output.h output_list_add,
  * output_list_legend) — their one colour, the path with a directory's slash,
- * and whose it is. Apply's receipt writes a fixed directory's two claim tags in
- * the same spelling by hand (cmds/apply.c apply_print_deploy_receipt).
+ * and whose it is.
  */
 typedef struct {
     /* What the arms decide — the values a program reads (cmds/status.c status_write_item) */

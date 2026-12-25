@@ -183,9 +183,6 @@ typedef struct {
  * not set is a skip, never a verdict (check_ownership). An axis left out is one
  * the record does not take the row's word on (core/workspace.h workspace_anchor,
  * workspace_learn), so it stays Git's to bring.
- *
- * Readers: cmds/apply.c apply_write_record — each ownership event's axes, and
- * the claims a fix set. A reader not on this list is a bug.
  */
 static inline divergence_type_t deploy_claims_landed(const deploy_verdict_t *v) {
     return v->uid == (uid_t) -1 ? DIVERGENCE_MODE : DIVERGENCE_MODE | DIVERGENCE_OWNERSHIP;

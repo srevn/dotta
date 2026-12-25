@@ -7,6 +7,7 @@
 #include <config.h>
 #include <ctype.h>
 #include <git2.h>
+#include <grp.h>
 #include <pwd.h>
 #include <stdio.h>
 #include <string.h>
@@ -846,6 +847,63 @@ static void apply_print_deploy_skips(
 }
 
 /**
+ * Print one side of an ownership a landing changes, as chown(1) spells it — owner,
+ * or owner:group — each by name, or by number where this host has none for it
+ *
+ * @param gid The group, or (gid_t) -1 where the landing leaves it: on neither side
+ */
+static void apply_print_ownership(output_t *out, uid_t uid, gid_t gid) {
+    const struct passwd *pwd = getpwuid(uid);
+    if (pwd) {
+        output_print(out, OUTPUT_VERBOSE, "%s", pwd->pw_name);
+    } else {
+        output_print(out, OUTPUT_VERBOSE, "%u", (unsigned) uid);
+    }
+    if (gid == (gid_t) -1) return;
+
+    const struct group *grp = getgrgid(gid);
+    if (grp) {
+        output_print(out, OUTPUT_VERBOSE, ":%s", grp->gr_name);
+    } else {
+        output_print(out, OUTPUT_VERBOSE, ":%u", (unsigned) gid);
+    }
+}
+
+/**
+ * Print the claims a landing changes at its path, each from what stood there to
+ * what the landing sets — " (mode 0600 → 0644, ownership root → alice)" — and
+ * nothing where it changes none
+ *
+ * What differs is the item's word, off the load's look, and what is set the
+ * verdict's, which leaves an owner this host cannot resolve (core/deploy.h
+ * deploy_claims_landed). Never the item's record, which the record phase has
+ * replaced by the time the receipt prints.
+ */
+static void apply_print_claims(output_t *out, const deploy_verdict_t *v) {
+    const struct stat *st = &v->item->st;
+    const divergence_type_t changed = v->item->divergence & deploy_claims_landed(v);
+
+    if (changed == DIVERGENCE_NONE) return;
+
+    output_print(out, OUTPUT_VERBOSE, " (");
+    if (changed & DIVERGENCE_MODE) {
+        output_print(
+            out, OUTPUT_VERBOSE, "mode %04o → %04o", st->st_mode & 0777, v->item->row->mode
+        );
+    }
+    if (changed == (DIVERGENCE_MODE | DIVERGENCE_OWNERSHIP)) {
+        output_print(out, OUTPUT_VERBOSE, ", ");
+    }
+    if (changed & DIVERGENCE_OWNERSHIP) {
+        output_print(out, OUTPUT_VERBOSE, "ownership ");
+        apply_print_ownership(out, st->st_uid, v->gid == (gid_t) -1 ? v->gid : st->st_gid);
+        output_print(out, OUTPUT_VERBOSE, " → ");
+        apply_print_ownership(out, v->uid, v->gid);
+    }
+    output_print(out, OUTPUT_VERBOSE, ")");
+}
+
+/**
  * Print the deployment preview
  *
  * What deploy will do, read off the verdicts: every number is a verdict count,
@@ -928,13 +986,14 @@ static void apply_print_deploy_preview(
             files->count, files->count == 1 ? "" : "s"
         );
 
-        size_t overwrites = 0;
+        size_t overwrites = 0; size_t changes = 0;
         for (size_t i = 0; i < files->count; i++) {
             const deploy_verdict_t *v = &files->entries[i];
 
             if (deploy_occupant_present(v->occupant) && deploy_content_conflicts(v->item)) {
                 overwrites++;
             }
+            if (v->item->divergence & deploy_claims_landed(v)) changes++;
         }
         if (overwrites > 0) {
             output_print(
@@ -942,19 +1001,29 @@ static void apply_print_deploy_preview(
                 overwrites, overwrites == 1 ? "s" : ""
             );
         }
+        if (changes > 0) {
+            /* A claim is never an edit (core/deploy.h deploy_content_conflicts),
+             * so one the user moved goes back with no skip and no question: this
+             * count is where a plain run says it */
+            output_print(
+                out, OUTPUT_NORMAL, "  {cyan}%zu{reset} of them change%s mode or ownership\n",
+                changes, changes == 1 ? "s" : ""
+            );
+        }
 
         for (size_t i = 0; i < files->count && i < LIST_LIMIT; i++) {
+            const deploy_verdict_t *v = &files->entries[i];
+
             /* The glyph carries the overwrite split: yellow on exactly the rows
              * the yellow line counted, cyan on the rest. */
-            bool overwrite =
-                deploy_occupant_present(files->entries[i].occupant) &&
-                deploy_content_conflicts(files->entries[i].item);
-
             output_print(
                 out, OUTPUT_VERBOSE,
-                overwrite ? "    {yellow}•{reset} %s\n" : "    {cyan}•{reset} %s\n",
-                files->entries[i].item->filesystem_path
+                deploy_occupant_present(v->occupant) && deploy_content_conflicts(v->item)
+                    ? "    {yellow}•{reset} %s" : "    {cyan}•{reset} %s",
+                v->item->filesystem_path
             );
+            apply_print_claims(out, v);
+            output_endline(out, OUTPUT_VERBOSE);
         }
         if (files->count > LIST_LIMIT) {
             output_print(
@@ -1002,9 +1071,11 @@ static void apply_print_deploy_preview(
 
             shown++;
             output_print(
-                out, OUTPUT_VERBOSE, "    {cyan}•{reset} %s\n",
+                out, OUTPUT_VERBOSE, "    {cyan}•{reset} %s",
                 dirs->entries[i].item->filesystem_path
             );
+            apply_print_claims(out, &dirs->entries[i]);
+            output_endline(out, OUTPUT_VERBOSE);
         }
         if (fixed > LIST_LIMIT) {
             output_print(out, OUTPUT_VERBOSE, "    ... and %zu more\n", fixed - LIST_LIMIT);
@@ -1384,20 +1455,13 @@ static size_t apply_print_withheld(
  *   never counted them, and the summary says what the preview said; the verbose
  *   listing accounts for every owned record the run wrote
  *
- * The verb is the verdict's; the tags are plan truth. A fixed row is tagged [mode]
- * / [ownership] from its fate's item — why the planner chose it — never from a
- * fresh stat: the run has just converged the directory, so disk would say nothing.
- * The other sections never carry one, since the verb already says what the path
- * held.
- *
- * Mode and ownership print as the row carries them — total by build, a 0000 claim
- * included: the receipt reports the row, and (mode: 0000) is the claim honoured,
- * not an anomaly. Ownership is spelled as chown(1) spells it — owner, owner:group,
- * or :group — since a half the claim does not name is not unknown: the owner is
- * the invoker's, the group no change. A symlink row records no mode by design
- * and says so instead, carrying its ownership when the row holds one — a link's
- * entry exists to carry exactly that, so the receipt is where the claim becomes
- * visible.
+ * A claim the run changed at a path is said as the preview said it
+ * (apply_print_claims). A path the run created, or wrote where its claim stood
+ * already, says that claim as the row carries it: (mode: 0000) is the claim
+ * honoured, not an anomaly; the ownership is spelled as chown(1) spells it —
+ * owner, owner:group, or :group — since a half the claim does not name is not
+ * unknown, the owner being the invoker's and the group no change; and a symlink,
+ * whose row records no mode by design, says so instead.
  *
  * Work the run skipped is not here: the plan decided it, apply_print_withheld
  * reports it, and it must be said even on runs that never execute. A failure IS
@@ -1434,7 +1498,18 @@ static void apply_print_deploy_receipt(
     if (receipt->deployed.count > 0) {
         output_section(out, OUTPUT_VERBOSE, "Deployed files");
         for (size_t i = 0; i < receipt->deployed.count; i++) {
-            const manifest_row_t *file = receipt->deployed.entries[i].verdict->item->row;
+            const deploy_verdict_t *v = receipt->deployed.entries[i].verdict;
+            const manifest_row_t *file = v->item->row;
+
+            if (v->item->divergence & deploy_claims_landed(v)) {
+                output_print(
+                    out, OUTPUT_VERBOSE, "  {green}✓{reset} %s",
+                    file->filesystem_path
+                );
+                apply_print_claims(out, v);
+                output_endline(out, OUTPUT_VERBOSE);
+                continue;
+            }
 
             if (file->type == PATH_TYPE_SYMLINK) {
                 output_print(
@@ -1496,34 +1571,12 @@ static void apply_print_deploy_receipt(
             const deploy_verdict_t *v = receipt->converged.entries[i].verdict;
 
             if (deploy_convergence(v->occupant) != DEPLOY_CONVERGE_FIX) continue;
-            const manifest_row_t *dir = v->item->row;
 
             output_print(
-                out, OUTPUT_VERBOSE, "  {green}✓{reset} %s (mode: %04o",
-                dir->filesystem_path, dir->mode
+                out, OUTPUT_VERBOSE, "  {green}✓{reset} %s",
+                v->item->filesystem_path
             );
-            if (dir->owner || dir->group) {
-                output_print(
-                    out, OUTPUT_VERBOSE, ", owner: %s%s%s",
-                    dir->owner ? dir->owner : "", dir->group ? ":" : "",
-                    dir->group ? dir->group : ""
-                );
-            }
-            output_print(out, OUTPUT_VERBOSE, ")");
-
-            /* What was fixed: the claim axes the planner saw differ, in the words
-             * status tags them with — whoever moved them, since the fix sets
-             * either way — and one of the two always prints, a claim being the
-             * only work a standing tracked directory can carry. The item is a
-             * look at this very directory: a row beneath a squatter is planned
-             * absent and created, never fixed (core/workspace.h
-             * workspace_displaced_t). */
-            if (v->item->divergence & DIVERGENCE_MODE) {
-                output_print(out, OUTPUT_VERBOSE, " [mode]");
-            }
-            if (v->item->divergence & DIVERGENCE_OWNERSHIP) {
-                output_print(out, OUTPUT_VERBOSE, " [ownership]");
-            }
+            apply_print_claims(out, v);
             output_endline(out, OUTPUT_VERBOSE);
         }
     }

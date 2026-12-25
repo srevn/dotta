@@ -248,7 +248,7 @@ error_t ignore_excludes_compile(
  * (ignore_blob_text) — the one bound on its lines and rules, which the grammar
  * reads at any length and count (base/gitignore.h). A union of two ignore files
  * near the cap can pass it (core/profiles.c profile_draft_merge, sys/stage.h
- * stage_unite), every query of the profile's rules then refused until `dotta
+ * stage_compose), every query of the profile's rules then refused until `dotta
  * ignore` mends the file.
  *
  * @param repo      Repository (must not be NULL)

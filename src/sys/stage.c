@@ -893,76 +893,69 @@ error_t stage_read_tree(stage_t *st, const git_tree *tree) {
     return NULL;
 }
 
-error_t stage_unite(stage_t *st, const char *path) {
+error_t stage_compose(
+    stage_t *st, const char *path, git_merge_file_favor_t favor, git_oid *out_blob
+) {
     CHECK_NULL(st);
     CHECK_NULL(path);
+    CHECK_NULL(out_blob);
+
+    *out_blob = (git_oid) GIT_OID_SHA1_ZERO;
 
     /* The conflict at the name: the merge base's entry there, ours' and theirs',
-     * each where that side holds an entry */
+     * each where that side holds an entry. Where none stands any more — a settle
+     * above the name took its stages — there is nothing to compose */
     const git_index_entry *ancestor = NULL;
     const git_index_entry *ours = NULL;
     const git_index_entry *theirs = NULL;
     int rc = git_index_conflict_get(&ancestor, &ours, &theirs, st->index, path);
-    if (rc == GIT_ENOTFOUND) {
-        return error_create(
-            ERR_NOT_FOUND, "Cannot unite '%s': no conflict stands there", path
-        );
-    }
+    if (rc == GIT_ENOTFOUND) return NULL;
     if (rc < 0) {
-        return error_git(rc, "Failed to unite '%s'", path);
+        return error_git(rc, "Failed to compose '%s'", path);
     }
 
-    /* A removal has no lines to unite with the other side's: the conflict stands */
-    if (!ours || !theirs) {
-        return error_create(
-            ERR_CONFLICT, "Cannot unite '%s': a side holds nothing there", path
-        );
+    /* Regular files alone hold lines: a side holding nothing there, a link or a
+     * gitlink, has none to compose with, and two files over a merge base that
+     * is one have no lines they were changed from. Where the merge base holds
+     * nothing the two were added apart, and compose over an empty one */
+    if (!ours || !S_ISREG(ours->mode) || !theirs || !S_ISREG(theirs->mode) ||
+        (ancestor && !S_ISREG(ancestor->mode))) {
+        return NULL;
     }
 
-    /* The union, made in memory over the three blobs: a version Git reads as
-     * binary — a NUL in its first 8,000 bytes — composes under no favor but ours'
-     * or theirs', and comes back not automergeable, nothing written (merge_file.c
-     * merge_file__from_inputs, merge_file__binary) */
+    /* The merge, made in memory over the blobs, a version Git reads as binary
+     * among them (merge_file.c merge_file__from_inputs): one that composes none
+     * under the favor comes back not automergeable */
     git_merge_file_options opts;
     git_merge_file_options_init(&opts, GIT_MERGE_FILE_OPTIONS_VERSION);
-    opts.favor = GIT_MERGE_FILE_FAVOR_UNION;
-    git_merge_file_result united;
-    rc = git_merge_file_from_index(&united, st->repo, ancestor, ours, theirs, &opts);
+    opts.favor = favor;
+    git_merge_file_result composed;
+    rc = git_merge_file_from_index(&composed, st->repo, ancestor, ours, theirs, &opts);
     if (rc < 0) {
-        return error_git(rc, "Failed to unite '%s'", path);
+        return error_git(rc, "Failed to compose '%s'", path);
     }
-    if (!united.automergeable) {
-        git_merge_file_result_free(&united);
-        return error_create(
-            ERR_CONFLICT, "Cannot unite '%s': Git reads a version of it as binary", path
-        );
+    if (!composed.automergeable) {
+        git_merge_file_result_free(&composed);
+        return NULL;
     }
 
-    /* Its blob, written once, under Git's mode for the three (merge.h
-     * git_merge_file__best_mode) */
-    git_index_entry entry;
-    memset(&entry, 0, sizeof(entry));
-    entry.mode = united.mode;
-    entry.path = path;
-    rc = git_blob_create_from_buffer(
-        &entry.id, st->repo, united.len > 0 ? united.ptr : "", united.len
+    /* Staged beside the conflict, its bytes the commit's to write, and then the
+     * conflict taken: the add replaces only the entry of its own stage (the
+     * header), so a put refused would leave the conflict standing — and none
+     * is, both sides holding a blob at the name */
+    error_t err = stage_put_unwritten(
+        st, path, composed.ptr, composed.len, (git_filemode_t) composed.mode
     );
-    git_merge_file_result_free(&united);
-    if (rc < 0) {
-        return error_git(rc, "Failed to write the blob for '%s'", path);
-    }
-
-    /* Staged beside the conflict, and then the conflict taken: the add replaces
-     * only the entry of its own stage (the header), so a put refused would leave
-     * the conflict standing — and none is, both sides holding a blob at the name */
-    error_t err = stage_put_entry(st->index, &entry);
+    git_merge_file_result_free(&composed);
     if (err) return err;
 
     rc = git_index_conflict_remove(st->index, path);
     if (rc < 0) {
-        return error_git(rc, "Failed to unite '%s'", path);
+        return error_git(rc, "Failed to compose '%s'", path);
     }
 
+    /* The id its bytes hash to, off the entry the name now holds */
+    *out_blob = stage_holds(st, path).oid;
     return NULL;
 }
 

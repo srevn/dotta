@@ -8,19 +8,19 @@
  * the head and that commit are the two parents, the opened tree is still the
  * head's, and the index is seeded from Git's three-way merge of the two trees
  * over their merge base, each name the merge could not compose held at its stages
- * until it is settled (stage_settle, stage_unite). Put and remove entries. Commit:
- * the index is written as a tree; a tree equal to the opened one is not committed
- * — no writer wants an empty commit, so none can make one — save a merge's, whose
- * second parent records the integration whatever its tree, and which no conflict
- * may stand in; otherwise one commit, the opened head its first parent and a
- * merge's other commit its second, its writer's action in its header, written
- * apart from its ref, and the ref written only from that head — under the ref's
- * own lock, which refuses the write where another writer got there first. Four
- * spellings of this answer lived in the tree before (a temp worktree, an index
- * primitive, a recursive treebuilder, the epoch's own mint), and every one looked
- * the parent up at commit time, so a tree built from one head could be committed
- * on top of another and discard its change; only one of the four declined an
- * empty commit. Both properties are the stage's, once.
+ * until it is settled (stage_settle, stage_compose). Put and remove entries.
+ * Commit: the index is written as a tree; a tree equal to the opened one is not
+ * committed — no writer wants an empty commit, so none can make one — save a
+ * merge's, whose second parent records the integration whatever its tree, and
+ * which no conflict may stand in; otherwise one commit, the opened head its first
+ * parent and a merge's other commit its second, its writer's action in its header,
+ * written apart from its ref, and the ref written only from that head — under
+ * the ref's own lock, which refuses the write where another writer got there
+ * first. Four spellings of this answer lived in the tree before (a temp worktree,
+ * an index primitive, a recursive treebuilder, the epoch's own mint), and every
+ * one looked the parent up at commit time, so a tree built from one head could
+ * be committed on top of another and discard its change; only one of the four
+ * declined an empty commit. Both properties are the stage's, once.
  *
  * A writer says what it expects of the ref, and the open refuses the other state:
  * stage_open wants the ref (a profile the view listed, the branch a command
@@ -45,18 +45,18 @@
  * (lib/libgit2/src/libgit2/index.c has_file_name; libgit2#7160). So the stage
  * refuses both collisions itself, and no verb but four takes an entry away:
  * stage_remove the one it names, stage_settle a name's at and beneath it,
- * stage_unite a conflict's, its union in their place, and stage_read_tree every
- * entry, a tree's in their place. Nor does a put or a removal settle a name a
- * merge left in conflict: libgit2's add replaces only the entry of its own stage,
- * setting the staged one beside the conflict's (lib/libgit2/src/libgit2/index.c
- * index_existing_and_best, index_insert), a removal takes the staged entry alone,
- * and the commit's tree write refuses a conflict standing (tree.c
- * git_tree__write_index). Paths are canonical tree paths (no leading or trailing
- * slash, no empty component): libgit2 refuses `..`, `.` and `.git` components
- * at the put — a verdict about the name, as a collision is, so both are
- * ERR_CONFLICT — and `a//b` at the tree write, but writes `/a` as a tree with
- * an empty-named component, so the stage checks the shape itself, before libgit2
- * is asked.
+ * stage_compose a conflict's, the file it composed in their place, and
+ * stage_read_tree every entry, a tree's in their place. Nor does a put or a removal
+ * settle a name a merge left in conflict: libgit2's add replaces only the entry
+ * of its own stage, setting the staged one beside the conflict's
+ * (lib/libgit2/src/libgit2/index.c index_existing_and_best, index_insert), a
+ * removal takes the staged entry alone, and the commit's tree write refuses a
+ * conflict standing (tree.c git_tree__write_index). Paths are canonical tree
+ * paths (no leading or trailing slash, no empty component): libgit2 refuses `..`,
+ * `.` and `.git` components at the put — a verdict about the name, as a collision
+ * is, so both are ERR_CONFLICT — and `a//b` at the tree write, but writes `/a`
+ * as a tree with an empty-named component, so the stage checks the shape itself,
+ * before libgit2 is asked.
  *
  * And a put of what the index already holds — the entry at its path, its id under
  * its mode, the two facts a tree records — is no put: the entry stands as it
@@ -84,10 +84,11 @@
  * does not check, so an id whose object is not written yet is admitted and refused
  * only if the commit still lacks it. A writer that must decide before it writes
  * puts its bytes unwritten, the stage's to write at its commit — a restore's
- * reseal, made before its writer's preview (core/profiles.h profile_restore_file)
- * — so a stage freed first, a dry run's, leaves the database as it found it.
- * Bytes are stored as given — no clean filter, no autocrlf, no filemode config
- * — the way apply writes them back; the mode is the caller's word.
+ * reseal, made before its writer's preview (core/profiles.h profile_restore_file),
+ * and a conflict's composed file (stage_compose) — so a stage freed first, a
+ * dry run's, leaves the database as it found it. Bytes are stored as given — no
+ * clean filter, no autocrlf, no filemode config — the way apply writes them back;
+ * the mode is the caller's word.
  *
  * Nothing here touches HEAD, a working directory, or the repository's own index,
  * and neither an open nor an admission writes anything — the ref is resolved
@@ -96,16 +97,16 @@
  * (lib/libgit2/src/libgit2/merge.c merge_conflict_invoke_driver). So a stage
  * freed before its first put leaves the repository as it found it, those blobs
  * aside, loose. A put admits its path before it writes a byte, so a refused put
- * writes nothing; one admitted writes its blob at once — a union its own — where
- * an unwritten put writes its own only at the commit's tree write, and only while
- * the index still names it there. A stage freed after a put without a commit,
- * or whose commit was refused, leaves loose objects and no ref. A put whose blob
- * write fails leaves its entry at the null id, which the commit's tree write
- * refuses, and an entry it replaced is gone from the index: a writer abandons a
- * stage whose put failed, as one whose settle failed. One commit per stage: after
- * it the ref names the commit and the stage still describes the tree it opened
- * on, so a second commit is refused by the head check — a writer with more to
- * write opens another.
+ * writes nothing; one admitted writes its blob at once, where an unwritten put
+ * writes its own only at the commit's tree write, and only while the index still
+ * names it there. A stage freed after a put without a commit, or whose commit
+ * was refused, leaves loose objects and no ref. A put whose blob write fails
+ * leaves its entry at the null id, which the commit's tree write refuses, and
+ * an entry it replaced is gone from the index: a writer abandons a stage whose
+ * put failed, as one whose settle failed. One commit per stage: after it the
+ * ref names the commit and the stage still describes the tree it opened on, so
+ * a second commit is refused by the head check — a writer with more to write
+ * opens another.
  *
  * A merge is Git's, under three options of the stage's own, whatever the
  * configuration says: no rename paired — dotta has no rename verb, so a pairing
@@ -114,28 +115,28 @@
  * reads it only where the options name none (lib/libgit2/src/libgit2/merge.c
  * merge_normalize_opts), and its union is the union favor (merge_driver.c
  * git_merge_driver__union); and no favor, ever: a conflict is its caller's to
- * settle — a side kept (stage_settle) or the two united (stage_unite), each at
- * its caller's word — never the merge's. And the index Git answers is kept to
- * the rule every put keeps. libgit2 pairs a file one side holds with the directory
- * the other holds at its name only where the first entry either side moved after
- * the name lies beneath it and was added or changed (merge.c
- * merge_diff_detect_df_conflict), and stages both everywhere else, its index
- * asking no collision as it fills (index.c git_index__fill), a tree written from
- * the two keeping the directory and losing the file (tree.c write_tree). So an
- * entry Git staged with an entry beneath it is set at its side's stage: the
- * conflict a pair libgit2 finds is. Nor is a seal ever composed: every seal holds
- * a NUL in its header (crypto/cipher.h), so Git reads each as binary (merge_file.c
- * merge_file__is_binary), and its binary merge takes a side whole under ours'
- * or theirs' favor and leaves the conflict under any other (merge_file__binary).
- * Two answers stay Git's, stated: a merge attribute in git's attributes files —
- * the system's, the user's, the store's info/attributes (attr.c attr_setup) —
- * outranks the driver, and no option keeps it from the merge (merge_driver.c
- * merge_driver_name_for_path), so a name it matches merges by its driver, a union
- * composing two plaintexts, both standing in the merge's parents; and two heads
- * with several best common ancestors — a criss-cross, which two remotes swapped
- * by `dotta remote set-url` reach — merge over the first of them (merge.c
- * git_merge_base), so a name two earlier merges settled apart takes one of the
- * two settles in silence, both standing in the history.
+ * settle — from a tree (stage_settle), or its three files composed under a favor
+ * (stage_compose), each at its caller's word — never the merge's. And the index
+ * Git answers is kept to the rule every put keeps. libgit2 pairs a file one side
+ * holds with the directory the other holds at its name only where the first entry
+ * either side moved after the name lies beneath it and was added or changed
+ * (merge.c merge_diff_detect_df_conflict), and stages both everywhere else, its
+ * index asking no collision as it fills (index.c git_index__fill), a tree written
+ * from the two keeping the directory and losing the file (tree.c write_tree).
+ * So an entry Git staged with an entry beneath it is set at its side's stage:
+ * the conflict a pair libgit2 finds is. Nor is a seal ever composed: every seal
+ * holds a NUL in its header (crypto/cipher.h), so Git reads each as binary
+ * (merge_file.c merge_file__is_binary), and its binary merge takes a side whole
+ * under ours' or theirs' favor and leaves the conflict under any other
+ * (merge_file__binary). Two answers stay Git's, stated: a merge attribute in
+ * git's attributes files — the system's, the user's, the store's info/attributes
+ * (attr.c attr_setup) — outranks the driver, and no option keeps it from the
+ * merge (merge_driver.c merge_driver_name_for_path), so a name it matches merges
+ * by its driver, a union composing two plaintexts, both standing in the merge's
+ * parents; and two heads with several best common ancestors — a criss-cross,
+ * which two remotes swapped by `dotta remote set-url` reach — merge over the
+ * first of them (merge.c git_merge_base), so a name two earlier merges settled
+ * apart takes one of the two settles in silence, both standing in the history.
  *
  * Layer: sys/. The module knows libgit2 and sys/gitops' signature, its object
  * writer, its ref writer and its merge base, nothing of mounts, content or dotta's
@@ -478,8 +479,8 @@ error_t stage_put_blob(
  * nothing, and neither does an entry the index already holds as given (the header):
  * its blob is the store's, or one an earlier put kept.
  *
- * Reader: core/profiles.c profile_restore_file, a seal restored under another
- * name than it was made under.
+ * Readers: core/profiles.c profile_restore_file, a seal restored under another
+ * name than it was made under; and stage_compose, the file it composes.
  *
  * @param st Stage (must not be NULL)
  * @param path Tree path (must not be NULL; canonical, see the header)
@@ -590,30 +591,51 @@ error_t stage_settle(stage_t *st, const char *path, const git_tree *tree);
 error_t stage_read_tree(stage_t *st, const git_tree *tree);
 
 /**
- * A conflicted text united: the union of the lines both sides hold at `path`
- * over the merge base's, in place of the conflict
+ * A name left in conflict composed: Git's text merge of the three files the
+ * conflict holds at `path`, `favor` saying what stands where both sides changed,
+ * in place of the conflict — or none composed, and the conflict as it stood
  *
- * Git's union driver asked of one name (lib/git/merge-ll.c ll_union_merge;
- * libgit2's GIT_MERGE_FILE_FAVOR_UNION through git_merge_file_from_index): where
- * the two sides' changes meet, ours' lines then theirs', none dropped — so a
- * line one side removed beside a line the other added returns. The union's blob
- * is written, under Git's mode for the three (lib/libgit2/src/libgit2/merge.h
- * git_merge_file__best_mode), and staged in the conflict's place. Which name a
- * union serves is its caller's.
+ * Git's text driver asked of one name (lib/git/merge-ll.c ll_xdl_merge; libgit2's
+ * git_merge_file_from_index). A change one side made stands, whichever side's;
+ * where both changed — a run of the two sides' changes that touch — ours' lines
+ * stand or theirs', by the favor, and under the union ours' then theirs', none
+ * dropped, so a line one side removed beside a line the other added returns.
+ * Two files added apart, no merge base under them, are one such run: a side's
+ * favor gives its file whole. So it does where Git reads a version as binary —
+ * a NUL in its first 8,000 bytes — which has no lines
+ * (lib/libgit2/src/libgit2/merge_file.c merge_file__binary). The file is staged
+ * under Git's filemode for the three (lib/libgit2/src/libgit2/merge.h
+ * git_merge_file__best_mode), a binary one under its side's, and its bytes are
+ * the commit's to write (stage_put_unwritten). Which name is composed, and by
+ * which favor, is its caller's. No attribute is asked: a name one keeps from
+ * every merge (-merge, binary) composes by its lines as any other does, where
+ * git's own favor takes the side's file whole (lib/git/merge-ll.c ll_merge,
+ * ll_binary_merge).
  *
- * Refused ERR_NOT_FOUND where no conflict stands at the name. Refused ERR_CONFLICT,
- * the conflict standing and nothing written, where a side holds nothing there,
- * or where Git reads one of the three as binary — a NUL in its first 8,000 bytes,
- * which no favor but ours' or theirs' composes (merge_file.c merge_file__binary)
- * — and nowhere else: the union's put meets nothing in its way, both sides holding
- * a blob at the name. Reader: core/profiles.c profile_merge_name, the profile's
- * .dottaignore, which holds a refused union as the conflict it is.
+ * None is composed, and nothing moves, where a version is no regular file: a
+ * side holding nothing there, a link or a gitlink on one, and either at the merge
+ * base, where a link's target, read as lines, is text a side's file can hold
+ * whole and so seem unchanged. Nor where Git composes none under the favor: a
+ * binary version under the union, and two changes that touch under no favor.
+ * Nor where no conflict stands at the name, a settle above it having taken its
+ * stages.
+ *
+ * Reader: core/profiles.c profile_merge_name, the profile's .dottaignore, by
+ * the union: one it does not compose is the content conflict it is.
  *
  * @param st Stage (must not be NULL)
  * @param path Tree path (must not be NULL)
- * @return Error or NULL on success
+ * @param favor What stands where both sides changed
+ * @param out_blob The id of the file composed; Git's null id where none was (must
+ *                 not be NULL)
+ * @return Error or NULL on success: a version that will not read, in Git's words
  */
-error_t stage_unite(stage_t *st, const char *path);
+error_t stage_compose(
+    stage_t *st,
+    const char *path,
+    git_merge_file_favor_t favor,
+    git_oid *out_blob
+);
 
 /**
  * What the tree the commit would record holds at one name, by value — as
@@ -633,16 +655,17 @@ typedef struct {
  * conflict's stages do
  *
  * The twin of stage_holds_beneath, asked at the name itself of the same tree —
- * the one the puts and removals so far leave, a merge's settles and unions among
- * them — by one lookup in the index's own map (lib/libgit2/src/libgit2/index.c
- * git_index_get_bypath), which finds an entry or none and fails no other way.
- * The lookup is at stage 0, the staged entry's: a conflict's stages are no tree's,
- * so a name a merge left in conflict holds none until it is settled, while its
- * twin, the put's search, counts them beneath a name. Its type is read as libgit2
- * reads a tree entry's (tree.c git_tree_entry_type), off the mode word the index
- * holds — so a blob a hand's tree spells 100664 is a blob, as stage_changes reads
- * one — and none is said by the type, never by a mode word, which a hand's tree
- * can spell 0 (tree.c parse_mode). Nothing is written.
+ * the one the puts and removals so far leave, a merge's settles and composed
+ * files among them — by one lookup in the index's own map
+ * (lib/libgit2/src/libgit2/index.c git_index_get_bypath), which finds an entry
+ * or none and fails no other way. The lookup is at stage 0, the staged entry's:
+ * a conflict's stages are no tree's, so a name a merge left in conflict holds
+ * none until it is settled, while its twin, the put's search, counts them beneath
+ * a name. Its type is read as libgit2 reads a tree entry's (tree.c
+ * git_tree_entry_type), off the mode word the index holds — so a blob a hand's
+ * tree spells 100664 is a blob, as stage_changes reads one — and none is said
+ * by the type, never by a mode word, which a hand's tree can spell 0 (tree.c
+ * parse_mode). Nothing is written.
  *
  * Readers: core/profiles.c profile_merge_file, the blob a file's claim stands
  * with, and profile_merge_contradicted, a blob at a rung of a directory claim's

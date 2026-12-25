@@ -1131,7 +1131,7 @@ typedef struct {
  *     the link it put there, or its edit of a file Git reads as binary, under
  *     the bit;
  *   - the profile's ignore file holds its two sides' rules, united where Git
- *     refused them (sys/stage.h stage_unite);
+ *     refused them (sys/stage.h stage_compose);
  *   - any other is a content conflict, settled for its side once every rule is
  *     in: that side's bytes, its entries at and beneath the name.
  *
@@ -1172,8 +1172,8 @@ typedef struct {
  * words; theirs' and the merge base's by the role each plays, said by theirs'
  * commit over the loader's words, which name the profile alone at a stage's tree
  * — "Failed to load metadata from commit %s, merged in", "Failed to load metadata
- * from the merge base with commit %s". A refused open leaves the blobs its merge
- * and its union wrote, loose, and nothing else. The draft holds no conflict,
+ * from the merge base with commit %s". A refused open leaves the blobs Git's
+ * merge wrote, loose, and nothing else (sys/stage.h). The draft holds no conflict,
  * and its commit always moves the branch — its stage's second parent records
  * the integration — its writer's words its message (profile_commit).
  *

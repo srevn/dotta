@@ -2324,9 +2324,10 @@ static bool profile_merge_flipped(
  *     text merge alone, which composes no file it reads as binary
  *     (lib/libgit2/src/libgit2/merge_file.c merge_file__from_inputs). A gitlink
  *     there, which a settle refuses, stays the content conflict it is;
- *   - the profile's ignore file holds its two sides' rules (sys/stage.h
- *     stage_unite); a union refused — a side holding nothing there, a version
- *     Git reads as binary — is the content conflict it is;
+ *   - the profile's ignore file holds its two sides' rules, composed by the union
+ *     (sys/stage.h stage_compose); one it does not compose — a side holding no
+ *     regular file there, a version Git reads as binary — is the content conflict
+ *     it is;
  *   - any other is a content conflict, noted beside its side and what each side's
  *     tree holds at the name, and settled for that side once every rule is in
  *     (profile_merge_tree).
@@ -2336,7 +2337,7 @@ static bool profile_merge_flipped(
  * @param merge The merge
  * @param name A name Git's merge left in conflict
  * @return Error or NULL on success: a tree's, under "Cannot read '%s' in profile
- *         '%s'"; a settle's, a put's or a union's own
+ *         '%s'"; a settle's, a put's or a composition's own
  */
 static error_t profile_merge_name(profile_merge_t *merge, const char *name) {
     stage_t *stage = merge->draft->stage;
@@ -2364,11 +2365,12 @@ static error_t profile_merge_name(profile_merge_t *merge, const char *name) {
         return stage_put_blob(stage, name, &entry_ours.oid, entry_theirs.filemode);
     }
 
-    /* The profile's ignore file: both sides' rules, a set by its lines. A union
-     * the stage refuses leaves the conflict standing, and is the content's */
+    /* The profile's ignore file: both sides' rules, a set by its lines. One the
+     * union does not compose stands in conflict, and is the content's */
     if (strcmp(name, IGNORE_FILE_NAME) == 0) {
-        err = stage_unite(stage, name);
-        if (error_code(err) != ERR_CONFLICT) return err;
+        git_oid rules;
+        err = stage_compose(stage, name, GIT_MERGE_FILE_FAVOR_UNION, &rules);
+        if (err || !git_oid_is_zero(&rules)) return err;
     }
 
     /* Any other: the content, both sides' moves of it apart, noted beside what

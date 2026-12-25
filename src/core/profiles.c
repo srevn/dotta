@@ -2332,7 +2332,8 @@ static error_t profile_merge_name(profile_merge_t *merge, const char *name) {
  * conflict (profile_merge_name); and once every rule is in, the side's bytes at
  * each content conflict — its entries at and beneath the name, from its tree —
  * so a settle above a name a rule composed takes the side's whole name, and every
- * claim composed after reads the tree the commit will record.
+ * claim composed after reads the tree the commit will record, less an entry's
+ * executable bit, which its own claim sets (profile_merge_file).
  *
  * Reader: profile_draft_merge, the tree before the claims.
  *
@@ -2404,7 +2405,8 @@ static metadata_item_t profile_merge_word(
 
 /**
  * A file's claim a side moved: composed from the three sides' words, each read
- * over its own node, and standing where the merged tree holds a blob at its name
+ * over its own node, and standing where the merged tree holds a blob at its name,
+ * whose executable bit then follows it
  *
  * Each side's word (profile_merge_word): the merge base's over the claim of none,
  * each side's over the merge base's, which a side silent on a grain says. Each
@@ -2423,6 +2425,14 @@ static metadata_item_t profile_merge_word(
  * where ours' is the merge base's, else ours': the stamp of the side whose bytes
  * stand, and the merge base's where Git composed bytes neither side holds.
  *
+ * And the entry follows its claim. The tree carries one bit of the mode the sheet
+ * says whole (core/metadata.h), merged there by Git or taken with a side's bytes,
+ * the sheets unread; so the blob is put again under the composed mode's bit,
+ * and a claim naming no mode, a link's or a hand's, leaves it as the tree has
+ * it. It is the one write a claim makes to the tree it is composed over, and
+ * moves nothing another claim reads there: which blob stands at a name, and whether
+ * it is a link.
+ *
  * Reader: profile_merge_claims, each file's claim the three sheets do not hold
  * alike.
  *
@@ -2432,7 +2442,7 @@ static metadata_item_t profile_merge_word(
  * @param ours Ours', or NULL
  * @param theirs Theirs', or NULL
  * @return Error or NULL on success: a tree's, under "Cannot read '%s' in profile
- *         '%s'"
+ *         '%s'"; the put's own
  */
 static error_t profile_merge_file(
     profile_merge_t *merge, const char *key, const metadata_item_t *merge_base,
@@ -2507,7 +2517,13 @@ static error_t profile_merge_file(
     };
     metadata_write_item(merge->sheet, &claim);
 
-    return NULL;
+    /* And its entry under the claimed mode's executable bit: one already so is
+     * no put (sys/stage.h), and a claim naming no mode says nothing of it */
+    if (claim.mode == MODE_UNCLAIMED) return NULL;
+    return stage_put_blob(
+        merge->draft->stage, key, &held.oid,
+        claim.mode & S_IXUSR ? GIT_FILEMODE_BLOB_EXECUTABLE : GIT_FILEMODE_BLOB
+    );
 }
 
 /**

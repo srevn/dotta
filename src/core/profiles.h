@@ -1120,7 +1120,10 @@ typedef struct {
  * and ownership, a link's ownership — and the stamp its bytes'; a directory's
  * claim no blob at its name or above it (the decode, the module header). A side's
  * absence of a merge-base directory claim is read through its own tree: passing
- * through the name, the side removed it; passing through none, its prune took it.
+ * through the name, the side removed it; passing through none, its prune took
+ * it. And the blob a file's claim stands with takes the claimed mode's executable
+ * bit, the sheet's to say (core/metadata.h) whatever Git merged there or a side's
+ * bytes brought; a claim naming no mode, a hand's, leaves it as the tree has it.
  *
  * The basis, stated once: a claim's move needs its name, so a removal beside it
  * is the removal; a byte's change makes its name, so a removal beside it is Git's

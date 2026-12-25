@@ -78,16 +78,16 @@
  *
  * Every entry names a blob the ODB holds by commit time: stage_put writes it,
  * stage_put_unwritten keeps its bytes and the commit's tree write writes them,
- * stage_put_blob trusts the caller (a restore's blob is looked up from a commit),
- * and the tree write refuses an id the ODB lacks. *By commit time* is the whole
- * of the promise: the put itself does not check, so an id whose object is not
- * written yet is admitted and refused only if the commit still lacks it. A writer
- * that must decide before it writes puts its bytes unwritten, the stage's to
- * write at its commit — a restore's reseal, made before its writer's preview
- * (core/profiles.h profile_restore_file) — so a stage freed first, a dry run's,
- * leaves the database as it found it. Bytes are stored as given — no clean filter,
- * no autocrlf, no filemode config — the way apply writes them back; the mode is
- * the caller's word.
+ * stage_put_blob trusts the caller (a restore's blob is looked up from a commit,
+ * a merge's is the one its entry names already), and the tree write refuses an
+ * id the ODB lacks. *By commit time* is the whole of the promise: the put itself
+ * does not check, so an id whose object is not written yet is admitted and refused
+ * only if the commit still lacks it. A writer that must decide before it writes
+ * puts its bytes unwritten, the stage's to write at its commit — a restore's
+ * reseal, made before its writer's preview (core/profiles.h profile_restore_file)
+ * — so a stage freed first, a dry run's, leaves the database as it found it.
+ * Bytes are stored as given — no clean filter, no autocrlf, no filemode config
+ * — the way apply writes them back; the mode is the caller's word.
  *
  * Nothing here touches HEAD, a working directory, or the repository's own index,
  * and neither an open nor an admission writes anything — the ref is resolved

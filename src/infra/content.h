@@ -383,24 +383,23 @@ error_t content_rebind(
  * the disk copy is judged against (infra/compare.h's pair).
  *
  * Why the bytes, and why no proxy: the blob compared is the *record's*
- * (core/state.h state_record_t), which carries no encryption stamp. The view
- * row's flag in scope is another blob's, and routing the base question on it
- * once miscategorised staleness across an encryption-policy flip in both directions
- * (the two are recorded at core/workspace.c workspace_compare_base). The row's
- * own comparison keeps the id form and opens nothing, and that asymmetry is
- * principled rather than overlooked: the row's flag is that blob's own, made
+ * (core/state.h state_record_t), which carries no encryption stamp, where the
+ * view row's flag is another blob's and may sit on the other side of an
+ * encryption-policy flip from it (core/workspace.c workspace_compare_base). The
+ * row's own comparison keeps the id form and opens nothing, and that asymmetry
+ * is principled rather than overlooked: the row's flag is that blob's own, made
  * byte-true at the write boundary (content_capture_file), where the record's
  * blob has no boundary at which it could have been stamped.
  *
  * Why nothing is memoised: `cache` is handed in as the run's reader — its
  * repository and its key manager — and its memo is deliberately neither read
  * nor written here. An entry is keyed by the whole binding, so the key this read
- * would write is one nothing can ask for: the second question is put only when
- * the base differs from the row's blob, and an orphan's path has no row at all.
- * A base's plaintext therefore has the lifetime of one judgment and is wiped
- * and released at the end of it, the rule content_rebind keeps for the plaintext
- * it seals. The price is one copy standing beside the disk copy for the length
- * of the comparison, where the id form held only the copy.
+ * would write is one nothing can ask for: a row's base is read only where it
+ * differs from the row's blob, and an orphan's path has no row at all. A base's
+ * plaintext therefore has the lifetime of one judgment and is wiped and released
+ * at the end of it, the rule content_rebind keeps for the plaintext it seals.
+ * The price is one copy standing beside the disk copy for the length of the
+ * comparison, where the id form held only the copy.
  *
  * The seam reads; it does not look. What the read answers is judged by
  * infra/compare.h's pair, whose one look is the caller's own, so the stat is
@@ -410,12 +409,6 @@ error_t content_rebind(
  * neither answers — the record's kind being a look's word already (core/state.h
  * state_record_t) — so no blob is opened, and no key asked, to learn what the
  * look already tells.
- *
- * Reader: `core/workspace.c workspace_compare_base`, the one question a record
- * asks of a look — put by the file analysis's second question (ours against the
- * base), by the directory analysis under a squatter (the frame across kinds)
- * and by an orphan's comparison (its copy against the record dotta keeps of it).
- * A reader not on this list is a bug.
  *
  * @param cache The run's reader: its repository and its key manager (must not
  *          be NULL). The memo is neither read nor written here.

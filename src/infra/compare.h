@@ -47,16 +47,8 @@
  * Total over a look that completed: the copy is the reference, it is the
  * reference's kind holding other bytes, nothing stands at the path, or another
  * kind does. A look that could not be made is none of them — it is the error
- * the function returns, and what a failure means is the caller's. This module
- * cannot know whether an unreadable path annotates a row or sinks the command,
- * and the tree answers it three ways: core/workspace.c workspace_analyze_file
- * and workspace_analyze_orphans mark the path (the item's fault, never fatal to
- * the load); the second question the first of them asks — ours against the base
- * — reads a failure as "not at base", the conservative answer; and cmds/diff.c
- * says it in the row's block and goes on — diff_print_item under the load's
- * verdict, diff_print_view by the failure's class (core/workspace.h
- * workspace_code_fault), and under --raw on stderr, the patch going on
- * (diff_write_patch).
+ * the function returns, and what a failure means is the caller's: this module
+ * cannot know whether an unreadable path annotates a row or sinks the command.
  *
  * One verdict in the tree is reached from no look at all: core/workspace.h
  * workspace_compare_confirmed judges a row against a pair dotta already found

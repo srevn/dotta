@@ -941,28 +941,25 @@ static void workspace_analyze_claim(workspace_item_t *item) {
 }
 
 /**
- * Is disk the record's own pair? — the one question a record asks of the look
- * it meets
+ * Is disk the node its record names? — the one question a record asks of the
+ * look it meets
  *
- * Asked by the file analysis's second question (ours against the base), by the
- * directory analysis's under a squatter (the frame across kinds), and by an
- * orphan's comparison (its copy against its record), of one record under one
- * look, so the three cannot answer it apart — two have before, on the kind (the
- * second question once read the base under the row's) and on the order of the
- * rungs. Every rung is put to the record's own kind, bytes and binding, never
- * the row's.
+ * Asked of a row's record and of an orphan's, each under the look the join took,
+ * so the two cannot answer it apart. Every rung is put to the record's own kind,
+ * bytes and binding, never the row's: Git hashes a link's target exactly as it
+ * hashes a file's bytes, so a base read under a kind the row has since taken
+ * would call a file the user wrote the very link dotta deployed.
  *
- * The verdict is the ladder's (infra/compare.h): CMP_EQUAL where disk is the
- * pair, CMP_DIFFERENT where other content of the record's kind stands,
- * CMP_TYPE_DIFF where another kind does, CMP_MISSING where the path left between
- * the look and the read. A read that fails is the error, and what a failure to
- * look means is each caller's: the active item's base vouches for nothing, the
- * orphan reads unverified.
+ * The verdict is the ladder's (infra/compare.h): CMP_EQUAL where disk is that
+ * node, CMP_DIFFERENT where other content of its kind stands or none was ever
+ * confirmed, CMP_TYPE_DIFF where another kind does, CMP_MISSING where the path
+ * left between the look and the read. A read that fails is the error, and what
+ * a failure to look means is each caller's: a row's base vouches for nothing,
+ * the orphan reads unverified.
  *
  * @param ws Workspace (its content reader)
- * @param item The item whose record is asked (must not be NULL): the record carries
- *             a confirmed blob — every caller's gate — and the look found something
- *             standing there
+ * @param item The item whose record is asked (must not be NULL): it holds one,
+ *             and the look found something standing there
  * @param out The verdict, set wherever NULL is returned
  * @return The read's error, or NULL
  */
@@ -971,42 +968,58 @@ static error_t workspace_compare_base(
     const workspace_item_t *item,
     compare_result_t *out
 ) {
-    const state_record_t *base = item->record;
-
-    /* The stat: a look of the record's kind standing behind the triple taken at
-     * its last confirmation is the node dotta confirmed, unwritten since — disk
-     * is the pair, nothing loaded and nothing hashed (core/state.h
-     * state_stat_matches). The file analysis's fast path has found it wanting
-     * already, and asks it again here for a few integer compares, so the question
-     * stays whole. */
-    if (state_stat_matches(base, &item->st)) {
-        *out = CMP_EQUAL;
-        return NULL;
-    }
+    const state_record_t *record = item->record;
 
     /* The kind, off the look before any read — the ladder's first rung, the
      * record's kind being a look's word already: another kind than the record's
      * stands, which no byte can change, so no blob is opened and no key asked
      * to learn what the look already tells. Read first, a sealed base would read
      * [locked] without the key where the look finds another node. */
-    if (item->occupant != base->kind) {
+    if (item->occupant != record->kind) {
         *out = CMP_TYPE_DIFF;
+        return NULL;
+    }
+
+    /* A directory holds no bytes: its kind is the whole of it. Stated: it holds
+     * no stat either, so one the user created anew in the place of dotta's reads
+     * as dotta's, and one that matters by standing — a mount point — goes with
+     * a plain apply where nothing in it stands in the way (core/deploy.c
+     * check_clearance). */
+    if (record->kind == FS_OCCUPANT_DIRECTORY) {
+        *out = CMP_EQUAL;
+        return NULL;
+    }
+
+    /* Bytes dotta never confirmed are the user's own for all the record says.
+     * Ahead of the stat, which stands behind such bytes too where a load kept
+     * them (core/state.h state_record_t's disk_oid) and would vouch for them as
+     * a base's. */
+    if (!workspace_base(record)) {
+        *out = CMP_DIFFERENT;
+        return NULL;
+    }
+
+    /* The stat: a look that stands behind the triple taken at the base's last
+     * confirmation is the node dotta confirmed, unwritten since, with nothing
+     * loaded and nothing hashed (core/state.h state_stat_matches). */
+    if (state_stat_matches(record, &item->st)) {
+        *out = CMP_EQUAL;
         return NULL;
     }
 
     /* The length, off the look too: a regular file at another size than the
      * triple's holds other bytes (core/state.h state_stat_disproves) — the stat's
-     * disproof, where the first rung was its proof — so an edit that moved the
+     * disproof, where the rung above was its proof — so an edit that moved the
      * length reads as one with no blob opened and no key asked. */
-    if (state_stat_disproves(base, &item->st)) {
+    if (state_stat_disproves(record, &item->st)) {
         *out = CMP_DIFFERENT;
         return NULL;
     }
 
     /* One read of the record's blob, as the entry its own kind names, under its
      * own binding — the pair its blob opens under (core/state.h state_record_t)
-     * — judged against the caller's look, which is forwarded: the seam reads,
-     * the pair judges, and neither takes a look of its own (infra/content.h
+     * — judged against the look, which is forwarded: the seam reads, the pair
+     * judges, and neither takes a look of its own (infra/content.h
      * content_compare_blob_to_disk). The kind and the reference both come off
      * the blob whose comparison this is, never a stamp: the record carries none,
      * and the blob dotta confirmed may sit on the other side of an
@@ -1015,14 +1028,59 @@ static error_t workspace_compare_base(
      * as sealed was refused. */
     return content_compare_blob_to_disk(
         ws->content_cache,
-        &base->base_oid,
+        &record->base_oid,
         item->filesystem_path,
-        base->kind == FS_OCCUPANT_SYMLINK ? GIT_FILEMODE_LINK : GIT_FILEMODE_BLOB,
+        record->kind == FS_OCCUPANT_SYMLINK ? GIT_FILEMODE_LINK : GIT_FILEMODE_BLOB,
         &item->st,
-        base->storage_path,
-        base->profile,
+        record->storage_path,
+        record->profile,
         out
     );
+}
+
+/**
+ * The content's half of a row's verdict, where disk is not the row: whose move
+ * the difference is
+ *
+ * workspace_analyze_claim's twin, a three-way over the record as base:
+ *
+ *   theirs = the row      what Git expects now: a kind, and its blob
+ *   base   = the record   what dotta last saw there: the kind, which every record
+ *                         names, and the bytes, where it confirmed a blob
+ *                         (core/workspace.h workspace_base)
+ *   ours   = disk
+ *
+ * STALE where Git left the base (core/workspace.h workspace_stale), and where
+ * disk did, CONTENT, or TYPE where another kind than the row's stands, the kind
+ * being the content's axis across kinds. Over no record there is no base, and
+ * nothing for Git to have moved past; over one that confirmed no bytes, no bit
+ * says whose move they are, and the route reads that off the record
+ * (core/workspace.h workspace_item_route, UNCONFIRMED).
+ *
+ * @param ws Workspace (its content reader)
+ * @param item The row's item, a file's or a directory's, something standing there
+ *             that is not the row (must not be NULL); the verdict is added to
+ *             its divergence
+ */
+static void workspace_analyze_content(workspace_t *ws, workspace_item_t *item) {
+    const manifest_row_t *row = item->row;
+    const state_record_t *record = item->record;
+
+    /* Whether disk moved too is asked only where Git did: a base that is the
+     * row's own answers that a difference from the row is disk's. A base that
+     * will not read vouches for nothing, so the edit is taken as real, the
+     * conservative answer: its error is dropped, one a path at most. */
+    if (record && workspace_stale(row, record)) {
+        item->divergence |= DIVERGENCE_STALE;
+
+        compare_result_t at_base;
+        if (!workspace_compare_base(ws, item, &at_base) && at_base == CMP_EQUAL) {
+            return;
+        }
+    }
+
+    item->divergence |= item->occupant == workspace_type_occupant(row->type)
+        ? DIVERGENCE_CONTENT : DIVERGENCE_TYPE;
 }
 
 /**
@@ -1032,37 +1090,20 @@ static error_t workspace_compare_base(
  * queries, no Git; the record dotta keeps of the path is the item's, paired onto
  * it at the partition.
  *
- * The content's verdict is three-way, with the record as base — the kind it names,
- * and the bytes it confirmed (see the content and type analysis below):
- * DIVERGENCE_STALE says Git moved past what dotta last saw, DIVERGENCE_CONTENT
- * says disk is not it — not the row's, where the record confirmed no bytes, and
- * no base proves whose move that is — DIVERGENCE_TYPE where another kind than
- * the row's stands, the kind being the content's axis across kinds. Each is a
- * verdict in its own right — STALE without CONTENT is apply-side work that
- * overwrites nothing of the user's; CONTENT without STALE is a local edit Git
- * has not raced where a base of the row's profile confirmed the bytes, and over
- * none, bytes neither verb takes by default (core/workspace.h workspace_item_route:
- * UNCONFIRMED, or a reassignment's conflict, below); both together is a conflict.
- * Over no base the bytes have a second witness, the row's own branch, asked of
- * them once the join is done: a blob it held at the row's name is a base both
- * sides held, and the verdict STALE (workspace_ask_bases), the answer kept either
- * way, so the bytes a load kept unconfirmed are read again only once disk, the
- * binding or the head moves.
+ * Disk is put to the row here, the kind and then the bytes, with as little read
+ * as says whether they are the row's; whose move a difference is, is the content's
+ * analysis's (workspace_analyze_content), and what differs of the claim its own
+ * (workspace_analyze_claim). Over no base the bytes have a second witness, the
+ * row's own branch, asked of them once the join is done: a blob it held at the
+ * row's name is a base both sides held, and the verdict STALE
+ * (workspace_ask_bases), the answer kept either way, so the bytes a load kept
+ * unconfirmed are read again only once disk, the binding or the head moves.
  *
- * The claim's verdict is one question per axis (workspace_analyze_claim): does
- * Git's side hold it otherwise than the record of this node, or did no record
- * of this node reconcile it? DIVERGENCE_CLAIM_MOVED says so, beside the axis
- * that differs, and is STALE's twin for the routes — a claim of Git's that disk
- * has not followed. Whether disk left the record's claim too, the content's second
- * question asked of a claim, is the route's to ask, and only beside an edit a
- * base proves (workspace_mergeable): alone, a claim is apply's to converge whoever
- * moved it.
- *
- * Reassignment is the same pairing read on the profile axis: the record says
- * who deployed the disk content, the row says who owns the path now, and the
- * two differing is a state — "disk holds what A deployed; B owns the path now"
- * — that apply acknowledges by rewriting the record (the adoption loop for a
- * clean row, the deployment itself for a stale one), and until it has, a change
+ * Reassignment is the record against the row on the profile axis: the record
+ * says who deployed the disk content, the row says who owns the path now, and
+ * the two differing is a state — "disk holds what A deployed; B owns the path
+ * now" — that apply acknowledges by rewriting the record (the adoption loop for
+ * a clean row, the deployment itself for a stale one), and until it has, a change
  * of the content or of its claim is one of A's file and none of B's
  * (core/workspace.h workspace_item_route). Only an owned record qualifies: an
  * observed or confirmed record that dotta never deployed names the row a load
@@ -1167,59 +1208,14 @@ static void workspace_analyze_file(
      * or one of another kind, whose node the look found gone — the path is owed
      * its observation too, which the flush makes off this same look where this
      * host can name its owner and group, in the gone node's record's place wherever
-     * the verdict below reads nothing from that record (workspace_flush).
-     *
-     * CONTENT AND TYPE ANALYSIS: the verdict is a three-way comparison with what
-     * dotta last saw at the path as base:
-     *
-     *   theirs = the row            what Git expects now: a kind, and its blob
-     *   base   = the record         what dotta last saw there: the kind, which
-     *                               every record names; the bytes, where it
-     *                               confirmed a blob (workspace_base)
-     *   ours   = disk
-     *
-     *   git_moved   := base ≠ theirs   Git advanced since dotta last saw this path
-     *   user_edited := ours ≠ base     disk is not the node dotta last saw there
-     *
-     * `base ≠ theirs` is a question about content, not about an id: another kind,
-     * or another blob where the record confirmed one. Git hashes a link's target
-     * exactly as it hashes a file's bytes, so one object stands behind both and
-     * means a different thing under each, and a retype Git made under an untouched
-     * copy keeps the id it had. core/workspace.h workspace_stale is where that
-     * rule lives — a base's whole pair (workspace_compare_confirmed), any other
-     * record's kind — and the two readings of it below, this bool and the fast
-     * path's whole verdict, are its.
-     *
-     * When ours ≠ theirs: CONTENT iff user_edited — TYPE where ours is another
-     * kind than theirs — and STALE iff git_moved. STALE without CONTENT means
-     * "overwrite loses nothing"; CONTENT without STALE means "Git has not moved
-     * the content since dotta last saw it" — whose file it saw, no bit says and
-     * the route asks (core/workspace.h workspace_item_route); both means both
-     * sides moved. Disk is at the base where it is the node dotta last saw there:
-     * a file or a link by its confirmed pair — the stat, or a read — and a
-     * directory by its kind alone, since it holds no bytes. Where the record
-     * confirmed no bytes, nothing says disk's are the ones dotta saw: any
-     * difference from theirs is CONTENT, or TYPE across kinds, whose mover no
-     * base proves (core/workspace.h workspace_item_route, UNCONFIRMED), beside
-     * Git's move where the record is of another kind — save the row's own branch,
-     * asked of the bytes once the join is done, whose blob at the name is a base
-     * both sides held (workspace_ask_bases).
-     *
-     * Source of truth for the base: the record (the path_records row). No record
-     * is no base, and nothing for Git to have moved past — and where it holds
-     * none, the entry an earlier load found disk's bytes to be, held nowhere in
-     * the history it read (core/workspace.h workspace_unconfirmed). Cross-process
-     * correct by construction — every invocation sees the same answer.
-     */
+     * the verdict below reads nothing from that record (workspace_flush). */
+
+    /* Disk against the row, by the first of three paths that can answer: what
+     * the record confirmed, what a load kept unconfirmed, a read */
     compare_result_t cmp_result;
 
     /* The base for the bytes: the record, where it carries a confirmed blob
-     * (core/workspace.h workspace_base). It compares under its own binding, never
-     * the row's: a blob opens under one (profile, storage path) pair and no other,
-     * and the record carries the one its blob was confirmed under (core/state.h
-     * state_record_t) — a row the binding does not name is one the record has
-     * yet to follow, and reading the base under it authenticates a ciphertext
-     * against a tree path it was never sealed at. */
+     * (core/workspace.h workspace_base). */
     const state_record_t *base = workspace_base(record);
 
     /* Beside it, its twin: the record of bytes no base proves, where it is this
@@ -1227,13 +1223,11 @@ static void workspace_analyze_file(
      * workspace_unconfirmed). The two never stand on one record. */
     const state_record_t *unconfirmed = workspace_unconfirmed(ws->manifest, row, record);
 
-    /* The first question of the three-way frame is answered from the row and
-     * the record alone: did the view move past what dotta last saw here — the
-     * kind every record names, or the bytes a base confirmed (core/workspace.h
-     * workspace_stale)? The second (disk_at_base — ours == base) is answered by
-     * whichever path below settles it, and only where it can change the verdict. */
-    bool git_moved = record && workspace_stale(row, record);
-    bool disk_at_base = false;
+    /* Did the view move past what dotta last saw here — the kind every record
+     * names, or the bytes a base confirmed (core/workspace.h workspace_stale)?
+     * Where it did, a base's length says nothing of the row's, and a record of
+     * another kind is Git's move already. */
+    const bool git_moved = record && workspace_stale(row, record);
 
     /* BASE FAST PATH (safety-grade)
      *
@@ -1241,16 +1235,14 @@ static void workspace_analyze_file(
      * as, and the stat triple captured at that confirmation. A live look of that
      * kind that still stands behind that triple proves disk is the base's pair
      * — why it proves rather than guesses is the stat's own to say (core/state.h
-     * state_stat_matches) — so no blob is loaded and nothing is hashed, and the
-     * second question is answered for free: ours == base. The first question is
-     * then the whole of the comparison, because disk IS the base: what the row
-     * is to the pair is what it is to disk, in the comparison's own words
-     * (core/workspace.h workspace_compare_confirmed). A kind Git moved under an
-     * untouched copy therefore answers CMP_TYPE_DIFF here and STALE below, the
-     * same as the slow path reaches by reading — where an answer off git_moved
-     * alone would have called one state clean and its mirror a mode change. A
-     * path with no base has no base's triple; the bytes a load kept unconfirmed
-     * have their own, below.
+     * state_stat_matches) — so no blob is loaded and nothing is hashed: disk IS
+     * the base, and what the row is to the pair is what it is to disk, in the
+     * comparison's own words (core/workspace.h workspace_compare_confirmed). A
+     * kind Git moved under an untouched copy therefore answers CMP_TYPE_DIFF,
+     * as the slow path reaches by reading, where an answer off git_moved alone
+     * would put the row's claim to a node of another kind. A path with no base
+     * has no base's triple; the bytes a load kept unconfirmed have their own,
+     * below.
      *
      * Nothing of the content is noted for the record here: disk is the record's
      * own pair under its own stat, which the record already holds. A note would
@@ -1261,7 +1253,6 @@ static void workspace_analyze_file(
      * is the row's binding, noted below, once. */
     if (base && state_stat_matches(base, &item->st)) {
         /* the look stands behind the stat ⟹ disk == the base's pair */
-        disk_at_base = true;
         cmp_result = workspace_compare_confirmed(row, base);
 
         /* Where the pair is the row's content, it is the content the verdict
@@ -1319,12 +1310,12 @@ static void workspace_analyze_file(
          * from it at CMP_EQUAL stands behind the row's blob's own length. A link's
          * target is read whole, its size never asked as a length.
          *
-         * Asymmetry with the second question below, and it is the stamp's:
-         * row->encrypted is *this* blob's own, made byte-true at the write boundary
-         * (infra/content.h content_capture_file), so the plaintext arm hashes
-         * disk against the id and opens nothing. The base has no such boundary
-         * — no record carries a stamp — so its kind is read off its own bytes,
-         * in the one read that also yields them.
+         * Asymmetry with the base's own read (workspace_compare_base), and it
+         * is the stamp's: row->encrypted is *this* blob's own, made byte-true
+         * at the write boundary (infra/content.h content_capture_file), so the
+         * plaintext arm hashes disk against the id and opens nothing. The base
+         * has no such boundary — no record carries a stamp — so its kind is read
+         * off its own bytes, in the one read that also yields them.
          *
          * The sealed arm's entry is the one memoised read another reader in the
          * run asks back for: apply's deploy takes it from the cache for every
@@ -1347,22 +1338,9 @@ static void workspace_analyze_file(
          * and no key is asked. The ladder asks the same rung first itself
          * (infra/compare.c compare_reference_to_disk), but only once it holds
          * the reference, and a sealed row's reference is a decrypt: asked there,
-         * one node would read [locked] without the key and [type] with it. The
-         * second question below still reads the base, under the base's own kind. */
+         * one node would read [locked] without the key and [type] with it. */
         if (item->occupant != workspace_type_occupant(row->type)) {
             cmp_result = CMP_TYPE_DIFF;
-
-            /* The second question too, where the node holds no bytes to read:
-             * dotta's own directory, the node its record names, standing — at
-             * its base by its kind alone, whoever owns the record. Stated: it
-             * holds no stat, so a directory the user created anew in its place
-             * reads as dotta's (L-S1), and one that matters by standing — a mount
-             * point — goes with a plain apply where nothing in it stands in the
-             * way (L-D13). What stands inside it is no part of this row's verdict,
-             * but apply's, where it lands the row (core/deploy.c deploy_preflight's
-             * type rung). */
-            disk_at_base = record && record->kind == FS_OCCUPANT_DIRECTORY &&
-                item->occupant == record->kind;
         } else if (base && !git_moved && state_stat_disproves(base, &item->st)) {
             /* The ladder's second rung, the length, asked of the look too where
              * Git has not moved past the base, the base then being the row's
@@ -1378,7 +1356,7 @@ static void workspace_analyze_file(
              * over the node the load found and stops at the profile (stated).
              * Where Git moved past the base, its length is no length of the row's
              * — a copy set by hand to Git's new bytes is clean — so the bytes
-             * are read, and the second question below asks the base's. */
+             * are read. */
             cmp_result = CMP_DIFFERENT;
         } else if (!row->encrypted) {
             err = compare_oid_to_disk(
@@ -1480,42 +1458,8 @@ static void workspace_analyze_file(
              * already, the kind's base, and owes no such answer. */
             item->confirmation |= DIVERGENCE_CONTENT;
         }
-
-        /* Second question — ours vs base — asked once, where it can change the
-         * verdict: Git moved past a base, and the first question found a difference
-         * (of bytes or of kind) although the stat triple did not vouch for disk
-         * (touch(1), an editor's rename-write, a fresh checkout) and disk may
-         * still be the copy dotta last confirmed. The gate's two halves: a base,
-         * whose bytes the question reads — a record that confirmed none answered
-         * at the first rung, a directory by its kind, or answers not at all,
-         * the edit taken as real — and Git's move past it, since a base equal
-         * to theirs deduces the answer from the first.
-         *
-         * Put to the base's own kind and its own bytes (workspace_compare_base)
-         * — each question is put to the side it compares against, where the first
-         * is put under the row's. The kind is what makes the two verdicts one:
-         * a base the row has since retyped is a link where a file now stands,
-         * and reading disk as the row's kind hashes a regular file the user wrote
-         * against the link's target — Git hashes a target exactly as it hashes
-         * content — and calls it exactly what dotta deployed. A node of neither
-         * kind is not the pair dotta confirmed whatever its bytes, and answers
-         * as another kind with nothing read; nor is a file of the base's kind
-         * at another length than its stat holds, which answers as other bytes,
-         * with nothing read either.
-         *
-         * A failed look answers nothing and leaves disk_at_base false: the edit
-         * is taken as real (CONTENT, or TYPE across kinds), the conservative
-         * answer — STALE still holds, because git_moved is a fact about the row
-         * and the record. Its error is dropped, at most one per path. */
-        if (base && git_moved && (cmp_result == CMP_DIFFERENT || cmp_result == CMP_TYPE_DIFF)) {
-            compare_result_t at_base;
-            err = workspace_compare_base(ws, item, &at_base);
-
-            disk_at_base = !err && at_base == CMP_EQUAL;
-        }
     }
 
-    /* Set divergence flags based on comparison result */
     switch (cmp_result) {
         case CMP_EQUAL:
             /* Content and type match - no divergence from content comparison.
@@ -1523,41 +1467,14 @@ static void workspace_analyze_file(
             break;
 
         case CMP_DIFFERENT:
-            /* ours ≠ theirs — name which side moved; both can have */
-            if (!disk_at_base) item->divergence |= DIVERGENCE_CONTENT;
-            if (git_moved) item->divergence |= DIVERGENCE_STALE;
+            workspace_analyze_content(ws, item);
             break;
 
         case CMP_TYPE_DIFF:
-            /* The occupant is not the row's kind (file ↔ symlink, or a directory,
-             * FIFO, socket or device standing on the row): ours ≠ theirs on the
-             * kind, the content's axis across kinds — the frame across kinds,
-             * which names which side moved as the bytes' arm above does, TYPE
-             * in CONTENT's place. When Git moved the kind out from under the
-             * node dotta last saw, untouched, the second question above answers
-             * it: an occupant that is exactly what dotta confirmed, kind and
-             * content — or dotta's own directory, which holds no content — diverges
-             * by Git's move alone — STALE, and this is the arm the fast path
-             * lands in for a confirmed copy, having answered the comparison off
-             * the base's pair instead of a read. At the record's node Git moved
-             * by construction: the record is then the occupant's kind, which is
-             * not the row's. Git moved and disk left that node too — the base's
-             * kind with other bytes, a node of the record's kind whose bytes
-             * dotta never confirmed, a third kind of node, a read that failed —
-             * is both sides moved: TYPE, the kind a capture would commit, beside
-             * STALE, the move it would commit over (the route's CONFLICT). No
-             * record, or one Git did not move past, is TYPE alone: the user's
-             * kind where a base confirmed the node's bytes, of whichever profile's
-             * file the route asks, and where none did a kind no base attributes
-             * (the route's UNCONFIRMED, for the pair a capture commits). One
-             * question, asked under the record's own kind, whichever path asked it.
-             *
-             * Either way the look stands at another kind than the row's, so the
-             * claim is not asked of it; the sources ride along, the same shape
-             * as every early return, so a pending reassignment does not vanish
-             * behind a type change. */
-            if (!disk_at_base) item->divergence |= DIVERGENCE_TYPE;
-            if (git_moved) item->divergence |= DIVERGENCE_STALE;
+            /* Another kind than the row's stands (file ↔ symlink, or a directory,
+             * FIFO, socket or device standing on the row), so the claim is not
+             * asked: the look's stat says nothing of the row */
+            workspace_analyze_content(ws, item);
             return;
 
         case CMP_MISSING:
@@ -1619,10 +1536,9 @@ static void workspace_analyze_file(
  *
  * Architecture:
  * - Uses the record alone (kind, base_oid, stat, mode, owner, group)
- * - The content against the record's own pair, the question the file analysis's
- *   second question asks too (workspace_compare_base): the stat — a match means
- *   the exact node dotta wrote, no hashing — else the length off the look, which
- *   needs no read, else one read of the record's blob
+ * - The content against the record's own pair (workspace_compare_base): the stat
+ *   — a match means the exact node dotta wrote, no hashing — else the length
+ *   off the look, which needs no read, else one read of the record's blob
  * - The claim checked against the record's (workspace_claims_left)
  * - Single-stat-per-file (the caller's look, which nothing below retakes)
  *
@@ -1646,13 +1562,9 @@ static error_t workspace_compare_orphan(workspace_t *ws, workspace_item_t *item)
 
     /* Step 1: Content comparison
      *
-     * The record's own pair under the caller's look (workspace_compare_base):
-     * the stat first, so the exact node dotta wrote is recognised without loading
-     * or hashing anything, then the length off the look, then one read of the
-     * record's blob, the one dotta last confirmed disk against. The kind rung
-     * between them passes, the look being of the record's kind (the precondition).
-     * The caller guarantees a base, and the store holds none of another size
-     * (CHECK).
+     * The record's own pair under the caller's look (workspace_compare_base).
+     * Its rungs of a kind and of bytes never confirmed pass, the look being of
+     * the record's kind and the caller guaranteeing a base (the precondition).
      */
     compare_result_t cmp_result;
     error_t err = workspace_compare_base(ws, item, &cmp_result);
@@ -3475,14 +3387,12 @@ static void workspace_analyze_directory(workspace_t *ws, workspace_item_t *item)
      * row needs its place, as dotta's node above a row is (workspace_obstructs).
      * No record, or one of another kind — a node gone, another in its place —
      * is the user's squatter, as another node where dotta's stood is at an orphan's
-     * place (workspace_analyze_orphans). Of dotta's node the frame across kinds
-     * asks who moved it, the file analysis's three-way under a directory row:
-     * Git moved past it by construction, a directory claiming no content, and
-     * the second question, put to the base's own kind and binding
-     * (workspace_compare_base), says whether disk left it — a node whose bytes
-     * dotta never confirmed being off it by default. The user's node takes no
-     * STALE beside its TYPE, where a file row's frame reads Git's move past a
-     * record of another kind: no verb captures a squatter at a directory row,
+     * place (workspace_analyze_orphans). Of dotta's node the content's analysis
+     * asks who moved it, as of a file row's difference: Git did by construction,
+     * the record naming a node and the row a directory, and disk where it left
+     * that node too (workspace_analyze_content). The user's node is not asked,
+     * and takes no STALE beside its TYPE, where a file row reads Git's move past
+     * a record of another kind: no verb captures a squatter at a directory row,
      * so the bit would only promote a rung for --force to replace a node dotta
      * keeps no record of (core/deploy.c deploy_plan_build). Asked of both classes,
      * above the line where the profile's word about a tracked directory begins:
@@ -3491,24 +3401,15 @@ static void workspace_analyze_directory(workspace_t *ws, workspace_item_t *item)
      * look beneath is taken — the walk takes a parent before every path beneath
      * it (workspace_load) — so every path beneath reads the squatter's verb. */
     if (item->occupant != FS_OCCUPANT_DIRECTORY) {
-        compare_result_t at_base;
-
         if (!record || record->kind != item->occupant) {
             /* The user's squatter, the look's class kept */
             item->divergence = DIVERGENCE_TYPE;
-        } else if (workspace_base(record) && !workspace_compare_base(ws, item, &at_base) &&
-            at_base == CMP_EQUAL) {
-            /* Dotta's own copy, untouched — Git's move alone, apply's to replace
-             * unasked (core/deploy.h deploy_content_conflicts) */
-            item->divergence = DIVERGENCE_STALE;
-            squatted->claim = WORKSPACE_DISPLACED_STALE;
         } else {
-            /* Dotta's own node off its base — the base's kind with other bytes,
-             * bytes dotta never confirmed, a read that failed, the conservative
-             * answer the file analysis gives: both sides moved, the route's
-             * CONFLICT, --force's to replace */
-            item->divergence = DIVERGENCE_TYPE | DIVERGENCE_STALE;
-            squatted->claim = WORKSPACE_DISPLACED_CONFLICT;
+            /* Dotta's own node: untouched, apply's to replace unasked; left by
+             * the user too, --force's */
+            workspace_analyze_content(ws, item);
+            squatted->claim = item->divergence & DIVERGENCE_TYPE
+                ? WORKSPACE_DISPLACED_CONFLICT : WORKSPACE_DISPLACED_STALE;
         }
         return;
     }

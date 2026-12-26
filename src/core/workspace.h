@@ -869,23 +869,6 @@ typedef struct {
  * under a git filemode, and core/state.h state_stat_matches, under the record's
  * kind. core/workspace.c workspace_claim_stands asks a coarser question of its
  * own: a directory or not.
- *
- * Readers: the rung's, named above; workspace_observation (the kind a row's record
- * is born with); workspace_unconfirmed below (the kind a kept answer was asked
- * under); core/workspace.c workspace_flush (the observation, owed only where
- * the row's own kind stands, either kind of row, over no record or one of another
- * kind, and the learning, written onto a record of the row's kind alone),
- * workspace_analyze_file (the ladder's first rung, off the look before any read;
- * its content note asks the kind through workspace_unacknowledged, a record of
- * another kind taking the content through the observation written in its place,
- * where one is) and workspace_analyze_claim (the record of this node, whose claim
- * the row's is measured from — every axis unreconciled where none stands);
- * core/deploy.c occupant_conflicts (what stands at a planned path, against the
- * node its row lands); cmds/diff.c diff_print_item (another kind standing at a
- * row of either kind, drawn by both kinds off the load's look, no blob read)
- * and diff_print_view (the kind rung, off the look a commit's row takes before
- * its blob is read), and their twins under --raw, diff_write_item and
- * diff_write_view. A reader not on this list is a bug.
  */
 static inline fs_occupant_t workspace_type_occupant(path_type_t type) {
     switch (type) {
@@ -917,17 +900,9 @@ static inline fs_occupant_t workspace_type_occupant(path_type_t type) {
  * holds no pair — its zero base is no one's bytes — and its kind is asked of
  * the record directly (workspace_stale below).
  *
- * Readers: core/workspace.c workspace_analyze_file's base fast path, which reaches
- * its row-against-disk verdict through this one — a live look standing behind
- * the pair's stat means disk IS the pair, so what the row is to the pair is what
- * it is to disk — workspace_stale below, the boolean reading of it, and cmds/diff.c
- * diff_vouched, the same fast path asked of a commit's row. A reader not on this
- * list is a bug.
- *
- * Not this: core/workspace.c workspace_compare_base's stat — the second question's
- * and an orphan's — whose reference IS the record's pair. Nothing stands on the
- * other side there, so a stat that matches is CMP_EQUAL by identity and no
- * comparison is owed.
+ * Where a live look stands behind the pair's stat disk IS the pair, so what the
+ * row is to the pair is what it is to disk. Whether it does is the record's own
+ * question of the look (core/workspace.c workspace_compare_base), never this one.
  */
 static inline compare_result_t workspace_compare_confirmed(
     const manifest_row_t *row, const state_record_t *record
@@ -1117,21 +1092,6 @@ static inline bool workspace_unlearned(
  * verdict: whose the record is, and whether the node standing at the path now
  * is the one it confirmed, are the reader's to ask (core/workspace.c
  * workspace_compare_base).
- *
- * Readers: core/workspace.c workspace_analyze_file (the bytes' base: the fast
- * path's stat, the length where Git has not moved past it, and the second
- * question), workspace_analyze_directory (whether dotta's own squatter is the
- * copy it confirmed), workspace_measure (a file compared only against one) and
- * classify_absent (whether the bytes an absence removed were ones dotta confirmed);
- * workspace_stale below (whether the bytes are asked at all); workspace_untouched
- * below (whether a measured copy is the one dotta confirmed); workspace_item_route
- * (whether a base proves an edit's mover, and of whose file it is: the UNCONFIRMED
- * arm); cmds/add.c add_refuse_ancestry (whether only --force replaces dotta's
- * own link above a capture, the half of workspace_untouched no measure is needed
- * for); cmds/diff.c diff_print_view (whether an absent row of a commit is a file
- * the user had, classify_absent's rule less its stale clause) and diff_vouched
- * (the base fast path's bytes, asked of a commit's row). A reader not on this
- * list is a bug.
  */
 static inline const state_record_t *workspace_base(const state_record_t *record) {
     return record && !git_oid_is_zero(&record->base_oid) ? record : NULL;
@@ -1246,15 +1206,6 @@ static inline bool workspace_capturable(const workspace_item_t *item) {
  * keeps unconfirmed among them, a directory's under a directory row — names no
  * move of them. This is the word the screens and the record's own contract keep
  * for it, beside workspace_reassigned over the same two subjects and a look.
- *
- * Readers: core/workspace.c workspace_analyze_file (git_moved — the three-way
- * frame's first question, whichever kind stands, and half the gate on its second
- * and on the length, each asked on its own side of it), classify_absent (an absence
- * over what the view moved past deletes nothing it holds) and workspace_item_line
- * (the [stale] that rides [undeployed]), with cmds/status.c
- * status_print_workspace's legend line for that row and cmds/apply.c cmd_apply's
- * count of what Git moved, which asks it of a planned absence as the line does.
- * A reader not on this list is a bug.
  */
 static inline bool workspace_stale(const manifest_row_t *row, const state_record_t *record) {
     return workspace_base(record) ? workspace_compare_confirmed(row, record) != CMP_EQUAL

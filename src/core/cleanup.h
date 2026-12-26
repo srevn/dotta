@@ -175,6 +175,13 @@ static inline bool cleanup_plan_is_empty(const cleanup_plan_t *plan) {
     return plan->files.count == 0 && plan->directories.count == 0;
 }
 
+/**
+ * How many orphans in scope the plan holds and the run leaves
+ */
+static inline size_t cleanup_plan_withheld(const cleanup_plan_t *plan) {
+    return plan->excluded.count + plan->kept.count + plan->displacing.count;
+}
+
 /* ── Verdicts ─────────────────────────────────────────────────────── */
 
 /**

@@ -1421,7 +1421,7 @@ static void apply_print_reassignments(
 }
 
 /**
- * Report the work the plans withheld, by why, and count it
+ * Report the work the plans withheld, by why
  *
  * -e (files, the plan's directories, orphans), --skip-existing (files) and
  * --keep-orphans (orphans) all mean "in scope, needed work, deliberately not
@@ -1453,19 +1453,13 @@ static void apply_print_reassignments(
  * from it. Per-item traces stay at plan time, beside the decision that produced
  * them.
  *
- * The block that names each withheld bucket is the one place that counts them:
- * the nothing-to-do exit reads the count it returns (cmd_apply), so the closer
- * and the lines above it can never be two sums of one set.
- *
  * @param deploy_plan Deployment plan (must not be NULL)
  * @param cleanup_plan Cleanup plan, whose `excluded`, `kept` and `displacing`
  *        buckets carry the orphans an -e pattern spared, the ones --keep-orphans
  *        kept and the ones waiting on orphans the run does not reach (must not
  *        be NULL)
- * @return The paths the plans withheld, every bucket's, said or not (--quiet
- *         says none)
  */
-static size_t apply_print_withheld(
+static void apply_print_withheld(
     output_t *out,
     const deploy_plan_t *deploy_plan,
     const cleanup_plan_t *cleanup_plan
@@ -1590,8 +1584,6 @@ static size_t apply_print_withheld(
             displacing, displacing == 1 ? "" : "s"
         );
     }
-
-    return excluded + existing + kept + skipped_kept + unreached + displacing;
 }
 
 /**
@@ -4030,13 +4022,11 @@ error_t cmd_apply(const dotta_ctx_t *ctx, const cmd_apply_options_t *opts) {
 
     /* Everything the plans withheld, said once — above the exit below, so a run
      * whose only work was withheld still reports it, and above the prompt, so
-     * consent is given with the full picture — and counted by the block that
-     * says it: the nothing-to-do line must not claim no work was there when its
-     * only work was withheld. ("Withheld" is the plan-time word — the user's
-     * own flags, -e, --skip-existing and --keep-orphans, and the orphans the
-     * line's narrowing leaves waiting on a path the run does not reach; "skipped"
-     * is preflight's, a fate the run decided.) */
-    size_t withheld = apply_print_withheld(out, deploy_plan, cleanup_plan);
+     * consent is given with the full picture. ("Withheld" is the plan-time word
+     * — the user's own flags, -e, --skip-existing and --keep-orphans, and the
+     * orphans the line's narrowing leaves waiting on a path the run does not
+     * reach; "skipped" is preflight's, a fate the run decided.) */
+    apply_print_withheld(out, deploy_plan, cleanup_plan);
 
     /* The clean reassignments, said where they are written: the loops above wrote
      * every one the list names, or the run ended at the write the store refused,
@@ -4078,7 +4068,7 @@ error_t cmd_apply(const dotta_ctx_t *ctx, const cmd_apply_options_t *opts) {
          * them — and never that all is clean: that is status's word, over a scan
          * apply never runs, a new file being update's. */
         if (clean_reassignment_count == 0) {
-            if (withheld > 0) {
+            if (deploy_plan_withheld(deploy_plan) + cleanup_plan_withheld(cleanup_plan) > 0) {
                 /* The report above named what and why; this only has to avoid
                  * claiming the work was never there. */
                 output_summary(out, OUTPUT_NORMAL, "Nothing left to deploy");

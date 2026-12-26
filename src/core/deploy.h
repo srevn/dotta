@@ -1061,6 +1061,20 @@ static inline bool deploy_plan_is_empty(const deploy_plan_t *plan) {
 }
 
 /**
+ * How many paths in scope the plan holds and the run leaves: the rows whose work
+ * a flag or a landing's orphan withholds, and the landing's orphans left standing
+ */
+static inline size_t deploy_plan_withheld(const deploy_plan_t *plan) {
+    const deploy_partition_t *files = &plan->files;
+    const deploy_partition_t *dirs = &plan->directories;
+    const deploy_ceded_t *ceded = &plan->ceded;
+
+    return files->excluded.count + files->skipped_existing.count + files->skipped_kept.count +
+           dirs->excluded.count + dirs->skipped_existing.count + dirs->skipped_kept.count +
+           ceded->excluded.count + ceded->kept.count + ceded->unreached.count;
+}
+
+/**
  * Decide the fate of every planned row: a verdict, or a skip
  *
  * Decided in path order, both kinds in one walk, and then the ancestors — so

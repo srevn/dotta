@@ -72,7 +72,7 @@ dotta update --force ~/.bashrc           # Make this machine's version the profi
 dotta add hosts/$(hostname) ~/.bashrc    # Keep this machine's version on this machine only
 ```
 
-The last creates a profile of this machine's own, [layered](profiles.md#layering-and-precedence) above the others, the first time it runs. Only this machine uses it, but `dotta sync` sends it to the remote like any other profile. Such a copy no longer receives the other profile's changes: where only a few lines differ, copy them to [a second file](#overriding-part-of-a-file) and take the profile's version instead. Name the files to commit: with no path, `dotta update --force` takes every file `dotta status` lists this way — right after a clone, all of the machine's own — and commits each into the profile `dotta status` shows it from, which every machine using that profile then gets. To stop managing the file instead, `dotta remove <profile> <path>` stops tracking it on every machine and leaves it on disk.
+The last creates a profile of this machine's own, [layered](profiles.md#layering-and-precedence) above the others, the first time it runs. Only this machine uses it, but `dotta sync` sends it to the remote like any other profile. Such a copy no longer receives the other profile's changes: where only a few lines are this machine's own, copy those to [a second file](#overriding-part-of-a-file) and take the profile's version instead. Name the files to commit: with no path, `dotta update --force` takes every file `dotta status` lists this way — right after a clone, all of the machine's own — and commits each into the profile `dotta status` shows it from, which every machine using that profile then gets. To stop managing the file instead, `dotta remove <profile> <path>` stops tracking it on every machine and leaves it on disk.
 
 ### Overriding Part of a File
 
@@ -80,7 +80,8 @@ A machine's own copy of a shared file replaces it whole, so later changes to the
 
 | Shared file | Line that reads the second file | Where |
 |-------------|---------------------------------|-------|
-| `~/.bashrc`, `~/.zshrc` | `if [ -f ~/.bashrc.local ]; then . ~/.bashrc.local; fi` | last |
+| `~/.bashrc` | `if [ -f ~/.bashrc.local ]; then . ~/.bashrc.local; fi` | last |
+| `~/.zshrc` | `if [ -f ~/.zshrc.local ]; then . ~/.zshrc.local; fi` | last |
 | `~/.gitconfig` | `[include] path = ~/.gitconfig.local` | last |
 | `~/.tmux.conf` | `source-file -q ~/.tmux.conf.local` | last |
 | `~/.ssh/config` | `Include ~/.ssh/config.local` | first, above every `Host` |
@@ -88,8 +89,9 @@ A machine's own copy of a shared file replaces it whole, so later changes to the
 In that place the second file wins where both set the same thing: ssh keeps the first value it reads, the others the last. A machine without the second file reads the shared one alone.
 
 ```bash
-# Where this machine's profile already holds a copy, take the shared file back first:
-# copy the lines the diff marks + to ~/.bashrc.local, then let the copy go
+# Where this machine's profile already holds a copy, take the shared file back first.
+# A line the diff marks + is this machine's own, to copy to ~/.bashrc.local, or an
+# older version of a shared one, to leave behind
 dotta git diff global hosts/$(hostname) -- home/.bashrc
 dotta remove hosts/$(hostname) ~/.bashrc
 dotta apply ~/.bashrc

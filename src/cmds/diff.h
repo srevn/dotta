@@ -15,7 +15,10 @@
  * - DIFF_BOTH:       Shows both directions with labelled sections.
  *
  * Of an edit apply merges with Git's change, `new` is the text that holds both
- * in each direction: what apply writes, and what update commits after it.
+ * in each direction: what apply writes, and what update commits after it. A
+ * conflict is drawn alike in both, as two changes, Git's and the local one, each
+ * with `old` the version both were made from; under --raw it is one patch, the
+ * direction's own two sides.
  */
 
 #ifndef DOTTA_CMD_DIFF_H

@@ -497,7 +497,8 @@ error_t content_compare_blob_to_disk(
      * sealed blob's decrypt — and what this build cannot open is refused in that
      * read's own words. No proxy is consulted and none exists for this blob (the
      * header). The reader is the cache's, not its memo: a base is judged once,
-     * and an entry for it would be written where nothing can ask for it. */
+     * and an entry for it would stand to the run's end for the conflicts diff
+     * draws alone. */
     buffer_t plaintext = BUFFER_INIT;
     error_t err = content_get_from_blob_oid(
         cache->repo, blob_oid, expected_mode, storage_path, profile,

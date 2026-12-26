@@ -35,12 +35,12 @@
  * The line a direction says of a row, or NULL where it lists nothing there
  *
  * What differs, then the act of the verb the direction previews or that verb's
- * refusal, its --force named where one lifts it: the "# Status:" line heading
- * the row's entry, and the listing's one decision — a direction lists a row where
- * it has a line for it, and only there, so no row is listed without a line and
- * no line is said of a row no direction lists. Upstream previews apply at the
- * rows: every row it lands, restores, converges or acknowledges, and every one
- * it skips for --force or for a look that failed. Downstream previews update:
+ * refusal, the flag that lifts it named where one does: the "# Status:" line
+ * heading the row's entry, and the listing's one decision — a direction lists a
+ * row where it has a line for it, and only there, so no row is listed without a
+ * line and no line is said of a row no direction lists. Upstream previews apply
+ * at the rows: every row it lands, restores, converges or acknowledges, and every
+ * one it skips for a flag or for a look that failed. Downstream previews update:
  * every row it commits, and every one it refuses that an edit or a failed look
  * stands on — a listing that left out a refusal would call "no local changes"
  * over an edit — and never a row that is apply's alone, the user's claims on it
@@ -154,8 +154,11 @@ static const char *diff_status_line(
              * to the bytes, the kind, a claim or the path's own profile — in
              * the frame's words (core/workspace.h divergence_type_t), as apply's
              * skip label says it, the profile's first, whatever else of the path
-             * moved with it. Upstream its --force is qualified: a directory in
-             * a blob row's way goes only with all it holds (core/deploy.c
+             * moved with it. Upstream names the smallest answer, as apply's closing
+             * lines lead with it: a side, where one settles the two
+             * (core/workspace.h workspace_item_t's merge) — an edit of another
+             * profile's copy takes none — else --force, qualified: a directory
+             * in a blob row's way goes only with all it holds (core/deploy.c
              * check_clearance). The user's edit is listed downstream too, which
              * a plain update refuses, its capture committing disk over the move
              * Git made: the --force that commits it where the capture commits
@@ -172,7 +175,10 @@ static const char *diff_status_line(
                        : "changed on disk and reassigned (update skips it)";
             }
             if (direction == DIFF_UPSTREAM) {
-                return "changed in Git and on disk (apply --force <path> keeps Git's, "
+                return item->merge == CMP_MERGE_CONFLICT
+                       ? "changed in Git and on disk (apply --conflicts <side> <path> "
+                       "keeps ours or theirs where both changed)"
+                       : "changed in Git and on disk (apply --force <path> keeps Git's, "
                        "a directory only if all dotta's)";
             }
             return workspace_capturable(item)
@@ -518,12 +524,113 @@ static error_t diff_merge_patch(
 }
 
 /**
+ * Print a conflict as the two changes it is, Git's and the local one, each from
+ * the version both were made from
+ *
+ * Drawn from disk to the row or back, as any other row is, it would show the
+ * one side's change as a removal of the other's, whichever way it is turned.
+ * The version both were made from is the record's base, another profile's where
+ * the edit is of its copy, so it opens under the record's own binding (core/state.h
+ * state_record_t). Each half is headed by its side, in the frame's words
+ * (core/workspace.h divergence_type_t), and beside the heading stands what that
+ * side moved and no patch shows: the path's profile, Git's side's alone, and
+ * the claims, an ownership by its name. Both directions draw it alike, the status
+ * line naming each one's own verb.
+ *
+ * A version that will not read is refused before anything is printed, the copy
+ * beneath its own heading. Stated: a seal Git's side dropped, with no line changed,
+ * leaves its half a heading alone; and over a copy dotta put there under another
+ * of the profile's own names, its patch runs from that name's version to the
+ * row's, and nothing says so.
+ *
+ * @param item A listed item, of the route CONFLICT, its record of the kind the
+ *             row and the look are, and so holding a base (must not be NULL)
+ * @param cache Content cache (must not be NULL)
+ * @param st The render's look at the path (must not be NULL)
+ * @param out Output context (must not be NULL)
+ * @param result What the copy came to against that version (must not be NULL;
+ *               set on success)
+ * @return Error or NULL on success
+ */
+static error_t diff_print_conflict(
+    const workspace_item_t *item, content_cache_t *cache, const struct stat *st,
+    output_t *out, compare_result_t *result
+) {
+    const manifest_row_t *row = item->row;
+    const state_record_t *record = item->record;
+    const git_filemode_t mode = gitops_type_filemode(row->type);
+
+    const buffer_t *base = NULL;
+    const buffer_t *theirs = NULL;
+    error_t err = content_cache_get_from_blob_oid(
+        cache, &record->base_oid, mode, record->storage_path, record->profile, &base
+    );
+    if (!err) {
+        err = content_cache_get_from_blob_oid(
+            cache, &row->blob_oid, mode, row->storage_path, row->profile, &theirs
+        );
+    }
+    if (err) return err;
+
+    /* Git's half, its three moves (core/workspace.h workspace_item_route): the
+     * profile and the claims beside the heading, the bytes beneath. The profile
+     * is asked of the base drawn from, never as a reassignment
+     * (workspace_reassigned), which is an owned record's alone: over a copy dotta
+     * found as another profile has it, and never put there, the patch runs from
+     * that profile's version to this one's all the same, and is no commit's */
+    const divergence_type_t moved = workspace_claims_moved(row, record);
+    const char *sep = "  ";
+
+    output_print(out, OUTPUT_NORMAL, "{dim}# In Git:{reset}");
+    if (strcmp(record->profile, row->profile) != 0) {
+        output_print(
+            out, OUTPUT_NORMAL, "%sprofile %s → %s", sep, record->profile, row->profile
+        );
+        sep = ", ";
+    }
+    if (moved & DIVERGENCE_MODE) {
+        output_print(out, OUTPUT_NORMAL, "%smode %04o → %04o", sep, record->mode, row->mode);
+        sep = ", ";
+    }
+    if (moved & DIVERGENCE_OWNERSHIP) {
+        output_print(out, OUTPUT_NORMAL, "%sownership changed", sep);
+    }
+    output_endline(out, OUTPUT_NORMAL);
+
+    err = compare_print_patch(base, theirs, row->storage_path, diff_print_patch_cb, out);
+    if (err) return err;
+
+    /* The user's half, off the render's look */
+    const divergence_type_t changed = workspace_claims_changed(record, st);
+    sep = " ";
+
+    output_print(out, OUTPUT_NORMAL, "{dim}# Locally:{reset}");
+    if (changed & DIVERGENCE_MODE) {
+        output_print(
+            out, OUTPUT_NORMAL, "%smode %04o → %04o", sep, record->mode, st->st_mode & 0777
+        );
+        sep = ", ";
+    }
+    if (changed & DIVERGENCE_OWNERSHIP) {
+        output_print(out, OUTPUT_NORMAL, "%sownership changed", sep);
+    }
+    output_endline(out, OUTPUT_NORMAL);
+
+    return compare_generate_diff(
+        base, item->filesystem_path, row->storage_path, mode, st, CMP_DIR_DOWNSTREAM,
+        diff_print_patch_cb, out, result
+    );
+}
+
+/**
  * Print a listed row's entry: its header, and the body it draws
  *
  * Says what the workspace analysis settled; nothing is re-analyzed. The item's
  * row is the path's view row — blob, storage path, profile — which every item
- * diff lists carries (diff_status_line). A look or a read the render makes and
- * fails is the row's: its cause is said in the row's block, and the diff goes on.
+ * diff lists carries (diff_status_line). The body is one patch, in the direction's
+ * order, but of a conflict, whose two changes are drawn apart
+ * (diff_print_conflict). A look or a read the render makes and fails is the row's:
+ * its cause is said in the row's block, and the diff goes on.
  *
  * @param item A listed item (must not be NULL)
  * @param line Its status line for the direction listing it (must not be NULL)
@@ -588,12 +695,12 @@ static void diff_print_item(
      * and the read a look bounds stands only behind one taken beside it
      * (infra/compare.c read_copy) — then the row's blob from the cache by its
      * blob_oid (borrowed), read as the entry the row's type says it is, and the
-     * copy judged against it off that look. The look or either read can fail
-     * where the load's did not — a blob the load never opened, its record's stat
-     * vouching for disk or its length disproving it, or the copy read again —
-     * and the failure is this row's, as a look the load could not take is its
-     * row's: its root, where the hunk would be, as apply's receipt names the
-     * same read's. One error per such row stays for the run (base/error.h). */
+     * copy judged against it off that look. The look or a read can fail where
+     * the load's did not — a blob the load never opened, its record's stat vouching
+     * for disk or its length disproving it, or the copy read again — and the
+     * failure is this row's, as a look the load could not take is its row's:
+     * its root, where the hunk would be, as apply's receipt names the same read's.
+     * One error per such row stays for the run (base/error.h). */
     struct stat st;
     compare_result_t result;
     error_t err = NULL;
@@ -604,10 +711,21 @@ static void diff_print_item(
     } else if (occupant == FS_OCCUPANT_NONE) {
         /* Gone since the load: the look says what compare's read would */
         result = CMP_MISSING;
+    } else if (occupant != item->occupant) {
+        /* Another kind since the load, which no arm below draws a patch from */
+        result = CMP_TYPE_DIFF;
     } else if (route == WORKSPACE_ROUTE_MERGE && (item->divergence & DIVERGENCE_STALE)) {
         /* Drawn from the merge's own texts, never the row against disk */
         result = CMP_DIFFERENT;
         err = diff_merge_patch(item, cache, direction, diff_print_patch_cb, out);
+    } else if (route == WORKSPACE_ROUTE_CONFLICT && item->record->kind == occupant) {
+        /* Drawn from the version both sides changed, which a record of the row's
+         * own kind holds under a conflict, whichever of Git's moves made it one
+         * (core/workspace.h workspace_item_route): bytes are moved past a base's
+         * alone, the profile's is of a copy dotta owns, and a claim's is asked
+         * past the edits no base proves. A record of another kind holds a version
+         * of neither side's, and the two are drawn one against the other, below */
+        err = diff_print_conflict(item, cache, &st, out, &result);
     } else {
         const buffer_t *content = NULL;
         err = content_cache_get_from_blob_oid(
@@ -634,7 +752,8 @@ static void diff_print_item(
         case CMP_EQUAL:
         /* The copy holds the row's bytes after all — a blob Git moved to another
          * id over the same plaintext, a seal made or opened in place, or a copy
-         * that moved since the load — and the line stands alone */
+         * that moved since the load — or the version a conflict is drawn from,
+         * its edit taken back since, and the line above stands alone */
         case CMP_DIFFERENT:
             /* Printed beneath the separator, where libgit2's file header stood */
             break;
@@ -844,7 +963,9 @@ static int diff_write_patch(
  * The rows the screen draws a patch for, by its tests: a byte or kind bit, an
  * edit beside a claim alone drawn downstream alone, then the row's own kind at
  * the load's look, then the render's own look at its moment, as the screen takes
- * it. A row the load could not look at carries no bit and is said on the report's
+ * it. A path is one patch here, so a conflict's is the whole difference between
+ * its two sides, where the screen draws the change each made (diff_print_conflict).
+ * A row the load could not look at carries no bit and is said on the report's
  * stream in its status line's words — a difference nobody has ruled out, which
  * a program must not read as none — as is a render's look that failed.
  *
@@ -883,7 +1004,8 @@ static int diff_write_item(
     const fs_occupant_t occupant = fs_lstat_occupant(item->filesystem_path, &st);
     if (occupant == FS_OCCUPANT_UNKNOWN) {
         err = error_errno(errno, "Failed to stat '%s'", item->filesystem_path);
-    } else if (occupant == FS_OCCUPANT_NONE) {
+    } else if (occupant != item->occupant) {
+        /* Gone since the load, or another kind: no patch */
         return 0;
     } else if (route == WORKSPACE_ROUTE_MERGE && (item->divergence & DIVERGENCE_STALE)) {
         err = diff_merge_patch(item, cache, direction, diff_write_line_cb, &failed);
@@ -2283,6 +2405,10 @@ const args_command_t spec_diff = {
         "Path Arguments:\n"
         "  A path holding *, ? or [ is also a pattern, and a \\ before each\n"
         "  names it alone. A leading ! leaves it out.\n"
+        "\n"
+        "Conflicts:\n"
+        "  A file in conflict shows both changes, 'In Git' and 'Locally', in\n"
+        "  either direction.\n"
         "\n"
         "Patches:\n"
         "  Compared with the file on disk, a patch shows an encrypted file's\n"

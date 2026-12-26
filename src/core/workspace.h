@@ -205,18 +205,21 @@ typedef enum {
  * "here": what a capture commits — "modified locally", "type changed locally",
  * "<axes> changed locally" (workspace_route_t), the last said too of a claim
  * apply restores over another profile's copy — a deletion's "deleted locally"
- * on diff's status line, and status's Undeployed legends, "gone locally" and
- * "changed locally" (cmds/status.c status_print_workspace); "changed in Git and
- * on disk" and "changed on disk and reassigned" name both moves in one phrase,
- * and keep it.
+ * on diff's status line, status's Undeployed legends, "gone locally" and "changed
+ * locally" (cmds/status.c status_print_workspace), and the heading of the user's
+ * half where diff draws a conflict apart, "Locally", beneath Git's under "In
+ * Git", which names the path's own profile among its moves (cmds/diff.c
+ * diff_print_conflict); "changed in Git and on disk" and "changed on disk and
+ * reassigned" name both moves in one phrase, and keep it.
  *
  * A path bit names its axis — CONTENT the bytes, MODE the mode, OWNERSHIP the
  * owner and group — so a mask of them can name axes where no difference is meant:
  * the ones a look or a fix established or a side settled, which the record learns
  * (workspace_load, workspace_learn), the ones that stand as the row's once a
  * landing is done, which its record takes the row's word on (core/deploy.h
- * deploy_verdict_t, workspace_anchor), and the claims Git moved past the record,
- * or both sides did (workspace_claims_moved, workspace_claims_apart).
+ * deploy_verdict_t, workspace_anchor), and the claims one side moved past the
+ * record, or both moved apart (workspace_claims_moved, workspace_claims_changed,
+ * workspace_claims_apart).
  */
 typedef enum {
     DIVERGENCE_NONE        = 0,       /* No divergence detected */
@@ -1266,16 +1269,33 @@ static inline divergence_type_t workspace_claims_moved(
 }
 
 /**
+ * The claims disk's side holds otherwise than the record — workspace_claims_moved's
+ * twin on the frame's other side
+ *
+ * The look against the record's claim, axis by axis, in the divergence's words,
+ * so an axis answered here is one the user changed: "changed locally" on a screen
+ * (divergence_type_t), and CLAIM_CHANGED where it skips an orphan's prune
+ * (core/cleanup.h cleanup_skip_reason_t). The record's mode is total for every
+ * kind that carries one, and a link is asked none.
+ *
+ * @param record The record of the node the look found (must not be NULL)
+ * @param st The path's lstat (must not be NULL)
+ * @return DIVERGENCE_MODE and DIVERGENCE_OWNERSHIP, each where disk stands off it
+ */
+divergence_type_t workspace_claims_changed(
+    const state_record_t *record, const struct stat *st
+);
+
+/**
  * The claims both sides moved apart: a side's to settle beside an edit, as a
  * line both changed is
  *
- * Of the axes that differ, each that Git's side holds otherwise than the record
- * (workspace_claims_moved above) and disk's does too (core/workspace.c
- * workspace_claims_left). One both moved to one value is an agreement, which
- * the flush learns. And of a file dotta never put there, each of Git's: the
- * record's claim is the machine's own, as a first look found it, and nobody agreed
- * to the profile's, which may open to everyone a private file a secret was just
- * typed into.
+ * Of the axes that differ, each that Git's side and disk's both hold otherwise
+ * than the record (workspace_claims_moved, workspace_claims_changed above). One
+ * both moved to one value is an agreement, which the flush learns. And of a file
+ * dotta never put there, each of Git's: the record's claim is the machine's own,
+ * as a first look found it, and nobody agreed to the profile's, which may open
+ * to everyone a private file a secret was just typed into.
  *
  * @param item The item of an edit whose merge is not NONE, its record holding a
  *             base of the row's own profile (must not be NULL)

@@ -698,13 +698,18 @@ static void status_print_workspace(
      * side in its history, where `apply --force` would overwrite bytes nothing
      * else holds. It is named with the path it takes, as `apply --force` is,
      * since a bare one takes every edit of the run. The legend names Git's side
-     * beside it, by the tag a row leads with. `update --force` keeps disk's bytes
-     * and not its kind: a change across file and directory is a re-shaping of
-     * the tree no capture commits (core/workspace.h workspace_capturable), which
-     * update skips whatever its flags (cmds/update.c update_partition) — so a
-     * [type] row's line names `dotta remove` instead, which stops tracking the
-     * path on every machine and keeps the node, its reach said with it, since a
-     * row on this machine reads as this machine's to settle, and never `apply
+     * beside it, by the tag a row leads with, and the command that shows what
+     * each side changed (cmds/diff.c diff_print_conflict), whose line names the
+     * answer that gives up neither whole, where a side is one: no tag tells which
+     * rows take it. Where dotta last saw another kind at the path than both sides
+     * hold now, no version is left to show the two from, and one patch stands
+     * for them (stated: no tag tells that either). `update --force` keeps disk's
+     * bytes and not its kind: a change across file and directory is a re-shaping
+     * of the tree no capture commits (core/workspace.h workspace_capturable),
+     * which update skips whatever its flags (cmds/update.c update_partition) —
+     * so a [type] row's line names `dotta remove` instead, which stops tracking
+     * the path on every machine and keeps the node, its reach said with it, since
+     * a row on this machine reads as this machine's to settle, and never `apply
      * --force`, which replaces a directory in a blob row's way only with all it
      * holds, its walk stopping at what no landing removes, --force included
      * (core/deploy.c check_clearance), which status, reading no clearance, cannot
@@ -731,7 +736,8 @@ static void status_print_workspace(
             const char *legend = (item->divergence & DIVERGENCE_TYPE)
                 ? "run 'dotta remove <profile> <path>' to stop tracking it "
                 "on every machine"
-                : "or run 'dotta apply --force <path>' to keep Git's";
+                : "or run 'dotta apply --force <path>' to keep Git's; "
+                "'dotta diff <path>' shows both changes";
             output_list_legend(list, line.tag_string, legend);
         }
 

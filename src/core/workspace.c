@@ -291,8 +291,8 @@ static workspace_items_t workspace_items_beneath(
  * The ownership axis of a claim against a look
  *
  * The one compare for a row's claim (workspace_analyze_claim, both kinds) and a
- * record's (workspace_claims_left): the pair the claim resolves to on this host
- * (core/metadata.h metadata_ownership) against the node's, id to id.
+ * record's (workspace_claims_changed): the pair the claim resolves to on this
+ * host (core/metadata.h metadata_ownership) against the node's, id to id.
  * DIVERGENCE_OWNERSHIP where the owner differs, or a group the claim names; NONE
  * where the node stands on the pair. Whether this run could chown does not enter:
  * the lstat needs no privilege, and a claim the disk contradicts is a fact about
@@ -339,25 +339,22 @@ static divergence_type_t workspace_compare_ownership(
 
 /**
  * The claims disk's side holds otherwise than the record
- *
- * core/workspace.h workspace_claims_moved's twin on the frame's other side: the
- * look against the record's claim, axis by axis, in the divergence's words, so
- * an axis answered here is one the user moved. The record's mode is total for
- * every kind that carries one, and a link is asked none.
- *
- * @param record The record of the node the look found (must not be NULL)
- * @param st The path's lstat (must not be NULL)
- * @return DIVERGENCE_MODE and DIVERGENCE_OWNERSHIP, each where disk stands off it
  */
-static divergence_type_t workspace_claims_left(
+divergence_type_t workspace_claims_changed(
     const state_record_t *record, const struct stat *st
 ) {
-    divergence_type_t left = DIVERGENCE_NONE;
+    CHECK_NULL(record);
+    CHECK_NULL(st);
+
+    divergence_type_t changed = DIVERGENCE_NONE;
     if (record->kind != FS_OCCUPANT_SYMLINK && (st->st_mode & 0777) != record->mode) {
-        left |= DIVERGENCE_MODE;
+        changed |= DIVERGENCE_MODE;
     }
-    left |= workspace_compare_ownership(record->owner, record->group, st) & DIVERGENCE_OWNERSHIP;
-    return left;
+
+    changed |= workspace_compare_ownership(record->owner, record->group, st)
+        & DIVERGENCE_OWNERSHIP;
+
+    return changed;
 }
 
 /**
@@ -370,7 +367,8 @@ divergence_type_t workspace_claims_apart(const workspace_item_t *item) {
     const divergence_type_t moved =
         item->divergence & workspace_claims_moved(item->row, record);
 
-    return record->deployed_at == 0 ? moved : moved & workspace_claims_left(record, &item->st);
+    return record->deployed_at == 0
+        ? moved : moved & workspace_claims_changed(record, &item->st);
 }
 
 /**
@@ -1403,7 +1401,8 @@ static void workspace_analyze_file(
          * run asks back for: apply's deploy takes it from the cache for every
          * row it writes, diff's renderer for every row it draws (infra/content.h
          * content_cache_get_from_blob_oid). That is why this arm reads through
-         * the memo where the base question, whose key no reader can name, does not.
+         * the memo where the base question does not: diff alone asks one of those
+         * back, of a conflict it draws.
          */
         error_t err = NULL;
 
@@ -1604,7 +1603,7 @@ static void workspace_analyze_file(
  * disk stands on, not as an edit. Never what the row later came to claim, after
  * the path left scope. DIVERGENCE_STALE is therefore never written here, nor
  * DIVERGENCE_CLAIM_MOVED: no row stands to have moved, and prune safety turns
- * on whether disk left what the record holds (workspace_claims_left).
+ * on whether the user changed what the record holds (workspace_claims_changed).
  *
  * Precondition: the record carries a confirmed blob, and the look found the
  * record's own kind standing. Its one caller, workspace_measure, compares only
@@ -1620,7 +1619,7 @@ static void workspace_analyze_file(
  * - The content against the record's own pair (workspace_compare_base): the stat
  *   — a match means the exact node dotta wrote, no hashing — else the length
  *   off the look, which needs no read, else one read of the record's blob
- * - The claim checked against the record's (workspace_claims_left)
+ * - The claim checked against the record's (workspace_claims_changed)
  * - Single-stat-per-file (the caller's look, which nothing below retakes)
  *
  * A measure that can fail says so: the look's error is returned and the caller
@@ -1708,7 +1707,7 @@ static error_t workspace_compare_orphan(workspace_t *ws, workspace_item_t *item)
      * another kind is never measured. Read off the caller's look, the one stat
      * the content verdict was made from, for zero extra syscalls.
      */
-    item->divergence |= workspace_claims_left(record, &item->st);
+    item->divergence |= workspace_claims_changed(record, &item->st);
 
     return NULL;
 }

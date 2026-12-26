@@ -394,12 +394,15 @@ error_t content_rebind(
  * Why nothing is memoised: `cache` is handed in as the run's reader — its
  * repository and its key manager — and its memo is deliberately neither read
  * nor written here. An entry is keyed by the whole binding, so the key this read
- * would write is one nothing can ask for: a row's base is read only where it
- * differs from the row's blob, and an orphan's path has no row at all. A base's
- * plaintext therefore has the lifetime of one judgment and is wiped and released
- * at the end of it, the rule content_rebind keeps for the plaintext it seals.
- * The price is one copy standing beside the disk copy for the length of the
- * comparison, where the id form held only the copy.
+ * would write is one no load asks the memo for: a row's base is read only where
+ * it differs from the row's blob, an orphan's path has no row at all, and a merge
+ * opens the base past the memo as this does (content_merge_blob). Diff alone
+ * asks it for one, of each conflict it draws (cmds/diff.c diff_print_conflict),
+ * and the first ask reads it in. A base's plaintext therefore has the lifetime
+ * of one judgment here and is wiped and released at the end of it, the rule
+ * content_rebind keeps for the plaintext it seals. The price is one copy standing
+ * beside the disk copy for the length of the comparison, where the id form held
+ * only the copy.
  *
  * The seam reads; it does not look. What the read answers is judged by
  * infra/compare.h's pair, whose one look is the caller's own, so the stat is
@@ -544,10 +547,11 @@ content_cache_t *content_cache_create(
  * rather than a load's, one cache being made at dispatch and handed to every
  * reader (include/runtime.h).
  *
- * Readers, and every one of them names a view row's blob or a commit entry's,
- * never a record's: `core/workspace.c workspace_analyze_file` (the sealed arm
- * of its slow path), `core/deploy.c deploy_file`, `cmds/diff.c diff_print_item`,
- * `cmds/diff.c diff_print_view` and `cmds/diff.c diff_write_patch`. A reader
+ * Readers, each of a view row's blob or a commit entry's, and the last of a
+ * record's too, a conflict's base under the record's own binding: `core/workspace.c
+ * workspace_analyze_file` (the sealed arm of its slow path), `core/deploy.c
+ * deploy_file`, `cmds/diff.c diff_print_item`, `cmds/diff.c diff_print_view`,
+ * `cmds/diff.c diff_write_patch` and `cmds/diff.c diff_print_conflict`. A reader
  * not on this list is a bug.
  *
  * What the memo is for, named rather than assumed: one binding asked twice in
@@ -556,8 +560,8 @@ content_cache_t *content_cache_create(
  * what apply's load decrypted, the renderer taking back what its own load did.
  * A command with no second reader (status, update) writes entries it will not
  * ask for, which is a memo's ordinary cost; it is the cost
- * content_compare_blob_to_disk declines for a base, whose key this list shows
- * no reader can name.
+ * content_compare_blob_to_disk declines for a base, whose key one reader of this
+ * list names, and of a conflict alone.
  *
  * On first access for a given binding (profile, storage path, blob) and filemode:
  * - Loads and classifies the blob as its entry (PLAINTEXT / ENCRYPTED /

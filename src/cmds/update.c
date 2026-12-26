@@ -263,7 +263,7 @@ typedef struct {
         size_t squatted;                     /* KIND_DERIVED */
         size_t displaced;                    /* DISPLACED_*: beneath a squatter, not looked at */
         size_t unverifiable;                 /* UNVERIFIABLE: a look at a row that failed */
-        size_t undeployed;                   /* STALE, and UNDEPLOYED: apply's */
+        size_t undeployed;                   /* STALE and MERGE, and UNDEPLOYED: apply's */
     } skipped;
 } update_partition_t;
 
@@ -421,8 +421,11 @@ static void update_partition(
                         continue;
 
                     case WORKSPACE_ROUTE_STALE:
+                    case WORKSPACE_ROUTE_MERGE:
                         /* Git moved and disk did not follow: apply's, beside
-                         * the rows no copy stands at yet */
+                         * the rows no copy stands at yet, --force or not — an
+                         * edit there is a capture's once apply has set Git's
+                         * claim, and taken now would commit disk's over it */
                         partition->skipped.undeployed++;
                         continue;
 

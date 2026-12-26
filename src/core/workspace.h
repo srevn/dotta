@@ -168,16 +168,13 @@ typedef enum {
  * (workspace_claims_moved) — or no record of this node holds any (core/workspace.c
  * workspace_analyze_claim), or it names an owner this host cannot resolve, which
  * no move of disk's can satisfy (core/workspace.c workspace_compare_ownership);
- * without it the difference is the user's. Only Git's side is asked of a claim:
- * apply converges every claim whoever moved it (core/deploy.h
- * deploy_content_conflicts), so the user's side would name a state no verb treats
- * apart. One bit for both claim axes, since no reader tells them apart, and set
- * only beside an axis bit it attributes — by workspace_analyze_claim, and by
+ * without it the difference is the user's. The user's side of such an axis has
+ * no bit: alone, a claim is apply's to converge whoever moved it, and beside an
+ * edit the route asks (core/workspace.c workspace_mergeable). One bit for both
+ * claim axes, which of them it attributes being workspace_claims_moved's to say,
+ * and set only beside one — by workspace_analyze_claim, and by
  * workspace_compare_ownership in the one return it makes of both — so no screen
- * shows it alone. Its readers: workspace_item_route (the CONFLICT and STALE arms),
- * workspace_item_line ([stale]), cmds/apply.c cmd_apply (the count of what Git
- * moved) and core/cleanup.c cleanup_skip_reason (a known flag no orphan carries);
- * every other surface reads the route. A reader not on this list is a bug.
+ * shows it alone.
  *
  * The words on screen: MODE is the mode and OWNERSHIP the ownership wherever a
  * screen names a claim axis that differs, and a sentence of both names each,
@@ -187,26 +184,27 @@ typedef enum {
  * apply_route_label), diff's status line (cmds/diff.c diff_status_line), which
  * names a claim's axes in the act after it, this one bit for both axes attributing
  * none — and "changed in Git and on disk" where the route reads both sides moved
- * (CONFLICT, workspace_item_route): apply's skip label and diff's status line,
- * status's Conflicts header naming the way out instead (cmds/status.c
- * status_print_workspace). The one move of Git's side no bit carries, the path's
- * own profile (workspace_reassigned), is [reassigned] on a tag, and beside an
- * edit the same two say "changed on disk and reassigned", whatever else of the
- * path moved with it: a profile disabled changes nothing in Git. The words are
- * the three-way frame's: Git's side differs from what dotta last saw or left at
- * the path — the record, save the mode of a directory a run could not narrow
- * back (core/deploy.h deploy_working_mode, stated), or a first look where none
- * stands: its claim, or a blob the row's own branch held, which it found disk
- * at. Read as "a commit moved it" they are true of a move of Git's alone, and
- * not of a claim dotta never saw disk stand on, which the record cannot tell
- * apart from one Git moved once the first flush has written what the look found,
- * nor of a blob disk held when dotta first looked, which Git had moved past before
- * it, nor of an owner no host here can name, nor of what came with the path's
- * own profile, said so wherever no edit stands beside it (stated). The frame's
- * other side, a move of the user's said in a clause of its own, is "locally",
- * never "here": what a capture commits — "modified locally", "type changed
- * locally", "<axes> changed locally" (workspace_route_t) — a deletion's "deleted
- * locally" on diff's status line, and status's Undeployed legend, "gone locally"
+ * (CONFLICT and MERGE, workspace_item_route): apply's skip label and diff's status
+ * line, status naming what becomes of the two instead, in its Conflicts header
+ * and its legend for an edit apply keeps (cmds/status.c status_print_workspace).
+ * The one move of Git's side no bit carries, the path's own profile
+ * (workspace_reassigned), is [reassigned] on a tag, and beside an edit the same
+ * two say "changed on disk and reassigned", whatever else of the path moved with
+ * it: a profile disabled changes nothing in Git. The words are the three-way
+ * frame's: Git's side differs from what dotta last saw or left at the path —
+ * the record, save the mode of a directory a run could not narrow back
+ * (core/deploy.h deploy_working_mode, stated), or a first look where none stands:
+ * its claim, or a blob the row's own branch held, which it found disk at. Read
+ * as "a commit moved it" they are true of a move of Git's alone, and not of a
+ * claim dotta never saw disk stand on, which the record cannot tell apart from
+ * one Git moved once the first flush has written what the look found, nor of a
+ * blob disk held when dotta first looked, which Git had moved past before it,
+ * nor of an owner no host here can name, nor of what came with the path's own
+ * profile, said so wherever no edit stands beside it (stated). The frame's other
+ * side, a move of the user's said in a clause of its own, is "locally", never
+ * "here": what a capture commits — "modified locally", "type changed locally",
+ * "<axes> changed locally" (workspace_route_t) — a deletion's "deleted locally"
+ * on diff's status line, and status's Undeployed legend, "gone locally"
  * (cmds/status.c status_print_workspace); "changed in Git and on disk" and "changed
  * on disk and reassigned" name both moves in one phrase, and keep it.
  *
@@ -1021,7 +1019,8 @@ static inline compare_result_t workspace_compare_confirmed(
  * The record against the view has three words, and this is the binding's — the
  * one of the three that reads the look; workspace_stale below is the content's,
  * workspace_claims_moved the claim's. Each is a move of Git's side, apply's to
- * bring, and a conflict beside an edit (workspace_item_route).
+ * bring, and beside an edit a conflict, but for a claim the edit leaves room
+ * for (workspace_item_route).
  */
 static inline bool workspace_reassigned(
     const manifest_row_t *row, const state_record_t *record, fs_occupant_t occupant
@@ -1303,12 +1302,6 @@ static inline bool workspace_stale(const manifest_row_t *row, const state_record
  * analysis measures (the clause workspace_reassigned keeps). The analysis reads
  * every axis of a row's claim over no record of its node as one none reconciled
  * (core/workspace.c workspace_analyze_claim); a fix learns nothing there.
- *
- * Readers: core/workspace.c workspace_analyze_claim, which both analyses of an
- * active item call (DIVERGENCE_CLAIM_MOVED where disk has not followed a moved
- * claim, the record's learning where it has), and cmds/apply.c apply_write_record
- * (the claims a fix set that the record still lacks). A reader not on this list
- * is a bug.
  */
 static inline divergence_type_t workspace_claims_moved(
     const manifest_row_t *row, const state_record_t *record
@@ -1358,49 +1351,11 @@ typedef struct {
  *
  * The partition of WORKSPACE_STATE_DEPLOYED items that every surface routing a
  * deployed item reads, so no two surfaces can route one item two ways — the shape
- * cleanup_verdict gives the orphan side. One producer (workspace_item_route)
- * and seven readers, each named with the arm it reads; a reader not on this list
- * is a bug:
- *
- *   the clean predicate            CLEAN, the one arm a DEPLOYED item is left
- *                                  out of the diverged items on (workspace_clean,
- *                                  read by workspace.c workspace_list)
- *   the line                       CLEAN, the one arm rendered as agreement —
- *                                  [clean], or [ancestor] on a derived rung;
- *                                  STALE and REASSIGNED, the colour's cyan, apply's
- *                                  work at no cost to the user (workspace.c
- *                                  workspace_item_line)
- *   status's section partition     every arm, one bucket each
- *   update's filter                every arm, an arm a section as status's
- *                                  partition files them: CAPTURE accepted, and
- *                                  under --force CONFLICT and UNCONFIRMED at a
- *                                  node a capture commits (workspace_capturable);
- *                                  every other arm skipped and counted under
- *                                  the section status lists it in, which the
- *                                  summary says in status's titles (cmds/update.c
- *                                  update_print_skipped); REASSIGNED and CLEAN
- *                                  neither taken nor counted
- *   apply's skip label             CONFLICT, STALE, KIND, UNCONFIRMED, CAPTURE:
- *                                  a TYPE or a CONTENT skip's at its row's own
- *                                  path (cmds/apply.c apply_route_label)
- *   apply's disk-wins closer       CAPTURE, CONFLICT, UNCONFIRMED, at a node a
- *                                  capture commits (workspace_capturable): update's
- *                                  verb where every consent skip at its row's
- *                                  own path that names one reads CAPTURE, update
- *                                  --force's where any reads CONFLICT; and
- *                                  UNCONFIRMED on a line of its own, disk's kept
- *                                  in a profile of its own (cmds/apply.c
- *                                  apply_print_deploy_skips)
- *   diff's status line             every arm, both directions: the row's line,
- *                                  or none where the direction lists nothing;
- *                                  CONFLICT's downstream naming update --force
- *                                  at a node a capture commits
- *                                  (workspace_capturable), update's skip at any
- *                                  other
+ * cleanup_verdict gives the orphan side.
  *
  * The words on screen, beside the bindings this table does not repeat — the frame's
- * for CONFLICT and STALE (divergence_type_t), the squatter's for the four DISPLACED
- * arms (workspace_displaced_t), the failed look's for UNVERIFIABLE
+ * for CONFLICT, MERGE and STALE (divergence_type_t), the squatter's for the four
+ * DISPLACED arms (workspace_displaced_t), the failed look's for UNVERIFIABLE
  * (workspace_fault_t). A sentence says the route, a tag the bit: [type] stands
  * beside every arm a kind reaches.
  *   KIND           "a different kind stands on disk" — diff's status line —
@@ -1425,9 +1380,10 @@ typedef struct {
  * The route is the first arm its ladder reaches (workspace_item_route), so a
  * multi-bit divergence routes under the reason the ladder meets first: of Git's
  * three moves the content's is asked first, then the profile's, then a claim's
- * — beside an edit each is CONFLICT, and alone the content's and a claim's are
- * STALE, the profile's REASSIGNED. The values are listed where the ladder first
- * meets them, CLEAN, the zero value, first.
+ * — beside an edit each is CONFLICT, but a claim one version holds with the edit,
+ * MERGE; and alone the content's and a claim's are STALE, the profile's REASSIGNED.
+ * The values are listed where the ladder first meets them, CLEAN, the zero value,
+ * first.
  *
  * Deployed items only. Every other state routes trivially by the state itself
  * (DELETED → update's, UNDEPLOYED → apply's, UNTRACKED → update --include-new's,
@@ -1469,6 +1425,7 @@ typedef enum {
     WORKSPACE_ROUTE_KIND,               /* TYPE alone no capture commits, a row a plan can hold */
     WORKSPACE_ROUTE_KIND_DERIVED,       /* … on a rung dotta only passes through — never planned */
     WORKSPACE_ROUTE_UNCONFIRMED,        /* CONTENT ∨ TYPE over no base of its profile's — neither verb's by default */
+    WORKSPACE_ROUTE_MERGE,              /* CLAIM_MOVED beside CONTENT, and one version holds both — apply's to land */
     WORKSPACE_ROUTE_CAPTURE,            /* Any other divergence — update's to commit */
     WORKSPACE_ROUTE_REASSIGNED          /* No divergence; the record names another profile */
 } workspace_route_t;
@@ -1477,17 +1434,19 @@ typedef enum {
  * Decide which verb's work a deployed item is, from the item alone
  *
  * Pure in what the item holds: the class of the squatter it keeps above it, the
- * fault, divergence, kind and occupant the load wrote once, and the record at
- * its path — its base for the bytes and the profile it names — as the item holds
- * it, which an ownership event replaces (workspace_reassigned says what reading
- * the live record means). The route is asked over two records — the load's list
- * before its flush (core/workspace.c workspace_list), every screen after it —
- * and answers alike over both: the flush gives a base to no item carrying CONTENT
- * or TYPE, nor takes one from it, and moves no binding a rung reads — never an
- * owned record's, nor, beside either bit, that of a record holding a base
- * (core/workspace.c workspace_flush, workspace_learning). No syscall, no options;
- * the first rung that answers wins, Git's three moves asked in turn, the content's,
- * the profile's, a claim's:
+ * fault, divergence, kind, occupant and look the load wrote once, and the record
+ * at its path — its base for the bytes, the profile it names and, beside an edit,
+ * its claim — as the item holds it, which an ownership event replaces
+ * (workspace_reassigned says what reading the live record means). The route is
+ * asked over two records — the load's list before its flush (core/workspace.c
+ * workspace_list), every screen after it — and answers alike over both: the flush
+ * gives a base to no item carrying CONTENT or TYPE, nor takes one from it, moves
+ * no binding a rung reads — never an owned record's, nor, beside either bit,
+ * that of a record holding a base — and no claim on an axis that differs
+ * (core/workspace.c workspace_flush, workspace_learning). No look, no options,
+ * and nothing of the host but the accounts a claim names, read beside an edit
+ * alone; the first rung that answers wins, Git's three moves asked in turn, the
+ * content's, the profile's, a claim's:
  *
  *   displaced, TRACKED       DISPLACED_TRACKED — the user's squatter a tracked
  *                            row claims stands above the path, so nothing there
@@ -1622,16 +1581,18 @@ typedef enum {
  *                            remedies are its own; and so does a claim of Git's
  *                            riding beside the bytes, which never makes them
  *                            "changed in Git and on disk".
- *   CLAIM_MOVED beside       CONFLICT — a claim Git's to bring (divergence_type_t:
- *     CONTENT ∨ TYPE         moved past the record's, or naming an owner this host
- *                            cannot resolve) beside an edit a base of this
- *                            profile's proves the user's: update would commit
- *                            disk's claim over it, and apply would overwrite
- *                            the edit — neither verb's by default, as above.
- *                            TYPE never rides beside a claim bit — each analysis
- *                            asks the claim only of a look at the row's own kind
- *                            — so the mask is the content rung's, the two read
- *                            as one rule.
+ *   CLAIM_MOVED beside       MERGE — a claim Git's to bring (divergence_type_t)
+ *     CONTENT                beside an edit a base of this profile's proves the
+ *                            user's, and one version holds both: apply's, which
+ *                            sets the claim on the file that stands. Never
+ *                            update's, forced or not: its capture takes the item
+ *                            whole, disk's claim over the move Git made, where
+ *                            once apply has run the edit is a capture's alone.
+ *                            CONFLICT where none does (core/workspace.c
+ *                            workspace_mergeable), and the ways out are the
+ *                            conflict's, above. TYPE never rides beside a claim
+ *                            bit, each analysis asking the claim only of a look
+ *                            at the row's own kind.
  *   CLAIM_MOVED alone        STALE — a claim Git's to bring that disk has not
  *                            followed, the content unmoved: apply's, whatever
  *                            claims of the user's ride beside it. A claim naming
@@ -2320,8 +2281,7 @@ typedef struct {
  *      (core/workspace.c workspace_analyze_file, workspace_analyze_directory) —
  *      so "mode" and "ownership" never ride beside it
  *   2. "modified" - Disk's bytes are not the ones dotta last confirmed, nor the
- *      row's where it confirmed none: the route says whose — a capture, a conflict,
- *      unconfirmed (workspace_item_route)
+ *      row's where it confirmed none: the route says whose (workspace_item_route)
  *   3. "stale" - Git's side differs from what dotta last saw or left, the bytes,
  *      the kind or a claim
  *   4. Secondary: "mode", "ownership" - the claim axes that differ, whoever moved
@@ -2350,8 +2310,9 @@ typedef struct {
  *             plaintext, a cost the cyan of apply's work would hide — or a look
  *             that failed, its fault's word
  *   CYAN      apply's work at no cost to the user: the route STALE, Git's move
- *             disk has not followed, its claims riding or not, and REASSIGNED,
- *             which apply acknowledges in the record alone (workspace_item_route)
+ *             disk has not followed, its claims riding or not; MERGE, one beside
+ *             an edit apply keeps; and REASSIGNED, which apply acknowledges in
+ *             the record alone (workspace_item_route)
  *   YELLOW    every other: an edit, the user's own claim, bytes no base proves,
  *             and [displaced], whose squatter's own row carries the path's severity
  * Each rung reads what the words beside it were written from, and none reads
@@ -2525,11 +2486,9 @@ error_t workspace_anchor(
  *
  * Never an ownership event: the binding and the stamp are the record's own, so
  * a pending reassignment keeps reading as one, and a directory the user created
- * is never handed to the prune.
- *
- * One caller, holding the item: cmds/apply.c apply_write_record, apply's record
- * phase, for the claims a fix set on a tracked directory it converged in place
- * — never the content, which only a load's comparison proves.
+ * is never handed to the prune. Never the content, which only a load's comparison
+ * proves: a fix beside an edit leaves the base and its stat the record's own,
+ * since it took no version in.
  *
  * @param ws Workspace (must not be NULL, state must be open)
  * @param item The active item the fix converged (must not be NULL; a row's, whose

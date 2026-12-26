@@ -1189,9 +1189,10 @@ static error_t check_ownership(
     const deploy_options_t *opts, string_array_t *warnings,
     deploy_verdict_t *verdict, deploy_skip_t *skip
 ) {
-    /* Nothing to set: the node that stands has the pair already, and a run that
-     * could not give it needs no root to leave it there. A written node is new,
-     * so its pair is set whatever the kernel gives it. */
+    /* Nothing to set: the node that stands has the pair already, or an edit keeps
+     * its own, and a run that could not give either needs no root to leave it
+     * there. A written node is new, so its pair is set whatever the kernel gives
+     * it. */
     if (verdict->content == DEPLOY_CONTENT_DISK &&
         !(verdict->item->divergence & verdict->claims & DIVERGENCE_OWNERSHIP)) {
         return NULL;
@@ -1410,15 +1411,30 @@ error_t deploy_preflight(
         if (skip.reason == DEPLOY_SKIP_NONE && !absent) {
             verdict.occupant = item->occupant;
 
-            /* The row's content stands there already — its own kind, a look that
-             * answered, no bit of the content's axis — so its claim alone is
-             * set, on that node, where the run may hold it (holdable). One it
-             * may not is FOREIGN at a directory, which is nothing but the node;
-             * a file is written whole instead, a rename needing nothing of the
-             * node it replaces, and so is a link, which no descriptor opens. */
-            if (item->occupant == workspace_type_occupant(item->row->type) &&
+            if (!opts->force && item->state == WORKSPACE_STATE_DEPLOYED &&
+                workspace_item_route(item) == WORKSPACE_ROUTE_MERGE) {
+                /* An edit stands, and one version holds it beside the claims
+                 * Git moved: those are set, on that node, and an axis that differs
+                 * by the user's move alone stays with the edit, none of the row's.
+                 * Nothing but the node will do, so one the run may not hold is
+                 * FOREIGN. */
+                if (holdable(path, &item->st)) {
+                    verdict.content = DEPLOY_CONTENT_DISK;
+                    verdict.claims &=
+                        ~item->divergence | workspace_claims_moved(item->row, item->record);
+                } else {
+                    skip.reason = DEPLOY_SKIP_FOREIGN;
+                }
+            } else if (item->occupant == workspace_type_occupant(item->row->type) &&
                 item->fault == WORKSPACE_FAULT_NONE &&
                 !(item->divergence & (DIVERGENCE_CONTENT | DIVERGENCE_STALE))) {
+                /* The row's content stands there already — its own kind, a look
+                 * that answered, no bit of the content's axis — so its claim
+                 * alone is set, on that node, where the run may hold it (holdable).
+                 * One it may not is FOREIGN at a directory, which is nothing
+                 * but the node; a file is written whole instead, a rename needing
+                 * nothing of the node it replaces, and so is a link, which no
+                 * descriptor opens. */
                 if (item->occupant != FS_OCCUPANT_SYMLINK && holdable(path, &item->st)) {
                     verdict.content = DEPLOY_CONTENT_DISK;
                 } else if (item->item_kind == PATH_KIND_DIRECTORY) {
@@ -1431,15 +1447,15 @@ error_t deploy_preflight(
              * over the path, a directory created or put where a squatter stood
              * — whether or not something is already at the path, so one question
              * covers them all, and it is never about the path itself (the landing);
-             * a claim set in place lands none, and is asked none. A row the
-             * workspace could not settle is asked too, and skipped on its own
-             * account only when the landing had nothing to say (the leftover,
-             * below). */
+             * a claim set in place lands none and overwrites nothing, and is
+             * asked neither this nor the two below. A row the workspace could
+             * not settle is asked too, and skipped on its own account only when
+             * the landing had nothing to say (the leftover, below). */
             if (skip.reason == DEPLOY_SKIP_NONE && verdict.content == DEPLOY_CONTENT_ROW) {
                 check_landing(ws, verdicts, path, &skip);
             }
 
-            if (skip.reason == DEPLOY_SKIP_NONE) {
+            if (skip.reason == DEPLOY_SKIP_NONE && verdict.content == DEPLOY_CONTENT_ROW) {
                 if (occupant_conflicts(item->occupant, item->row->type)) {
                     /* Type: what stands at the path decides the remedy, and whose
                      * it is decides the consent. STALE on a kind the row does
@@ -2120,10 +2136,10 @@ static error_t clear_copies(deploy_run_t *run, const char *path) {
  *          workspace's view, read-only for deploy)
  * @param out_stat The stat behind the content this leaves at the path, in the
  *          record's vocabulary (must not be NULL): the load's, where the content
- *          stood; the written descriptor's fstat (state_stat_from_write — taken
- *          before the rename that publishes it, so it describes exactly the bytes
- *          this run wrote); the entry default at a link. UNSET on every error
- *          return
+ *          stood, UNSET for an edit; the written descriptor's fstat
+ *          (state_stat_from_write — taken before the rename that publishes it,
+ *          so it describes exactly the bytes this run wrote); the entry default
+ *          at a link. UNSET on every error return
  * @return Error or NULL on success
  */
 static error_t deploy_file(
@@ -2136,12 +2152,14 @@ static error_t deploy_file(
 
     const manifest_row_t *file = v->item->row;
 
-    /* The row's content stands there: its claim alone, on that node. Nothing is
-     * read, so no key is asked, and no entry lands, so no way is made to it;
-     * the load's stat still stands behind the content, which neither call moves */
+    /* What stands there stays: the row's claims alone, on that node, a mode an
+     * edit keeps left as it is. Nothing is read, so no key is asked, and no entry
+     * lands, so no way is made to it; the load's stat still stands behind the
+     * content, which neither call moves */
     if (v->content == DEPLOY_CONTENT_DISK) {
         error_t err = fs_set_file_ownership(
-            file->filesystem_path, file->mode, v->uid, v->gid
+            file->filesystem_path, v->claims & DIVERGENCE_MODE ? file->mode : (mode_t) -1,
+            v->uid, v->gid
         );
         if (!err) *out_stat = v->item->stat;
         return err;

@@ -609,10 +609,10 @@ error_t fs_set_dir_mode(const char *path, mode_t mode);
  * at the path is a failure, where fs_set_dir_mode finds nothing to set.
  *
  * No moment lets in a user that neither the standing mode and pair nor the new
- * ones do, and a refusal part-way leaves fewer bits than stood, never more.
+ * ones do, and a refusal part-way leaves no bit that did not stand.
  *
  * @param path File path (must not be NULL)
- * @param mode Permission mode, at most 0777
+ * @param mode Permission mode, at most 0777, or (mode_t) -1 to leave it
  * @param uid Owner to set, or (uid_t) -1 to leave it
  * @param gid Group to set, or (gid_t) -1 to leave it
  * @return Error or NULL on success — ERR_FS where another kind of node stands

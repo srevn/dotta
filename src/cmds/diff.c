@@ -245,6 +245,27 @@ static const char *diff_status_line(
                    ? "not confirmed by dotta (apply --force <path> keeps Git's)"
                    : "not confirmed by dotta (update --force <path> keeps disk's)";
 
+        case WORKSPACE_ROUTE_MERGE: {
+            /* An edit, and claims Git moved that it leaves room for: apply sets
+             * them and keeps the edit, which is update's to commit after. The
+             * act names the axes apply changes, Git's alone, one the user moved
+             * staying with the edit; downstream lists the edit */
+            if (direction == DIFF_DOWNSTREAM) {
+                return "changed in Git and on disk (would be committed by update after apply)";
+            }
+
+            const divergence_type_t moved =
+                item->divergence & workspace_claims_moved(item->row, item->record);
+
+            if ((moved & DIVERGENCE_MODE) && (moved & DIVERGENCE_OWNERSHIP)) {
+                return "changed in Git and on disk (mode and ownership would change on apply)";
+            }
+            if (moved & DIVERGENCE_MODE) {
+                return "changed in Git and on disk (mode would change on apply)";
+            }
+            return "changed in Git and on disk (ownership would change on apply)";
+        }
+
         case WORKSPACE_ROUTE_CAPTURE:
             /* The user's own, over a base: update's to commit. TYPE never rides
              * beside CONTENT or a claim bit — each analysis ends its measure at
@@ -476,6 +497,10 @@ static void diff_print_item(
     if (!(item->divergence & (DIVERGENCE_CONTENT | DIVERGENCE_STALE | DIVERGENCE_TYPE))) {
         return;
     }
+
+    /* And upstream only one apply would bring: an edit it keeps differs from
+     * the row, and a hunk here would show it being removed */
+    if (direction == DIFF_UPSTREAM && workspace_item_route(item) == WORKSPACE_ROUTE_MERGE) return;
 
     git_filemode_t mode = gitops_type_filemode(row->type);
 
@@ -748,12 +773,12 @@ static int diff_write_patch(
 /**
  * Write a listed row's patch for a program: diff_print_item's twin
  *
- * The rows the screen draws a patch for, by its tests: a byte or kind bit, then
- * the row's own kind at the load's look, then the render's own look at its moment,
- * as the screen takes it. A row the load could not look at carries no bit and
- * is said on the report's stream in its status line's words — a difference nobody
- * has ruled out, which a program must not read as none — as is a render's look
- * that failed.
+ * The rows the screen draws a patch for, by its tests: a byte or kind bit, an
+ * edit apply keeps drawn downstream alone, then the row's own kind at the load's
+ * look, then the render's own look at its moment, as the screen takes it. A row
+ * the load could not look at carries no bit and is said on the report's stream
+ * in its status line's words — a difference nobody has ruled out, which a program
+ * must not read as none — as is a render's look that failed.
  *
  * @param item A listed item (must not be NULL)
  * @param line Its status line for the direction listing it (must not be NULL)
@@ -775,6 +800,7 @@ static int diff_write_item(
     if (!(item->divergence & (DIVERGENCE_CONTENT | DIVERGENCE_STALE | DIVERGENCE_TYPE))) {
         return 0;
     }
+    if (direction == DIFF_UPSTREAM && workspace_item_route(item) == WORKSPACE_ROUTE_MERGE) return 0;
     if (item->occupant != workspace_type_occupant(row->type)) return 0;
 
     struct stat st;

@@ -95,7 +95,7 @@ dotta update --force ~/.bashrc
 dotta update -m "Update shell config"
 ```
 
-A plain `update` leaves alone a file you edited whose profile changed too -- a pull brought another version, or another profile took the file over, since your last `dotta apply` -- and one dotta has not confirmed, such as a file this machine already had: `dotta status` lists them under Conflicts and Unconfirmed paths. `dotta apply --force <path>` takes the profile's version; `dotta update --force <path>` keeps yours, its permissions and owner with it, in the profile `dotta status` names. It never commits a file only the profile changed -- `dotta apply` brings that one to you -- nor one that became a directory or the other way round.
+A plain `update` leaves alone a file you edited whose profile changed too -- a pull brought another version, or another profile took the file over, since your last `dotta apply` -- and one dotta has not confirmed, such as a file this machine already had: `dotta status` lists them under Conflicts and Unconfirmed paths. `dotta apply --force <path>` takes the profile's version; `dotta update --force <path>` keeps yours, its permissions and owner with it, in the profile `dotta status` names. It never commits a file only the profile changed -- `dotta apply` brings that one to you -- nor one that became a directory or the other way round. A file you edited whose profile changed only its permissions or owner is no conflict: `dotta apply` sets them and keeps your edit, which the next `dotta update` commits.
 
 To delete a file everywhere, delete it and run `dotta update`: see [Removing Files](#removing-files).
 
@@ -292,7 +292,7 @@ dotta update    # Commit local changes
 dotta sync      # Push/pull with remote
 ```
 
-`sync` moves commits and nothing else: it neither reads nor changes the files on this machine, so an edit not yet committed with `dotta update` stays here. A file you edited that a pull also changed then reads as changed in Git and on disk, for you to decide: `dotta apply --force <path>` keeps the pulled version, `dotta update --force <path>` keeps yours. Committed first, the two edits are merged by the sync instead.
+`sync` moves commits and nothing else: it neither reads nor changes the files on this machine, so an edit not yet committed with `dotta update` stays here. A file you edited that a pull also changed then reads as changed in Git and on disk, for you to decide: `dotta apply --force <path>` keeps the pulled version, `dotta update --force <path>` keeps yours. Where the pull changed only its permissions or owner, `dotta apply` sets them and keeps your edit. Committed first, the two edits are merged by the sync instead.
 
 Where both machines committed to a profile, `dotta sync` merges the two and pushes the merge: it combines what each changed wherever they changed different files, lines or permissions. Where both changed the same thing differently, the profile is not merged: the sync lists each conflict beneath it -- `home/.config/f (mode: 0640 ours, 0600 theirs)`, `home/.config/r (content)`, or `home/.config/r (content: file ours, none theirs)` where the remote deleted a file this machine changed -- until a flag names the side to keep:
 

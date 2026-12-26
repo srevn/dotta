@@ -111,13 +111,15 @@ static const char *apply_route_label(const workspace_item_t *item) {
         case WORKSPACE_ROUTE_DISPLACED_CONFLICT:
         case WORKSPACE_ROUTE_UNVERIFIABLE:
         case WORKSPACE_ROUTE_KIND_DERIVED:
+        case WORKSPACE_ROUTE_MERGE:
         case WORKSPACE_ROUTE_REASSIGNED:
             break;
     }
 
-    /* A failed look is UNREADABLE's skip, a derived rung is never planned, a
-     * clean or reassigned row is no work, and a row beneath a squatter takes
-     * the squatter's ancestor (core/deploy.c check_ancestry) */
+    /* A failed look is UNREADABLE's skip, a derived rung is never planned, an
+     * edit apply keeps waits on no consent, a clean or reassigned row is no work,
+     * and a row beneath a squatter takes the squatter's ancestor (core/deploy.c
+     * check_ancestry) */
     CHECK_ARG(
         false, "a consent skip at its row's own path routes where consent waits"
     );
@@ -463,12 +465,12 @@ static void apply_print_deploy_skips(
             }
 
             case DEPLOY_SKIP_FOREIGN: {
-                /* Why the run may not hold the directory where it stands
-                 * (core/deploy.c holdable) — a path rung's, so the look was at
-                 * this very path: the run's own, whose bits refuse the read the
-                 * fix opens it with, or another's, said by who holds it — by
-                 * name where this host has one, by number where it does not. A
-                 * screen names what it can. */
+                /* Why the run may not hold the directory or the edit where it
+                 * stands (core/deploy.c holdable) — a path rung's, so the look
+                 * was at this very path: the run's own, whose bits refuse the
+                 * read the fix opens it with, or another's, said by who holds
+                 * it — by name where this host has one, by number where it does
+                 * not. A screen names what it can. */
                 if (identity_may_chmod(identity(), s->item->st.st_uid)) {
                     output_print(
                         out, row_level, "  {red}✗{reset} %s%s (not readable)\n",
@@ -781,13 +783,13 @@ static void apply_print_deploy_skips(
     }
 
     /* The refusals the run's identity met — a landing whose bits deny the invoker,
-     * a directory it does not own or may not read, a pair it cannot set, a look
-     * that met EACCES on the path itself or on the node or copy a TYPE line names,
-     * and a clearance's stop the bits refused — close by naming sudo, and only
-     * for a run that holds none: the line offers root and promises nothing, a
-     * policy may deny root a landing or a read as well. It spells no command:
-     * the user typed one, and what sudo does to their environment on the way is
-     * sudo's to document, not dotta's */
+     * a directory or an edit it does not own or may not read, a pair it cannot
+     * set, a look that met EACCES on the path itself or on the node or copy a
+     * TYPE line names, and a clearance's stop the bits refused — close by naming
+     * sudo, and only for a run that holds none: the line offers root and promises
+     * nothing, a policy may deny root a landing or a read as well. It spells no
+     * command: the user typed one, and what sudo does to their environment on
+     * the way is sudo's to document, not dotta's */
     for (size_t i = 0; !identity()->privileged && i < verdicts->skipped.count; i++) {
         const deploy_skip_t *s = &verdicts->skipped.entries[i];
 
@@ -875,9 +877,9 @@ static void apply_print_ownership(output_t *out, uid_t uid, gid_t gid) {
  * nothing where it changes none
  *
  * What differs is the item's word, off the load's look, and what is set the
- * verdict's, which leaves an owner this host cannot resolve (core/deploy.h
- * deploy_verdict_t's claims). Never the item's record, which the record phase
- * has replaced by the time the receipt prints.
+ * verdict's, which leaves an owner this host cannot resolve and an axis that
+ * stays with an edit (core/deploy.h deploy_verdict_t's claims). Never the item's
+ * record, which the record phase has replaced by the time the receipt prints.
  */
 static void apply_print_claims(output_t *out, const deploy_verdict_t *v) {
     const struct stat *st = &v->item->st;
@@ -2984,12 +2986,18 @@ static error_t apply_write_record(
      *                             receipt's triple: a write's own, distilled by
      *                             the executor from the fstat of the bytes it
      *                             put there (state_stat_from_write — authorship
-     *                             needs no closed second), or, where the claim
-     *                             alone was set, the load's, which makes the
-     *                             event the adoption of the file that stood. A
-     *                             symlink's is UNSET: a link is created by path,
-     *                             no descriptor exists to describe it, and readlink
-     *                             is its whole re-verification
+     *                             needs no closed second), or, where the row's
+     *                             content stood and the claim alone was set,
+     *                             the load's, which makes the event the adoption
+     *                             of the file that stood. A symlink's is UNSET:
+     *                             a link is created by path, no descriptor exists
+     *                             to describe it, and readlink is its whole
+     *                             re-verification
+     *   deployed, an edit kept    a learning of the claims Git moved, never an
+     *                             ownership event: the act took no version in,
+     *                             so the base, its stat and the stamp stay the
+     *                             record's own, and with them the claim the edit
+     *                             moved, still read against what it moved from
      *   converged, created        a directory whose content is the row's
      *   (a create or a replace)   (core/deploy.h deploy_content_t) — dotta created
      *                             it, where nothing stood or in a squatter's
@@ -3046,6 +3054,16 @@ static error_t apply_write_record(
          * named it; a refusal ends the phase, and the count with it */
         if (workspace_reassigned(item->row, item->record, o->verdict->occupant)) {
             (*acknowledged)++;
+        }
+
+        /* The edit stays, and what was set beside it is learned, as a directory's
+         * fix is below */
+        if (o->verdict->content == DEPLOY_CONTENT_DISK && deploy_content_conflicts(item)) {
+            err = workspace_learn(
+                ws, item, workspace_claims_moved(item->row, item->record) & o->verdict->claims
+            );
+            if (err) goto cleanup;
+            continue;
         }
 
         err = workspace_anchor(ws, item, o->stat, o->verdict->claims, now);
@@ -3774,10 +3792,11 @@ error_t cmd_apply(const dotta_ctx_t *ctx, const cmd_apply_options_t *opts) {
 
     /* How many planned paths Git's side holds otherwise than what dotta last
      * saw or left — a file's bytes, kind or claim, a directory's kind or claim.
-     * [stale] alone the plan brings like any other divergence; beside [modified]
-     * preflight reports it, a conflict or bytes no base proves, as its skip label
-     * says (apply_route_label). Released files are covered by the orphan-prune
-     * summary below.
+     * [stale] alone the plan brings like any other divergence, and beside
+     * [modified] the claim the edit leaves room for; any other there preflight
+     * reports, a conflict or bytes no base proves, as its skip label says
+     * (apply_route_label). Released files are covered by the orphan-prune summary
+     * below.
      *
      * The item's fact and not the plan's — the plan says what the run does, the
      * item says why — so the plan's pending items are walked once more, each

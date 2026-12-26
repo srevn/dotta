@@ -290,8 +290,8 @@ static workspace_items_t workspace_items_beneath(
  * The ownership axis of a claim against a look
  *
  * The one compare for a row's claim (workspace_analyze_claim, both kinds) and a
- * record's (workspace_compare_orphan): the pair the claim resolves to on this
- * host (core/metadata.h metadata_ownership) against the node's, id to id.
+ * record's (workspace_claims_left): the pair the claim resolves to on this host
+ * (core/metadata.h metadata_ownership) against the node's, id to id.
  * DIVERGENCE_OWNERSHIP where the owner differs, or a group the claim names; NONE
  * where the node stands on the pair. Whether this run could chown does not enter:
  * the lstat needs no privilege, and a claim the disk contradicts is a fact about
@@ -300,7 +300,7 @@ static workspace_items_t workspace_items_beneath(
  * A claim naming someone this host cannot resolve is the one input no move of
  * disk's can satisfy, so it is Git's to bring whatever the record says:
  * DIVERGENCE_OWNERSHIP, with DIVERGENCE_CLAIM_MOVED beside it. A record has no
- * Git side, so the orphan analysis keeps the axis alone.
+ * Git side, so its reader keeps the axis alone.
  *
  * @param owner The claimed owner, or NULL
  * @param group The claimed group, or NULL
@@ -334,6 +334,31 @@ static divergence_type_t workspace_compare_ownership(
     return st->st_uid != uid || (gid != (gid_t) -1 && st->st_gid != gid)
            ? DIVERGENCE_OWNERSHIP
            : DIVERGENCE_NONE;
+}
+
+/**
+ * The claims disk's side holds otherwise than the record
+ *
+ * core/workspace.h workspace_claims_moved's twin on the frame's other side: the
+ * look against the record's claim, axis by axis, in the divergence's words. The
+ * record's claim is the one dotta last saw the path stand on, or put there
+ * (core/state.h state_record_t), so an axis answered here is one the user moved
+ * since. Its mode is total for every kind that carries one, and a link is asked
+ * none.
+ *
+ * @param record The record of the node the look found (must not be NULL)
+ * @param st The path's lstat (must not be NULL)
+ * @return DIVERGENCE_MODE and DIVERGENCE_OWNERSHIP, each where disk stands off it
+ */
+static divergence_type_t workspace_claims_left(
+    const state_record_t *record, const struct stat *st
+) {
+    divergence_type_t left = DIVERGENCE_NONE;
+    if (record->kind != FS_OCCUPANT_SYMLINK && (st->st_mode & 0777) != record->mode) {
+        left |= DIVERGENCE_MODE;
+    }
+    left |= workspace_compare_ownership(record->owner, record->group, st) & DIVERGENCE_OWNERSHIP;
+    return left;
 }
 
 /**
@@ -1028,9 +1053,10 @@ static error_t workspace_compare_base(
  * Git's side hold it otherwise than the record of this node, or did no record
  * of this node reconcile it? DIVERGENCE_CLAIM_MOVED says so, beside the axis
  * that differs, and is STALE's twin for the routes — a claim of Git's that disk
- * has not followed, a conflict beside an edit a base proves. The content's second
- * question has no claim twin: apply converges every claim whoever moved it, so
- * whether disk also left the record's claim would change no verb.
+ * has not followed. Whether disk left the record's claim too, the content's second
+ * question asked of a claim, is the route's to ask, and only beside an edit a
+ * base proves (workspace_mergeable): alone, a claim is apply's to converge whoever
+ * moved it.
  *
  * Reassignment is the same pairing read on the profile axis: the record says
  * who deployed the disk content, the row says who owns the path now, and the
@@ -1578,10 +1604,8 @@ static void workspace_analyze_file(
  * disk followed while the path was active is measured as the one disk stands
  * on, not as an edit. Never what the row later came to claim, after the path
  * left scope. DIVERGENCE_STALE is therefore never written here, nor
- * DIVERGENCE_CLAIM_MOVED: the active items' analyses ask whether a claim is Git's
- * to bring, and need no second question, since apply converges every claim; this
- * analysis has no row to ask that of, and asks whether disk left the claim the
- * record holds — the question prune safety turns on.
+ * DIVERGENCE_CLAIM_MOVED: no row stands to have moved, and prune safety turns
+ * on whether disk left what the record holds (workspace_claims_left).
  *
  * Precondition: the record carries a confirmed blob, and the look found the
  * record's own kind standing. Its one caller, workspace_measure, compares only
@@ -1598,8 +1622,7 @@ static void workspace_analyze_file(
  *   second question asks too (workspace_compare_base): the stat — a match means
  *   the exact node dotta wrote, no hashing — else the length off the look, which
  *   needs no read, else one read of the record's blob
- * - The claim checked against the record's: the full-bit mode, the ownership
- *   beside it
+ * - The claim checked against the record's (workspace_claims_left)
  * - Single-stat-per-file (the caller's look, which nothing below retakes)
  *
  * A measure that can fail says so: the look's error is returned and the caller
@@ -1688,21 +1711,10 @@ static error_t workspace_compare_orphan(workspace_t *ws, workspace_item_t *item)
     /* Step 3: Claim checking
      *
      * The look stands at the record's kind: the switch returned on absence, and
-     * another kind is never measured. The compare workspace_analyze_claim asks
-     * of a row, asked of the record's claim: the record's mode is total for every
-     * kind that carries one — the look's at a first observation, the row's at
-     * an ownership event or a learning, the capture's at add's and update's —
-     * so one full-bit compare answers; a symlink record is never asked. Both
-     * halves read the caller's look — the one stat the content verdict was made
-     * from — for zero extra syscalls.
+     * another kind is never measured. Read off the caller's look, the one stat
+     * the content verdict was made from, for zero extra syscalls.
      */
-    if (record->kind != FS_OCCUPANT_SYMLINK && (item->st.st_mode & 0777) != record->mode) {
-        item->divergence |= DIVERGENCE_MODE;
-    }
-    /* The ownership axis alone: whose move a difference is gets asked of a row,
-     * and an orphan has none — a name its host cannot resolve included */
-    item->divergence |= workspace_compare_ownership(record->owner, record->group, &item->st)
-        & DIVERGENCE_OWNERSHIP;
+    item->divergence |= workspace_claims_left(record, &item->st);
 
     return NULL;
 }
@@ -4377,6 +4389,39 @@ workspace_items_t workspace_displaced_orphans(
 }
 
 /**
+ * Mergeable: one version holds the item's edit and the claims Git moved beside it
+ *
+ * That version is the file as it stands, each claim Git moved set on it and every
+ * other left with the edit. Asked by the route alone, of an edit a base of this
+ * profile's proves (workspace_item_route), so the record is of the row's own
+ * node and holds the claim both sides moved from.
+ */
+static bool workspace_mergeable(const workspace_item_t *item) {
+    const manifest_row_t *row = item->row;
+    const state_record_t *record = item->record;
+
+    /* No run here sets the claim beside the edit: no descriptor opens a link,
+     * and an owner this host cannot resolve is no id to set */
+    if (item->occupant == FS_OCCUPANT_SYMLINK ||
+        (workspace_compare_ownership(row->owner, row->group, &item->st) &
+        DIVERGENCE_CLAIM_MOVED)) {
+        return false;
+    }
+
+    /* The machine's own file, which dotta never put there: its claim and the
+     * profile's were never agreed, so which stands beside an edit is the user's
+     * to say — the profile's may open to everyone a private file a secret was
+     * just typed into */
+    if (record->deployed_at == 0) return false;
+
+    /* An axis both sides moved, to two values. Asked of the axes that differ:
+     * one both moved to the same value is an agreement, which the flush learns,
+     * and the route answers alike before it and after. */
+    return !(item->divergence & workspace_claims_moved(row, record) &
+           workspace_claims_left(record, &item->st));
+}
+
+/**
  * Decide which verb's work a deployed item is
  *
  * The table and its rationale are in workspace.h — kept in one place, where a
@@ -4411,7 +4456,8 @@ workspace_route_t workspace_item_route(const workspace_item_t *item) {
     /* An edit: what disk holds that no default gives up — other bytes (CONTENT),
      * or another kind (TYPE). Git's side moves three ways, each its own rung
      * below — the content, the path's profile, a claim — and the rung that finds
-     * its move beside an edit finds both sides moved. */
+     * its move beside an edit finds both sides moved: a conflict, but for a claim
+     * the edit leaves room for. */
     const divergence_type_t edit = divergence & (DIVERGENCE_CONTENT | DIVERGENCE_TYPE);
 
     /* The content's move first: the bytes a base confirmed or the kind every
@@ -4458,9 +4504,12 @@ workspace_route_t workspace_item_route(const workspace_item_t *item) {
     }
 
     /* A claim's move: past the record's, or naming an owner this host cannot
-     * resolve (CLAIM_MOVED). Alone it is apply's, as the content's is. */
+     * resolve (CLAIM_MOVED). Alone it is apply's, as the content's is, and beside
+     * an edit too wherever one version holds both: set on the file that stands,
+     * it needs none of the edit's bytes. */
     if (divergence & DIVERGENCE_CLAIM_MOVED) {
-        return edit ? WORKSPACE_ROUTE_CONFLICT : WORKSPACE_ROUTE_STALE;
+        if (!edit) return WORKSPACE_ROUTE_STALE;
+        return workspace_mergeable(item) ? WORKSPACE_ROUTE_MERGE : WORKSPACE_ROUTE_CONFLICT;
     }
 
     if (divergence != DIVERGENCE_NONE) return WORKSPACE_ROUTE_CAPTURE;
@@ -4689,11 +4738,13 @@ workspace_line_t workspace_item_line(const workspace_item_t *item) {
                  * the UNDEPLOYED arm's magenta says — or a look that failed,
                  * magenta on every arm that names one */
                 line.color = OUTPUT_COLOR_MAGENTA;
-            } else if (route == WORKSPACE_ROUTE_STALE || route == WORKSPACE_ROUTE_REASSIGNED) {
+            } else if (route == WORKSPACE_ROUTE_STALE || route == WORKSPACE_ROUTE_MERGE ||
+                route == WORKSPACE_ROUTE_REASSIGNED) {
                 /* Apply's work at no cost to the user: Git's move disk has not
-                 * followed, its claims riding or not — none of the user's bytes
-                 * is overwritten, the same cyan as [undeployed] — or a pending
-                 * reassignment, which apply acknowledges in the record alone */
+                 * followed, its claims riding or not, or an edit staying beside
+                 * it — none of the user's bytes is overwritten, the same cyan
+                 * as [undeployed] — or a pending reassignment, which apply
+                 * acknowledges in the record alone */
                 line.color = OUTPUT_COLOR_CYAN;
             } else {
                 /* The user's move, or a decision owed — an edit, the user's own

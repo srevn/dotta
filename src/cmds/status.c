@@ -482,7 +482,7 @@ typedef struct {
     workspace_items_t unverifiable;  /* UNVERIFIABLE, and UNSCANNED: the looks that failed */
     workspace_items_t uncommitted;   /* CAPTURE, and DELETED: update's */
     workspace_items_t reassigned;    /* REASSIGNED: apply's, in the record alone */
-    workspace_items_t undeployed;    /* STALE, and UNDEPLOYED: apply's */
+    workspace_items_t undeployed;    /* STALE and MERGE, and UNDEPLOYED: apply's */
     workspace_items_t new_files;     /* UNTRACKED: update's, where it is asked */
     workspace_items_t overridden;    /* OVERRIDDEN: the landing's above each */
     workspace_items_t orphaned;      /* PRUNABLE and SKIPPED, and OBSTRUCTING: apply's */
@@ -576,6 +576,7 @@ static void status_partition(
                         break;
 
                     case WORKSPACE_ROUTE_STALE:
+                    case WORKSPACE_ROUTE_MERGE:
                         /* Apply's work, the same bucket as a path never deployed;
                          * the [stale] tag says which */
                         workspace_buckets_add(buckets, item, &partition->undeployed);
@@ -687,32 +688,33 @@ static void status_print_workspace(
     /* Section 1: Conflicts — the buckets no default verb resolves lead, each a
      * choice between disk's side and Git's, in the words the frame and the route
      * bind (core/workspace.h divergence_type_t, workspace_route_t): an edit of
-     * the content or the kind beside a move of Git's, to either, to a claim or
-     * to the path's own profile, whose [reassigned] its line then carries; or a
-     * kind no capture commits on a row a plan can hold — a rung dotta only passes
-     * through, which the user squats, has its own section below, since no flag
-     * lifts it. The header names the side that loses nothing, as git's own conflict
-     * names "git add": `update --force` commits disk's bytes into the profile
-     * each row is from, and Git keeps the other side in its history, where `apply
-     * --force` would overwrite bytes nothing else holds. It is named with the
-     * path it takes, as `apply --force` is, since a bare one takes every conflict
-     * and unconfirmed path of the run. The legend names Git's side beside it,
-     * by the tag a row leads with. `update --force` keeps disk's bytes and not
-     * its kind: a change across file and directory is a re-shaping of the tree
-     * no capture commits (core/workspace.h workspace_capturable), which update
-     * skips whatever its flags (cmds/update.c update_partition) — so a [type]
-     * row's line names `dotta remove` instead, which stops tracking the path on
-     * every machine and keeps the node, its reach said with it, since a row on
-     * this machine reads as this machine's to settle, and never `apply --force`,
-     * which replaces a directory in a blob row's way only with all it holds,
-     * its walk stopping at what no landing removes, --force included (core/deploy.c
-     * check_clearance), which status, reading no clearance, cannot tell apart.
-     * A link standing at a file row is a node the capture commits, so the [type]
-     * line says more than its row needs there (stated: the tag cannot tell the
-     * link from the directory). Every other row is a file row with a file or a
-     * link standing, whose bytes `apply --force` replaces, named with the path
-     * it lifts the skip at, since a bare one lifts every consent skip of the
-     * run, the edited copies other machines' deletions left among them. */
+     * the content or the kind beside a move of Git's, to either, to a claim it
+     * leaves no room for or to the path's own profile, whose [reassigned] its
+     * line then carries; or a kind no capture commits on a row a plan can hold
+     * — a rung dotta only passes through, which the user squats, has its own
+     * section below, since no flag lifts it. The header names the side that loses
+     * nothing, as git's own conflict names "git add": `update --force` commits
+     * disk's bytes into the profile each row is from, and Git keeps the other
+     * side in its history, where `apply --force` would overwrite bytes nothing
+     * else holds. It is named with the path it takes, as `apply --force` is,
+     * since a bare one takes every conflict and unconfirmed path of the run.
+     * The legend names Git's side beside it, by the tag a row leads with. `update
+     * --force` keeps disk's bytes and not its kind: a change across file and
+     * directory is a re-shaping of the tree no capture commits (core/workspace.h
+     * workspace_capturable), which update skips whatever its flags (cmds/update.c
+     * update_partition) — so a [type] row's line names `dotta remove` instead,
+     * which stops tracking the path on every machine and keeps the node, its
+     * reach said with it, since a row on this machine reads as this machine's
+     * to settle, and never `apply --force`, which replaces a directory in a blob
+     * row's way only with all it holds, its walk stopping at what no landing
+     * removes, --force included (core/deploy.c check_clearance), which status,
+     * reading no clearance, cannot tell apart. A link standing at a file row is
+     * a node the capture commits, so the [type] line says more than its row needs
+     * there (stated: the tag cannot tell the link from the directory). Every
+     * other row is a file row with a file or a link standing, whose bytes `apply
+     * --force` replaces, named with the path it lifts the skip at, since a bare
+     * one lifts every consent skip of the run, the edited copies other machines'
+     * deletions left among them. */
     if (partition->conflicts.count > 0) {
         output_list_t *list = output_list_create(
             out, "Conflicts", "run 'dotta update --force <path>' to keep disk's"
@@ -972,12 +974,14 @@ static void status_print_workspace(
     /* Section 8: Undeployed changes — apply's work, both kinds: what Git has
      * and disk does not, a path apply is to create or a move of Git's disk has
      * not followed ([stale]). Named as its twin, Uncommitted changes, is. A legend
-     * beneath names the one row a user meets after an act of their own: a copy
-     * removed where Git moved past what dotta last saw there, whose absence deletes
+     * beneath names the two rows a user meets after an act of their own. A copy
+     * removed where Git moved past what dotta last saw there: its absence deletes
      * nothing the view holds (core/workspace.c classify_absent), so it is here
      * and not among the deletions above, the [stale] its record gives it beside
-     * [undeployed] saying why (workspace_item_line). It says that why alone,
-     * the act being the header's. Every other row is the header's. */
+     * [undeployed] saying why (workspace_item_line), and the line says that why
+     * alone, the act being the header's. And an edit beside a claim Git moved
+     * (the route's MERGE), which the header's apply, taken for the whole of the
+     * act, would seem to overwrite. Every other row is the header's. */
     if (partition->undeployed.count > 0) {
         output_list_t *list = output_list_create(
             out, "Undeployed changes", "run 'dotta apply' to deploy them"
@@ -1005,8 +1009,11 @@ static void status_print_workspace(
                     break;
 
                 case WORKSPACE_STATE_DEPLOYED:
-                    /* The STALE route, Git's move disk has not followed: the
-                     * header's, whatever claims ride it */
+                    /* The MERGE route, the one [modified] listed here; the STALE
+                     * route's rows are the header's, whatever claims ride them */
+                    if (item->divergence & DIVERGENCE_CONTENT) {
+                        legend = "apply keeps local changes and adds Git's";
+                    }
                     break;
 
                 case WORKSPACE_STATE_DELETED:

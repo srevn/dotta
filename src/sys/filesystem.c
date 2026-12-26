@@ -969,8 +969,9 @@ error_t fs_set_file_ownership(const char *path, mode_t mode, uid_t uid, gid_t gi
     CHECK_NULL(path);
 
     /* A mode is at most 0777 by every producer's rule (the sheet's parse, the
-     * factories, a stat's permission bits): a caller that hands more is broken. */
-    CHECK_ARG(mode <= 0777, "a mode past 0777");
+     * factories, a stat's permission bits), or none: a caller that hands more
+     * is broken. */
+    CHECK_ARG(mode <= 0777 || mode == (mode_t) -1, "a mode past 0777");
 
     /* The node that stands: a link refused rather than followed, a FIFO never
      * waited on */
@@ -983,7 +984,8 @@ error_t fs_set_file_ownership(const char *path, mode_t mode, uid_t uid, gid_t gi
      * SECURITY: the bits both modes grant first, then the pair, then the mode.
      * The file is not empty, as a write's temporary is: the pair set first would
      * give the new group what the old mode granted, and the mode first the old
-     * group what the new one grants. Each refusal is worded before the close
+     * group what the new one grants. A mode left is the one the new group is to
+     * have, so the pair moves alone. Each refusal is worded before the close
      * can move errno. */
     struct stat st;
     error_t err = NULL;
@@ -991,11 +993,11 @@ error_t fs_set_file_ownership(const char *path, mode_t mode, uid_t uid, gid_t gi
         err = error_errno(errno, "Failed to stat '%s'", path);
     } else if (!S_ISREG(st.st_mode)) {
         err = error_create(ERR_FS, "'%s' is not a regular file", path);
-    } else if (fs_fchmod(fd, st.st_mode & mode) < 0) {
+    } else if (mode != (mode_t) -1 && fs_fchmod(fd, st.st_mode & mode) < 0) {
         err = error_errno(errno, "Failed to set mode on '%s'", path);
     } else if ((uid != (uid_t) -1 || gid != (gid_t) -1) && fs_fchown(fd, uid, gid) < 0) {
         err = error_errno(errno, "Failed to set ownership on '%s'", path);
-    } else if (fs_fchmod(fd, mode) < 0) {
+    } else if (mode != (mode_t) -1 && fs_fchmod(fd, mode) < 0) {
         err = error_errno(errno, "Failed to set mode on '%s'", path);
     }
 

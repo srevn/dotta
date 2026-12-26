@@ -422,7 +422,8 @@ static void update_partition(
 
                     case WORKSPACE_ROUTE_STALE:
                     case WORKSPACE_ROUTE_MERGE:
-                        /* Git moved and disk did not follow: apply's, beside
+                        /* Git moved, and no edit stands but one apply keeps:
+                         * apply's, the user's claims on the row included, beside
                          * the rows no copy stands at yet, --force or not — an
                          * edit there is a capture's once apply has set Git's
                          * claim, and taken now would commit disk's over it */

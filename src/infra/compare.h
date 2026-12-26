@@ -253,32 +253,44 @@ error_t compare_print_patch(
  * What two versions of one file come to over the version both were changed from
  *
  * By which of the two holds every change of the other's, so a side that changed
- * nothing is held whole by the one that did. CONFLICT is the zero, the answer
- * no default acts on: a question that failed, or that nobody asked, reads as one.
+ * nothing is held whole by the one that did; and where neither does and no one
+ * text holds both, by what settles the two — a side, at each place both changed,
+ * or nothing finer than one of them whole. That last, NONE, is the zero, the
+ * answer neither a default nor a side acts on: a question that failed, or that
+ * nobody asked, reads as one.
  */
 typedef enum {
-    CMP_MERGE_CONFLICT = 0,  /* No one text holds both: they changed one place, or a version has no lines */
-    CMP_MERGE_OURS,          /* Ours does: every change of theirs stands in it */
-    CMP_MERGE_THEIRS,        /* Theirs does: every change of ours stands in it */
-    CMP_MERGE_BOTH           /* Neither does, and one text holds both */
+    CMP_MERGE_NONE = 0,  /* Nothing to merge by: a version has no lines */
+    CMP_MERGE_CONFLICT,  /* No one text holds both: they changed one place, a side's to settle */
+    CMP_MERGE_OURS,      /* Ours does: every change of theirs stands in it */
+    CMP_MERGE_THEIRS,    /* Theirs does: every change of ours stands in it */
+    CMP_MERGE_BOTH       /* Neither does, and one text holds both */
 } compare_merge_t;
 
 /**
  * Merge two versions of one file over the one both were changed from
  *
- * Git's merge of a text by its lines, under no option: what the merge of two
- * commits gives the name (sys/stage.h), so an edit merged on disk and the same
- * edit committed and synced come to one file, or to one conflict. But for a merge
- * attribute in git's own attributes files, which that merge reads and this does
- * not (stated).
+ * Git's merge of a text by its lines, under no option but the side's favor: what
+ * the merge of two commits gives the name (sys/stage.h), so an edit merged on
+ * disk and the same edit committed and synced come to one file, or to one conflict.
+ * But for a merge attribute in git's own attributes files, which that merge reads
+ * and this does not (stated).
+ *
+ * A side named settles each place both changed, its lines standing there and
+ * every other change of either beside them, so no conflict is left and the answer
+ * is of the text that comes of it: under ours, OURS where theirs changed nothing
+ * more. It settles no version without lines, where Git's own favor takes the
+ * side's whole (lib/libgit2/src/libgit2/merge_file.c merge_file__binary): NONE,
+ * whatever the side.
  *
  * @param base The version both were changed from (must not be NULL)
  * @param ours One of the two (must not be NULL)
  * @param theirs The other (must not be NULL)
- * @param result What the two come to (must not be NULL; CONFLICT on a refusal);
- *          OURS where the two are equal
+ * @param side Whose lines stand where both changed one place
+ * @param result What the two come to (must not be NULL; NONE on a refusal); OURS
+ *          where the two are equal
  * @param merged The one text that holds both, a side's own where that side does,
- *          and empty under CONFLICT (must not be NULL; cleared once the arguments
+ *          and empty where none does (must not be NULL; cleared once the arguments
  *          are accepted; CALLER OWNS - must free with buffer_deinit)
  * @return Error or NULL on success
  */
@@ -286,6 +298,7 @@ error_t compare_merge(
     const buffer_t *base,
     const buffer_t *ours,
     const buffer_t *theirs,
+    merge_side_t side,
     compare_merge_t *result,
     buffer_t *merged
 );

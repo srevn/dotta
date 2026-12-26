@@ -632,6 +632,7 @@ error_t content_merge_blob(
     const char *filesystem_path,
     const char *storage_path,
     const char *profile,
+    merge_side_t side,
     content_merge_t *out
 ) {
     CHECK_NULL(cache);
@@ -671,7 +672,9 @@ error_t content_merge_blob(
             );
         }
         if (!err) {
-            err = compare_merge(&base, &out->ours, &out->theirs, &out->result, &out->merged);
+            err = compare_merge(
+                &base, &out->ours, &out->theirs, side, &out->result, &out->merged
+            );
         }
     }
     buffer_deinit(&base);

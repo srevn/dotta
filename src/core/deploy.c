@@ -2128,10 +2128,11 @@ static error_t deploy_merge(
     /* The text, made of the file as it stands now: the write goes over whatever
      * stands there, so a line a hook added since the load is merged with the
      * rest, where the load's own text would drop it unsaid. One that meets Git's
-     * change leaves no text to write, which is this row's failure */
+     * change leaves no text to write, nor does a file it left with no lines,
+     * and either is this row's failure */
     content_merge_t merge;
-    error_t err = workspace_merge(run->cache, v->item, &merge);
-    if (!err && merge.result == CMP_MERGE_CONFLICT) {
+    error_t err = workspace_merge(run->cache, v->item, MERGE_SIDE_NONE, &merge);
+    if (!err && (merge.result == CMP_MERGE_NONE || merge.result == CMP_MERGE_CONFLICT)) {
         err = error_create(
             ERR_CONFLICT, "Changed on disk since the preview, where Git changed it too"
         );

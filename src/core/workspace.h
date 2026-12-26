@@ -676,7 +676,8 @@ workspace_fault_t workspace_code_fault(error_code_t code);
  * last saw there (infra/compare.h compare_merge_t; ours is disk's): the content's
  * verdict, whose bits are read off it (core/workspace.c workspace_analyze_content).
  * It adds to them what no bit says, whether one text holds both sides where each
- * holds what the other lacks. CONFLICT on every item the question was not put to.
+ * holds what the other lacks, and what settles them where none does. NONE on
+ * every item the question was not put to.
  *
  * `base_oid`, `disk_oid`, `head` and `stat` are what the verdict found disk to
  * be and how far each side was read for it, in the record's own columns for them
@@ -822,7 +823,7 @@ typedef struct {
     /* The verdict — its kind's analysis's */
     workspace_state_t state;             /* Where the item exists (deployed/undeployed/etc.) */
     divergence_type_t divergence;        /* What's wrong with it (bit flags, can combine) */
-    compare_merge_t merge;               /* What disk and the row come to where they differ; CONFLICT where none asked */
+    compare_merge_t merge;               /* What disk and the row come to where they differ; NONE where none asked */
     workspace_fault_t fault;             /* Whose remedy the failed look is; NONE where none failed */
     workspace_relocation_t relocation;   /* The rule of a relocated claim's namespace, or NONE */
     const profile_departure_t *departure; /* An owned file orphan's history's answer, or NULL */
@@ -1577,11 +1578,12 @@ workspace_route_t workspace_item_route(const workspace_item_t *item);
  * @param cache The run's content cache (must not be NULL)
  * @param item The item of a file both sides changed, the three versions each a
  *             regular file's and the record's binding the row's (must not be NULL)
+ * @param side Whose lines stand where both changed one place
  * @param out The merge (must not be NULL; infra/content.h content_merge_blob)
  * @return Error or NULL on success
  */
 error_t workspace_merge(
-    content_cache_t *cache, const workspace_item_t *item, content_merge_t *out
+    content_cache_t *cache, const workspace_item_t *item, merge_side_t side, content_merge_t *out
 );
 
 /**

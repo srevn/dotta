@@ -695,7 +695,7 @@ git_filemode_t gitops_type_filemode(path_type_t type);
  * side's, and its asker names it (core/profiles.c profile_merge_name). A side
  * no enumerator names is a caller's bug, and dies.
  *
- * Readers: core/profiles.c profile_merge_settle.
+ * Readers: infra/compare.c compare_merge, and core/profiles.c profile_merge_settle.
  *
  * @param side The side
  * @return Its favor

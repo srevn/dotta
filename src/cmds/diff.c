@@ -500,8 +500,8 @@ static error_t diff_merge_patch(
     git_diff_line_cb print, void *payload
 ) {
     content_merge_t merge;
-    error_t err = workspace_merge(cache, item, &merge);
-    if (!err && merge.result == CMP_MERGE_CONFLICT) {
+    error_t err = workspace_merge(cache, item, MERGE_SIDE_NONE, &merge);
+    if (!err && (merge.result == CMP_MERGE_NONE || merge.result == CMP_MERGE_CONFLICT)) {
         err = error_create(
             ERR_CONFLICT, "Changed on disk while diff ran, where Git changed it too"
         );

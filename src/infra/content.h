@@ -455,7 +455,7 @@ typedef struct {
     compare_merge_t result;   /* What the two come to (infra/compare.h) */
     buffer_t ours;            /* The copy's bytes */
     buffer_t theirs;          /* The blob's plaintext */
-    buffer_t merged;          /* The one text that holds both; empty under CONFLICT */
+    buffer_t merged;          /* The one text that holds both; empty where none does */
     struct stat st;           /* The fstat beside the copy's bytes */
 } content_merge_t;
 
@@ -467,7 +467,8 @@ typedef struct {
  * file read as it stands when this is called, and theirs the blob. The two blobs
  * are one name's in one profile, a regular file's each, so one binding opens both.
  *
- * CONFLICT, and no error, is answered ahead of the merge in two cases:
+ * NONE, and no error, is answered ahead of the merge in two cases, whatever the
+ * side:
  *   - the copy has no lines (compare_binary): no version is opened, so a database
  *     both sides changed costs a load the read of the copy alone
  *   - the base is sealed and the blob is not, whatever their lines: the copy is
@@ -484,8 +485,9 @@ typedef struct {
  * @param filesystem_path The copy (must not be NULL; a link is never followed)
  * @param storage_path The name both blobs stand at (must not be NULL; the AAD)
  * @param profile The profile that holds them (must not be NULL)
+ * @param side Whose lines stand where both changed one place
  * @param out The merge (must not be NULL; cleared once the arguments are accepted,
- *          so a refusal reads CONFLICT and freeing it is correct either way)
+ *          so a refusal reads NONE and freeing it is correct either way)
  * @return Error or NULL on success
  *
  * Errors:
@@ -502,6 +504,7 @@ error_t content_merge_blob(
     const char *filesystem_path,
     const char *storage_path,
     const char *profile,
+    merge_side_t side,
     content_merge_t *out
 );
 

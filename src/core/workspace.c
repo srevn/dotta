@@ -1042,7 +1042,7 @@ static error_t workspace_compare_base(
  * Merge an edit with the change Git made beside it
  */
 error_t workspace_merge(
-    content_cache_t *cache, const workspace_item_t *item, content_merge_t *out
+    content_cache_t *cache, const workspace_item_t *item, merge_side_t side, content_merge_t *out
 ) {
     CHECK_NULL(item);
 
@@ -1053,6 +1053,7 @@ error_t workspace_merge(
         item->filesystem_path,
         item->storage_path,
         item->profile,
+        side,
         out
     );
 }
@@ -1069,14 +1070,16 @@ error_t workspace_merge(
  *                         (core/workspace.h workspace_base)
  *   ours   = disk
  *
- * One question with four answers (infra/compare.h compare_merge_t): OURS where
+ * One question with five answers (infra/compare.h compare_merge_t): OURS where
  * Git did not move past the base (core/workspace.h workspace_stale), or its change
  * stands in disk's edit already; THEIRS where disk is the base
  * (workspace_compare_base), or its edit stands in the row's blob already; else
- * BOTH where one text holds the two, and CONFLICT where none does. The bits are
- * read off it, each saying that its side holds what the other lacks: STALE Git's,
- * and disk's CONTENT, or TYPE where another kind than the row's stands, the kind
- * being the content's axis across kinds.
+ * BOTH where one text holds the two, CONFLICT where both changed one place, and
+ * NONE where nothing finer than the file could be asked: another kind of node
+ * or another claim's file, a version with no lines, a seal Git's side dropped,
+ * a read that failed. The bits are read off it, each saying that its side holds
+ * what the other lacks: STALE Git's, and disk's CONTENT, or TYPE where another
+ * kind than the row's stands, the kind being the content's axis across kinds.
  *
  * Over no record there is no base, and nothing for Git to have moved past: OURS,
  * which over bytes dotta never confirmed says that and never whose they are.
@@ -1108,7 +1111,7 @@ static void workspace_analyze_content(workspace_t *ws, workspace_item_t *item) {
          * version disk merely contains would follow a load at a past commit back
          * to it, and the next apply bring back what the user took out by hand */
         content_merge_t merge;
-        (void) workspace_merge(ws->content_cache, item, &merge);
+        (void) workspace_merge(ws->content_cache, item, MERGE_SIDE_NONE, &merge);
         item->merge = merge.result;
         content_merge_free(&merge);
     }
@@ -4343,11 +4346,11 @@ static bool workspace_mergeable(const workspace_item_t *item) {
     const manifest_row_t *row = item->row;
     const state_record_t *record = item->record;
 
-    /* The content first: CONFLICT where no text holds both, and where none was
-     * asked for, of another kind of node or another claim's file. So past it
-     * the record is of the row's own node, and holds the claim both sides moved
-     * from */
-    if (item->merge == CMP_MERGE_CONFLICT) return false;
+    /* The content first: CONFLICT where both changed one place, and NONE where
+     * none was asked for, of another kind of node or another claim's file. So
+     * past it the record is of the row's own node, and holds the claim both sides
+     * moved from */
+    if (item->merge == CMP_MERGE_NONE || item->merge == CMP_MERGE_CONFLICT) return false;
 
     /* Then the claims, where Git moved one. Where it moved none each stays the
      * file's, of a file dotta never put there too */

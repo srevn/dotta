@@ -16,6 +16,7 @@
 #include "base/heap.h"
 #include "base/secure.h"
 #include "sys/filesystem.h"
+#include "sys/gitops.h"
 
 /**
  * The reference a disk copy is judged against
@@ -365,7 +366,7 @@ error_t compare_generate_diff(
  * Merge two versions of one file over the one both were changed from
  */
 error_t compare_merge(
-    const buffer_t *base, const buffer_t *ours, const buffer_t *theirs,
+    const buffer_t *base, const buffer_t *ours, const buffer_t *theirs, merge_side_t side,
     compare_merge_t *result, buffer_t *merged
 ) {
     CHECK_NULL(base);
@@ -374,8 +375,13 @@ error_t compare_merge(
     CHECK_NULL(result);
     CHECK_NULL(merged);
 
-    *result = CMP_MERGE_CONFLICT;
+    *result = CMP_MERGE_NONE;
     *merged = (buffer_t){ 0 };
+
+    /* A version with no lines merges with nothing, which is asked ahead of the
+     * merge: under a favor libgit2 hands the side's whole back as a text it made
+     * (lib/libgit2/src/libgit2/merge_file.c merge_file__binary) */
+    if (compare_binary(base) || compare_binary(ours) || compare_binary(theirs)) return NULL;
 
     /* An empty version may carry no pointer, and libgit2 asks its size first
      * (lib/libgit2/src/libgit2/merge_file.c merge_file__xdiff) */
@@ -384,8 +390,12 @@ error_t compare_merge(
         { .version = GIT_MERGE_FILE_INPUT_VERSION, .ptr = ours->data,   .size = ours->size   },
         { .version = GIT_MERGE_FILE_INPUT_VERSION, .ptr = theirs->data, .size = theirs->size },
     };
+    git_merge_file_options opts;
+    git_merge_file_options_init(&opts, GIT_MERGE_FILE_OPTIONS_VERSION);
+    opts.favor = gitops_side_favor(side);
+
     git_merge_file_result text;
-    int rc = git_merge_file(&text, &versions[0], &versions[1], &versions[2], NULL);
+    int rc = git_merge_file(&text, &versions[0], &versions[1], &versions[2], &opts);
     if (rc < 0) {
         return error_git(rc, "Cannot merge the two versions");
     }
@@ -398,6 +408,8 @@ error_t compare_merge(
 
         *result = compare_equal(merged, ours) ? CMP_MERGE_OURS
                 : compare_equal(merged, theirs) ? CMP_MERGE_THEIRS : CMP_MERGE_BOTH;
+    } else {
+        *result = CMP_MERGE_CONFLICT;
     }
 
     /* libgit2's copy holds both sides, merged or marked where they conflict,

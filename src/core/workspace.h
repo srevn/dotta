@@ -213,9 +213,10 @@ typedef enum {
  * A path bit names its axis — CONTENT the bytes, MODE the mode, OWNERSHIP the
  * owner and group — so a mask of them can name axes where no difference is meant:
  * the ones a look or a fix established, which the record learns (workspace_load,
- * workspace_learn), the ones an ownership event's write landed, which its record
- * takes the row's word on (core/deploy.h deploy_claims_landed, workspace_anchor),
- * and the claims Git moved past the record (workspace_claims_moved).
+ * workspace_learn), the ones that stand as the row's once a landing is done,
+ * which its record takes the row's word on (core/deploy.h deploy_verdict_t,
+ * workspace_anchor), and the claims Git moved past the record
+ * (workspace_claims_moved).
  */
 typedef enum {
     DIVERGENCE_NONE        = 0,       /* No divergence detected */
@@ -2460,17 +2461,16 @@ static inline state_record_t workspace_observation(
  * the run's own creation stands on — with the row's words learned on each claim
  * axis the event established, as a learning writes them (workspace_learn), the
  * row's blob under the stat the event stands on, and the event's stamp. So its
- * claim is the row's on each axis the event's write landed — the mode on every
- * event, the ownership where its write applied the row's pair (core/deploy.h
- * deploy_claims_landed) — and none on an ownership it did not land: the claim
- * the run's own creation stands on, save in a run that holds root, wherever the
- * node is not one its write gave an owner — a creation a refused syscall raised,
- * or another's node whose claim was set where it stood (stated). Built before
- * the statement, written over whatever stood (core/state.h state_write), and
- * pointed at by the item once the statement landed, so item->record reads the
- * post-write record. The record the item held before the event is never written:
- * a reader that took it earlier — apply's reassignment names — reads what the
- * load read, whenever it reads.
+ * claim is the row's on each axis that stands as the row's once the event has
+ * landed (core/deploy.h deploy_verdict_t), and none on an ownership that does
+ * not: the claim the run's own creation stands on, save in a run that holds root,
+ * wherever the node is not one its write gave an owner — a creation a refused
+ * syscall raised, or another's node whose claim was set where it stood (stated).
+ * Built before the statement, written over whatever stood (core/state.h
+ * state_write), and pointed at by the item once the statement landed, so
+ * item->record reads the post-write record. The record the item held before the
+ * event is never written: a reader that took it earlier — apply's reassignment
+ * names — reads what the load read, whenever it reads.
  *
  * The workspace-scope writer for ownership events — add and update build theirs
  * from their captures, what each committed, and write it through state_write
@@ -2493,9 +2493,10 @@ static inline state_record_t workspace_observation(
  *             a fresh lstat: a look taken here binds whatever stands at the path
  *             now to a verdict from earlier.
  * @param axes The claim axes the event established, by their divergence bits:
- *             deploy_claims_landed's for a write; the whole claim for an adoption
- *             or an acknowledgement, which stands on a clean look (an owner this
- *             host cannot resolve is never clean: core/workspace.c
+ *             a landing's as its verdict says them (core/deploy.h
+ *             deploy_verdict_t); the whole claim for an adoption or an
+ *             acknowledgement, which stands on a clean look (an owner this host
+ *             cannot resolve is never clean: core/workspace.c
  *             workspace_compare_ownership)
  * @param now Timestamp of the event (must be > 0: a record stamped 0 is one dotta
  *            never owned)

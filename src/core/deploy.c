@@ -1089,40 +1089,33 @@ cleanup:
  * the ownership rung's question, not this one's.
  *
  * Strict ownership mode (strict_ownership=true): a name this host cannot resolve
- * is a fatal error, aborting deployment. Otherwise it is a warning, and no change
- * at all — the claim named someone, and a pair made up in its place would be
- * another claim.
+ * is a fatal error, met before the prompt and never mid-run. Otherwise it is a
+ * warning, and no change at all — the claim named someone, and a pair made up
+ * in its place would be another claim.
  *
- * Pure decision, taken at preflight — no filesystem mutation — so the
- * strict_ownership abort is met before the prompt and never mid-run. A warning
- * is an anomaly report and travels in the preflight for the caller to print;
- * nothing here reads a verbosity flag, because the warning's visibility is not
- * this module's output policy to set.
- *
- * @param row The row, for its claim and its name in a message (must not be NULL)
+ * @param verdict The row's verdict in the making, its pair opened at no change
+ *        (must not be NULL): takes the pair, or loses the ownership from its
+ *        claims where this host cannot resolve one
  * @param strict_ownership Fail deployment if ownership cannot be resolved
  * @param warnings Preflight warnings, for a name this host cannot resolve (must
  *        not be NULL)
- * @param out_uid Resolved UID or -1 for no change (must not be NULL)
- * @param out_gid Resolved GID or -1 for no change (must not be NULL)
  * @return The strict_ownership refusal, or NULL — a name this host cannot resolve
  *         is otherwise a warning and no change
  */
 static error_t resolve_deployment_ownership(
-    const manifest_row_t *row, bool strict_ownership, string_array_t *warnings,
-    uid_t *out_uid, gid_t *out_gid
+    deploy_verdict_t *verdict, bool strict_ownership, string_array_t *warnings
 ) {
-    CHECK_NULL(row);
+    CHECK_NULL(verdict);
     CHECK_NULL(warnings);
-    CHECK_NULL(out_uid);
-    CHECK_NULL(out_gid);
+
+    const manifest_row_t *row = verdict->item->row;
 
     /* The word as this host's ids, the pair the landing applies whatever the
      * run holds — or a name this system does not know: which half, by the name
      * the claim gave it */
     const char *half = NULL;
     const char *name = NULL;
-    switch (metadata_ownership(row->owner, row->group, out_uid, out_gid)) {
+    switch (metadata_ownership(row->owner, row->group, &verdict->uid, &verdict->gid)) {
         case METADATA_OWNERSHIP_RESOLVED:
             return NULL;
 
@@ -1156,9 +1149,9 @@ static error_t resolve_deployment_ownership(
 
     /* No change, not a guess: a claim that cannot be honoured is not applied by
      * halves — not the half that resolved, and not the invoker for the half that
-     * did not */
-    *out_uid = (uid_t) -1;
-    *out_gid = (gid_t) -1;
+     * did not — so the pair stays as the verdict opened it, and the ownership
+     * is none of the row's */
+    verdict->claims &= ~DIVERGENCE_OWNERSHIP;
     return NULL;
 }
 
@@ -1185,27 +1178,30 @@ static error_t resolve_deployment_ownership(
  *
  * @param opts Deployment options (must not be NULL)
  * @param warnings Preflight warnings (must not be NULL)
- * @param row The row (must not be NULL)
- * @param out_uid Ownership the landing applies; -1 = no change (must not be NULL)
- * @param out_gid Same for the group (must not be NULL)
- * @param out_reason OWNERSHIP on a refusal, untouched otherwise (must not be NULL)
+ * @param verdict The row's verdict in the making, its content decided (must not
+ *        be NULL): the ownership is written (resolve_deployment_ownership)
+ * @param skip The row's skip in the making (must not be NULL): OWNERSHIP on a
+ *        refusal
  * @return Error or NULL on success (a strict_ownership failure is one; a skip
  *         is not)
  */
 static error_t check_ownership(
     const deploy_options_t *opts, string_array_t *warnings,
-    const manifest_row_t *row, uid_t *out_uid, gid_t *out_gid,
-    deploy_skip_reason_t *out_reason
+    deploy_verdict_t *verdict, deploy_skip_t *skip
 ) {
-    error_t err = resolve_deployment_ownership(
-        row, opts->strict_ownership, warnings, out_uid, out_gid
-    );
-    if (err) {
-        return err;
+    /* Nothing to set: the node that stands has the pair already, and a run that
+     * could not give it needs no root to leave it there. A written node is new,
+     * so its pair is set whatever the kernel gives it. */
+    if (verdict->content == DEPLOY_CONTENT_DISK &&
+        !(verdict->item->divergence & verdict->claims & DIVERGENCE_OWNERSHIP)) {
+        return NULL;
     }
 
-    if (!identity_may_chown(identity(), *out_uid, *out_gid)) {
-        *out_reason = DEPLOY_SKIP_OWNERSHIP;
+    error_t err = resolve_deployment_ownership(verdict, opts->strict_ownership, warnings);
+    if (err) return err;
+
+    if (!identity_may_chown(identity(), verdict->uid, verdict->gid)) {
+        skip->reason = DEPLOY_SKIP_OWNERSHIP;
     }
 
     return NULL;
@@ -1384,12 +1380,12 @@ error_t deploy_preflight(
          * walk skipped for its pair, absent, leaves the row nothing to land in,
          * and a squatter above this path invalidates every look taken beneath
          * it, the landing check's included. The walk is in path order, so such
-         * an ancestor's own fate is already taken. The row is decided into its
-         * skip: each rung that refuses writes it — the reason, and the ancestor
-         * it names with the claim there — and the row is skipped iff one did.
-         * The clearance's walk writes into the same skip where it stops, and
-         * the removals it vouches for go onto the run's with the row's verdict
-         * (check_clearance). */
+         * an ancestor's own fate is already taken. The row is decided into a
+         * skip and a verdict, and takes one: each rung that refuses writes the
+         * skip — the reason, and the ancestor it names with the claim there —
+         * and the row is skipped iff one did. The clearance's walk writes into
+         * the same skip where it stops, and the removals it vouches for go onto
+         * the run's with the row's verdict (check_clearance). */
         deploy_skip_t skip = { .item = item };
         deploy_walk_t walk = { .ws = ws, .arena = arena, .skip = &skip };
         bool absent = false;
@@ -1399,14 +1395,20 @@ error_t deploy_preflight(
         /* The path's rungs, unless its ancestry answered. A row planned as absent
          * is asked none of them: the path is empty once the directory pass has
          * converged the ancestor — no type, no content, nothing in the way, and
-         * the landing is that ancestor's. So its verdict's occupant is that
-         * absence, where its item says only that nothing was looked at, and it
-         * is written whole. */
-        fs_occupant_t occupant = FS_OCCUPANT_NONE;
-        deploy_content_t content = DEPLOY_CONTENT_ROW;
+         * the landing is that ancestor's. So the verdict opens as that row's:
+         * nothing at the path, where its item says only that nothing was looked
+         * at, and the row written whole, its claims with it. */
+        deploy_verdict_t verdict = {
+            .item     = item,
+            .occupant = FS_OCCUPANT_NONE,
+            .content  = DEPLOY_CONTENT_ROW,
+            .claims   = DIVERGENCE_MODE | DIVERGENCE_OWNERSHIP,
+            .uid      = (uid_t) -1,
+            .gid      = (gid_t) -1,
+        };
 
         if (skip.reason == DEPLOY_SKIP_NONE && !absent) {
-            occupant = item->occupant;
+            verdict.occupant = item->occupant;
 
             /* The row's content stands there already — its own kind, a look that
              * answered, no bit of the content's axis — so its claim alone is
@@ -1414,11 +1416,11 @@ error_t deploy_preflight(
              * may not is FOREIGN at a directory, which is nothing but the node;
              * a file is written whole instead, a rename needing nothing of the
              * node it replaces, and so is a link, which no descriptor opens. */
-            if (occupant == workspace_type_occupant(item->row->type) &&
+            if (item->occupant == workspace_type_occupant(item->row->type) &&
                 item->fault == WORKSPACE_FAULT_NONE &&
                 !(item->divergence & (DIVERGENCE_CONTENT | DIVERGENCE_STALE))) {
-                if (occupant != FS_OCCUPANT_SYMLINK && holdable(path, &item->st)) {
-                    content = DEPLOY_CONTENT_DISK;
+                if (item->occupant != FS_OCCUPANT_SYMLINK && holdable(path, &item->st)) {
+                    verdict.content = DEPLOY_CONTENT_DISK;
                 } else if (item->item_kind == PATH_KIND_DIRECTORY) {
                     skip.reason = DEPLOY_SKIP_FOREIGN;
                 }
@@ -1433,12 +1435,12 @@ error_t deploy_preflight(
              * workspace could not settle is asked too, and skipped on its own
              * account only when the landing had nothing to say (the leftover,
              * below). */
-            if (skip.reason == DEPLOY_SKIP_NONE && content == DEPLOY_CONTENT_ROW) {
+            if (skip.reason == DEPLOY_SKIP_NONE && verdict.content == DEPLOY_CONTENT_ROW) {
                 check_landing(ws, verdicts, path, &skip);
             }
 
             if (skip.reason == DEPLOY_SKIP_NONE) {
-                if (occupant_conflicts(occupant, item->row->type)) {
+                if (occupant_conflicts(item->occupant, item->row->type)) {
                     /* Type: what stands at the path decides the remedy, and whose
                      * it is decides the consent. STALE on a kind the row does
                      * not have is the workspace's proof that Git retyped the
@@ -1469,7 +1471,9 @@ error_t deploy_preflight(
                      * never a directory — that is the row converging in place —
                      * so it holds nothing to walk: its own consent is its one
                      * question, and "use --force" always the true remedy. */
-                    if (occupant == FS_OCCUPANT_DIRECTORY) (void) check_clearance(&walk, path);
+                    if (item->occupant == FS_OCCUPANT_DIRECTORY) {
+                        (void) check_clearance(&walk, path);
+                    }
 
                     if (skip.reason == DEPLOY_SKIP_NONE && !opts->force &&
                         (walk.edit.item || !(item->divergence & DIVERGENCE_STALE) ||
@@ -1514,13 +1518,8 @@ error_t deploy_preflight(
 
         /* The row's rung, last: the ownership the landing applies, and whether
          * this run may set it (check_ownership). */
-        uid_t uid;
-        gid_t gid;
-
         if (skip.reason == DEPLOY_SKIP_NONE) {
-            error_t err = check_ownership(
-                opts, &verdicts->warnings, item->row, &uid, &gid, &skip.reason
-            );
+            error_t err = check_ownership(opts, &verdicts->warnings, &verdict, &skip);
             if (err) return err;
         }
 
@@ -1531,7 +1530,7 @@ error_t deploy_preflight(
              * item's look, which beneath a squatter the run replaces says only
              * that nothing was looked at */
             if (skip.reason == DEPLOY_SKIP_OWNERSHIP && item->item_kind == PATH_KIND_DIRECTORY &&
-                occupant == FS_OCCUPANT_NONE) {
+                verdict.occupant == FS_OCCUPANT_NONE) {
                 ptr_array_push(&verdicts->skipped_absent, item);
             }
             verdicts->skipped.entries[verdicts->skipped.count++] = skip;
@@ -1544,10 +1543,7 @@ error_t deploy_preflight(
         deploy_verdicts_t *kind = item->item_kind == PATH_KIND_DIRECTORY
             ? &verdicts->directories : &verdicts->files;
 
-        kind->entries[kind->count++] = (deploy_verdict_t){
-            .item = item, .occupant = occupant, .content = content,
-            .uid = uid, .gid = gid,
-        };
+        kind->entries[kind->count++] = verdict;
 
         for (size_t i = 0; i < walk.clear_count; i++) {
             workspace_buckets_add(buckets, walk.clears[i], &verdicts->clears);
@@ -1625,18 +1621,21 @@ error_t deploy_preflight(
          * the run, above a landing the invoker can write. A pending row the walk
          * skipped for its pair is never here: no deployable row stands beneath
          * it. */
-        uid_t uid;
-        gid_t gid;
+        deploy_verdict_t verdict = {
+            .item     = item,
+            .occupant = FS_OCCUPANT_NONE,
+            .content  = DEPLOY_CONTENT_ROW,
+            .claims   = DIVERGENCE_MODE | DIVERGENCE_OWNERSHIP,
+            .uid      = (uid_t) -1,
+            .gid      = (gid_t) -1,
+        };
 
         error_t err = resolve_deployment_ownership(
-            item->row, opts->strict_ownership, &verdicts->warnings, &uid, &gid
+            &verdict, opts->strict_ownership, &verdicts->warnings
         );
         if (err) return err;
 
-        verdicts->ancestors.entries[verdicts->ancestors.count++] = (deploy_verdict_t){
-            .item = item, .occupant = FS_OCCUPANT_NONE, .content = DEPLOY_CONTENT_ROW,
-            .uid = uid, .gid = gid,
-        };
+        verdicts->ancestors.entries[verdicts->ancestors.count++] = verdict;
     }
 
     *out = verdicts;

@@ -876,12 +876,12 @@ static void apply_print_ownership(output_t *out, uid_t uid, gid_t gid) {
  *
  * What differs is the item's word, off the load's look, and what is set the
  * verdict's, which leaves an owner this host cannot resolve (core/deploy.h
- * deploy_claims_landed). Never the item's record, which the record phase has
- * replaced by the time the receipt prints.
+ * deploy_verdict_t's claims). Never the item's record, which the record phase
+ * has replaced by the time the receipt prints.
  */
 static void apply_print_claims(output_t *out, const deploy_verdict_t *v) {
     const struct stat *st = &v->item->st;
-    const divergence_type_t changed = v->item->divergence & deploy_claims_landed(v);
+    const divergence_type_t changed = v->item->divergence & v->claims;
 
     if (changed == DIVERGENCE_NONE) return;
 
@@ -1015,7 +1015,7 @@ static void apply_print_deploy_preview(
             if (deploy_occupant_present(v->occupant) && deploy_content_conflicts(v->item)) {
                 overwrites++;
             }
-            if (v->item->divergence & deploy_claims_landed(v)) changes++;
+            if (v->item->divergence & v->claims) changes++;
         }
         if (overwrites > 0) {
             output_print(
@@ -1523,8 +1523,8 @@ static size_t apply_print_withheld(
  * owner, owner:group, or :group — since a half the claim does not name is not
  * unknown, the owner being the invoker's and the group no change; and a symlink,
  * whose row records no mode by design, says so instead. An owner this host cannot
- * resolve is one the run did not set (core/deploy.h deploy_verdict_t), so the
- * row names none.
+ * resolve is none the path stands at (core/deploy.h deploy_verdict_t's claims),
+ * so the row names none.
  *
  * Work the run skipped is not here: the plan decided it, apply_print_withheld
  * reports it, and it must be said even on runs that never execute. A failure IS
@@ -1556,7 +1556,7 @@ static void apply_print_deploy_receipt(
             output_section(out, OUTPUT_VERBOSE, "Deployed files");
         }
 
-        if (v->item->divergence & deploy_claims_landed(v)) {
+        if (v->item->divergence & v->claims) {
             output_print(
                 out, OUTPUT_VERBOSE, "  {green}✓{reset} %s",
                 file->filesystem_path
@@ -1571,7 +1571,7 @@ static void apply_print_deploy_receipt(
                 out, OUTPUT_VERBOSE, "  {green}✓{reset} %s (symlink",
                 file->filesystem_path
             );
-            if (v->uid != (uid_t) -1 && (file->owner || file->group)) {
+            if ((v->claims & DIVERGENCE_OWNERSHIP) && (file->owner || file->group)) {
                 output_print(
                     out, OUTPUT_VERBOSE, ", owner: %s%s%s",
                     file->owner ? file->owner : "", file->group ? ":" : "",
@@ -1586,7 +1586,7 @@ static void apply_print_deploy_receipt(
             out, OUTPUT_VERBOSE, "  {green}✓{reset} %s (mode: %04o",
             file->filesystem_path, file->mode
         );
-        if (v->uid != (uid_t) -1 && (file->owner || file->group)) {
+        if ((v->claims & DIVERGENCE_OWNERSHIP) && (file->owner || file->group)) {
             output_print(
                 out, OUTPUT_VERBOSE, ", owner: %s%s%s",
                 file->owner ? file->owner : "", file->group ? ":" : "",
@@ -1627,7 +1627,7 @@ static void apply_print_deploy_receipt(
             out, OUTPUT_VERBOSE, "  {green}✓{reset} %s (mode: %04o",
             dir->filesystem_path, dir->mode
         );
-        if (v->uid != (uid_t) -1 && (dir->owner || dir->group)) {
+        if ((v->claims & DIVERGENCE_OWNERSHIP) && (dir->owner || dir->group)) {
             output_print(
                 out, OUTPUT_VERBOSE, ", owner: %s%s%s",
                 dir->owner ? dir->owner : "", dir->group ? ":" : "",
@@ -1668,7 +1668,7 @@ static void apply_print_deploy_receipt(
             out, OUTPUT_VERBOSE, "  {green}✓{reset} %s (mode: %04o",
             dir->filesystem_path, dir->mode
         );
-        if (v->uid != (uid_t) -1 && (dir->owner || dir->group)) {
+        if ((v->claims & DIVERGENCE_OWNERSHIP) && (dir->owner || dir->group)) {
             output_print(
                 out, OUTPUT_VERBOSE, ", owner: %s%s%s",
                 dir->owner ? dir->owner : "", dir->group ? ":" : "",
@@ -1710,7 +1710,7 @@ static void apply_print_deploy_receipt(
                 out, OUTPUT_VERBOSE, "  {green}✓{reset} %s (mode: %04o",
                 dir->filesystem_path, dir->mode
             );
-            if (v->uid != (uid_t) -1 && (dir->owner || dir->group)) {
+            if ((v->claims & DIVERGENCE_OWNERSHIP) && (dir->owner || dir->group)) {
                 output_print(
                     out, OUTPUT_VERBOSE, ", owner: %s%s%s",
                     dir->owner ? dir->owner : "", dir->group ? ":" : "",
@@ -2977,8 +2977,8 @@ static error_t apply_write_record(
      * a deployed file as one dotta never wrote.
      *
      * The receipt is the whole of it, and the ownership rule is read off each
-     * carried-out fate, never off a bucket topology — each event's claim what
-     * its write landed (core/deploy.h deploy_claims_landed):
+     * carried-out fate, never off a bucket topology — each event's claim the
+     * axes that stand as the row's (core/deploy.h deploy_verdict_t's claims):
      *   deployed                  files and links — an ownership event carrying
      *                             the stat behind the content the act left, the
      *                             receipt's triple: a write's own, distilled by
@@ -3048,7 +3048,7 @@ static error_t apply_write_record(
             (*acknowledged)++;
         }
 
-        err = workspace_anchor(ws, item, o->stat, deploy_claims_landed(o->verdict), now);
+        err = workspace_anchor(ws, item, o->stat, o->verdict->claims, now);
         if (err) goto cleanup;
     }
 
@@ -3077,21 +3077,20 @@ static error_t apply_write_record(
              * and the fix left the owner as the load found it, so the record
              * keeps its own there, and the claim stays Git's to bring. */
             err = workspace_learn(
-                ws, item,
-                workspace_claims_moved(item->row, item->record) & deploy_claims_landed(v)
+                ws, item, workspace_claims_moved(item->row, item->record) & v->claims
             );
             if (err) goto cleanup;
             continue;
         }
 
-        err = workspace_anchor(ws, item, STATE_STAT_UNSET, deploy_claims_landed(v), now);
+        err = workspace_anchor(ws, item, STATE_STAT_UNSET, v->claims, now);
         if (err) goto cleanup;
     }
 
     for (size_t i = 0; i < deploy_receipt->ancestors.count; i++) {
         const deploy_verdict_t *v = deploy_receipt->ancestors.entries[i].verdict;
 
-        err = workspace_anchor(ws, v->item, STATE_STAT_UNSET, deploy_claims_landed(v), now);
+        err = workspace_anchor(ws, v->item, STATE_STAT_UNSET, v->claims, now);
         if (err) goto cleanup;
     }
 

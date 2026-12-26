@@ -166,21 +166,26 @@ typedef enum {
  * holds, an ancestor's the directory item the pass walks (workspace_directories).
  *
  * The decided facts are exactly the ones not on the row: the occupant, the content,
- * and the ownership the landing applies (resolve_deployment_ownership: the claim
- * resolved on this host, half by half — the invoker where it names no owner, no
- * change where it names no group — on every run; (uid_t) -1 is no change, and
- * an owner is left unchanged only where the claim named one this host cannot
- * resolve). The mode the landing applies is the row's, read there — total for
- * every kind that carries one (check_ownership carries the rationale). What the
- * row's way needs beyond its path is the run's, never a verdict's
- * (deploy_preflight_t): the ancestors it may create, dotta's node above it, the
- * copies beneath it — each found again by the act whose way meets it.
+ * the claims and the ownership. An axis of the claims stands as the row's once
+ * it has landed, set by the landing or found so: beside the item's divergence
+ * they say what the landing changes, and an axis left out is one the record does
+ * not take the row's word on (core/workspace.h workspace_anchor, workspace_learn),
+ * so it stays Git's to bring. The ownership is the claim's pair as this host's
+ * ids (resolve_deployment_ownership), where the landing sets one; -1 leaves the
+ * half that stands and never says why — the claim names no group, the pair stands
+ * already, this host cannot resolve it — so what stands is asked of the claims
+ * alone. The mode the landing applies is the row's, read there — total for every
+ * kind that carries one (check_ownership carries the rationale). What the row's
+ * way needs beyond its path is the run's, never a verdict's (deploy_preflight_t):
+ * the ancestors it may create, dotta's node above it, the copies beneath it —
+ * each found again by the act whose way meets it.
  */
 typedef struct {
     const workspace_item_t *item;    /* Borrowed (workspace lifetime), never NULL; the row is item->row */
     fs_occupant_t occupant;          /* What the run will find at the path */
     deploy_content_t content;        /* What stands there once the row has landed */
-    uid_t uid;                       /* Ownership the landing applies; -1 = no change */
+    divergence_type_t claims;        /* The claim axes that stand as the row's once it has */
+    uid_t uid;                       /* Ownership the landing sets; -1 leaves what stands */
     gid_t gid;
 } deploy_verdict_t;
 
@@ -191,23 +196,6 @@ typedef struct {
     deploy_verdict_t *entries;
     size_t count;
 } deploy_verdicts_t;
-
-/**
- * The claim axes a verdict's landing sets — what its ownership event records
- *
- * The mode on every landing: the executor applies the row's, total for every
- * kind that carries one, and a link's none, which its record binds NULL. The
- * ownership where the verdict applies a pair, on every row but one naming someone
- * this host cannot resolve: resolve_deployment_ownership writes both halves or
- * neither, so the uid's -1 is the verdict's one sentinel for no pair, and two
- * -1s leave the owner as the load found it, the row's claim unlanded; a pair
- * the run may not set is a skip, never a verdict (check_ownership). An axis left
- * out is one the record does not take the row's word on (core/workspace.h
- * workspace_anchor, workspace_learn), so it stays Git's to bring.
- */
-static inline divergence_type_t deploy_claims_landed(const deploy_verdict_t *v) {
-    return v->uid == (uid_t) -1 ? DIVERGENCE_MODE : DIVERGENCE_MODE | DIVERGENCE_OWNERSHIP;
-}
 
 /**
  * Is something known to be standing at the path?
@@ -249,8 +237,7 @@ static inline deploy_convergence_t deploy_convergence(const deploy_verdict_t *v)
         case DEPLOY_CONTENT_ROW:
             return DEPLOY_CONVERGE_REPLACE;
         case DEPLOY_CONTENT_DISK:
-            return v->item->divergence & deploy_claims_landed(v)
-                   ? DEPLOY_CONVERGE_FIX : DEPLOY_CONVERGE_NONE;
+            return v->item->divergence & v->claims ? DEPLOY_CONVERGE_FIX : DEPLOY_CONVERGE_NONE;
     }
 
     CHECK_ARG(false, "a content no enumerator names");
@@ -1125,7 +1112,8 @@ static inline bool deploy_plan_is_empty(const deploy_plan_t *plan) {
  *   by half — the invoker's own owner where it names none, no group where it
  *   names none, on every run, core/metadata.h metadata_ownership), and whether
  *   this run may set it (identity_may_chown) — a pair that is not the invoker's
- *   to set is skipped (OWNERSHIP), the incapacity sudo lifts. The mode the landing
+ *   to set is skipped (OWNERSHIP), the incapacity sudo lifts. A node that stands
+ *   at the pair is asked neither: its landing sets none. The mode the landing
  *   applies is the row's, total by build, and is not decided here. Under
  *   strict_ownership an owner or group this system does not know is an error,
  *   returned here — before the prompt, never mid-run; otherwise it is a warning
@@ -1184,17 +1172,17 @@ static inline bool deploy_plan_is_empty(const deploy_plan_t *plan) {
  * asks for no other: a landing whose bits deny the invoker is PERMISSION; a
  * directory it may not hold where it stands, another's or one whose bits deny
  * it the read, is FOREIGN; a pair it cannot set is OWNERSHIP — a row is
- * OWNERSHIP-skipped iff its resolved pair, or that of a pending directory row
- * on its way that nothing stands at, is not the invoker's to set and the run
- * holds no root. A run that holds root meets none of the three, since the executors
- * land the row through the syscall's second try (sys/filesystem) and root holds
- * any directory and sets any pair, save where the bits deny root as well (fs_denied
- * asks as root already). The ancestors are not asked the ownership rung: a pending
- * row the walk skipped for its pair is never one, every row beneath it skipped
- * naming it, and a claim the plan does not hold — derived, or tracked outside
- * the run — that the invoker cannot set, above a landing the invoker can write,
- * meets the refusal at the create: the first act whose way meets it carries it,
- * and every later act beneath fails naming the ancestor, unattempted
+ * OWNERSHIP-skipped iff the pair its landing sets, or that of a pending directory
+ * row on its way that nothing stands at, is not the invoker's to set and the
+ * run holds no root. A run that holds root meets none of the three, since the
+ * executors land the row through the syscall's second try (sys/filesystem) and
+ * root holds any directory and sets any pair, save where the bits deny root as
+ * well (fs_denied asks as root already). The ancestors are not asked the ownership
+ * rung: a pending row the walk skipped for its pair is never one, every row beneath
+ * it skipped naming it, and a claim the plan does not hold — derived, or tracked
+ * outside the run — that the invoker cannot set, above a landing the invoker
+ * can write, meets the refusal at the create: the first act whose way meets it
+ * carries it, and every later act beneath fails naming the ancestor, unattempted
  * (deploy_execute).
  *
  * READ-ONLY: modifies neither the filesystem, the state database nor Git.

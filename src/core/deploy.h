@@ -262,10 +262,11 @@ static inline deploy_convergence_t deploy_convergence(const deploy_verdict_t *v)
  * edit — STALE, the bytes or the kind, or CLAIM_MOVED, a claim — never conflicts:
  * what stands on disk is what dotta last saw there — its confirmed copy, a blob
  * the row's own branch held at its name among them, recorded by the flush before
- * apply plans (cmds/apply.c cmd_apply), or its own directory — so the overwrite
- * loses nothing. Mode, ownership and encryption divergence never conflict, whoever
- * moved them: a claim is never an edit (core/workspace.h workspace_item_route,
- * whose STALE arm rests on this).
+ * apply plans (cmds/apply.c cmd_apply), or its own directory — or an edit whose
+ * every change the row holds too (core/workspace.c workspace_analyze_content),
+ * so the overwrite loses nothing. Mode, ownership and encryption divergence never
+ * conflict, whoever moved them: a claim is never an edit (core/workspace.h
+ * workspace_item_route, whose STALE arm rests on this).
  *
  * @param item The row's workspace verdict (must not be NULL)
  */
@@ -1103,7 +1104,7 @@ static inline bool deploy_plan_is_empty(const deploy_plan_t *plan) {
  *   no verdict can say what the run will find there.
  * - Content — the workspace's divergence verdict, the only authority for a fact
  *   no lstat can settle. Skipped unless --force (CONTENT; STALE without CONTENT
- *   never skips: disk still holds the blob dotta deployed, so the overwrite loses
+ *   never skips: disk holds no change the row lacks, so the overwrite loses
  *   nothing), but for an edit one version holds beside the claims Git moved
  *   (core/workspace.h WORKSPACE_ROUTE_MERGE): it stays, those claims set on it,
  *   and --force overwrites it as it does any other; mode, ownership and encryption

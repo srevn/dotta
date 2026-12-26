@@ -1039,8 +1039,8 @@ static error_t workspace_compare_base(
 }
 
 /**
- * The content's half of a row's verdict, where disk is not the row: whose move
- * the difference is
+ * The content's half of a row's verdict, where disk is not the row: what the
+ * two come to over the node dotta last saw there, and each side's bit
  *
  * workspace_analyze_claim's twin, a three-way over the record as base:
  *
@@ -1050,37 +1050,64 @@ static error_t workspace_compare_base(
  *                         (core/workspace.h workspace_base)
  *   ours   = disk
  *
- * STALE where Git left the base (core/workspace.h workspace_stale), and where
- * disk did, CONTENT, or TYPE where another kind than the row's stands, the kind
- * being the content's axis across kinds. Over no record there is no base, and
- * nothing for Git to have moved past; over one that confirmed no bytes, no bit
- * says whose move they are, and the route reads that off the record
- * (core/workspace.h workspace_item_route, UNCONFIRMED).
+ * One question with four answers (infra/compare.h compare_merge_t): OURS where
+ * Git did not move past the base (core/workspace.h workspace_stale), or its change
+ * stands in disk's edit already; THEIRS where disk is the base
+ * (workspace_compare_base), or its edit stands in the row's blob already; else
+ * BOTH where one text holds the two, and CONFLICT where none does. The bits are
+ * read off it, each saying that its side holds what the other lacks: STALE Git's,
+ * and disk's CONTENT, or TYPE where another kind than the row's stands, the kind
+ * being the content's axis across kinds.
+ *
+ * Over no record there is no base, and nothing for Git to have moved past: OURS,
+ * which over bytes dotta never confirmed says that and never whose they are.
+ * The route reads that off the record (core/workspace.h workspace_item_route,
+ * UNCONFIRMED).
  *
  * @param ws Workspace (its content reader)
  * @param item The row's item, a file's or a directory's, something standing there
- *             that is not the row (must not be NULL); the verdict is added to
- *             its divergence
+ *             that is not the row (must not be NULL); what the two come to is
+ *             set, and the bits are added to its divergence
  */
 static void workspace_analyze_content(workspace_t *ws, workspace_item_t *item) {
     const manifest_row_t *row = item->row;
     const state_record_t *record = item->record;
+    const fs_occupant_t kind = workspace_type_occupant(row->type);
 
-    /* Whether disk moved too is asked only where Git did: a base that is the
-     * row's own answers that a difference from the row is disk's. A base that
-     * will not read vouches for nothing, so the edit is taken as real, the
-     * conservative answer: its error is dropped, one a path at most. */
-    if (record && workspace_stale(row, record)) {
-        item->divergence |= DIVERGENCE_STALE;
-
-        compare_result_t at_base;
-        if (!workspace_compare_base(ws, item, &at_base) && at_base == CMP_EQUAL) {
-            return;
-        }
+    /* A read that fails answers nothing, so both sides are taken as having moved,
+     * the conservative answer: its error is dropped, two a path at most */
+    compare_result_t at_base;
+    if (!record || !workspace_stale(row, record)) {
+        item->merge = CMP_MERGE_OURS;
+    } else if (!workspace_compare_base(ws, item, &at_base) && at_base == CMP_EQUAL) {
+        item->merge = CMP_MERGE_THEIRS;
+    } else if (kind == FS_OCCUPANT_REGULAR && item->occupant == kind && record->kind == kind &&
+        manifest_is_claim(row, record->profile, record->storage_path)) {
+        /* Three regular files of one claim, so the edit is of this profile's
+         * file and one binding opens both blobs. Nothing of the answer is noted
+         * for the record, though the next load asks again: a base moved to a
+         * version disk merely contains would follow a load at a past commit back
+         * to it, and the next apply bring back what the user took out by hand */
+        content_merge_t merge;
+        (void) content_merge_blob(
+            ws->content_cache,
+            &record->base_oid,
+            &row->blob_oid,
+            item->filesystem_path,
+            item->storage_path,
+            item->profile,
+            &merge
+        );
+        item->merge = merge.result;
+        content_merge_free(&merge);
     }
 
-    item->divergence |= item->occupant == workspace_type_occupant(row->type)
-        ? DIVERGENCE_CONTENT : DIVERGENCE_TYPE;
+    if (item->merge != CMP_MERGE_THEIRS) {
+        item->divergence |= item->occupant == kind ? DIVERGENCE_CONTENT : DIVERGENCE_TYPE;
+    }
+    if (item->merge != CMP_MERGE_OURS) {
+        item->divergence |= DIVERGENCE_STALE;
+    }
 }
 
 /**
@@ -2208,7 +2235,9 @@ static void workspace_ask_bases(workspace_t *ws) {
                     break;
 
                 case HISTORY_HOLDING_HELD:
-                    /* A held blob is the base, STALE in CONTENT's place */
+                    /* A held blob is the base, and disk is it: STALE in CONTENT's
+                     * place */
+                    item->merge = CMP_MERGE_THEIRS;
                     item->divergence = (item->divergence & ~DIVERGENCE_CONTENT) | DIVERGENCE_STALE;
                     item->base_oid = entries[k].blob_oid;
                     item->stat = stats[k];
@@ -4363,9 +4392,9 @@ workspace_route_t workspace_item_route(const workspace_item_t *item) {
     const divergence_type_t edit = divergence & (DIVERGENCE_CONTENT | DIVERGENCE_TYPE);
 
     /* The content's move first: the bytes a base confirmed or the kind every
-     * record names, which Git moved past what dotta last saw (STALE). Alone —
-     * the user's own claims riding included, since a claim is never an edit —
-     * it is apply's to bring. */
+     * record names, which Git moved past what dotta last saw and disk does not
+     * hold (STALE). Alone — the user's own claims riding included, since a claim
+     * is never an edit — it is apply's to bring. */
     if (divergence & DIVERGENCE_STALE) {
         return edit ? WORKSPACE_ROUTE_CONFLICT : WORKSPACE_ROUTE_STALE;
     }

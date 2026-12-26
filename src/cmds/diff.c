@@ -180,9 +180,9 @@ static const char *diff_status_line(
                    : "changed in Git and on disk (update skips it)";
 
         case WORKSPACE_ROUTE_STALE:
-            /* Git moved and no edit stands: the row is apply's whole, the user's
-             * own claims on it included — a claim is never an edit (core/deploy.h
-             * deploy_content_conflicts) */
+            /* Git moved, and disk holds no edit the row lacks: the row is apply's
+             * whole, the user's own claims on it included — a claim is never an
+             * edit (core/deploy.h deploy_content_conflicts) */
             if (direction == DIFF_DOWNSTREAM) return NULL;
 
             /* Past what dotta last saw — the bytes, or the kind */
@@ -499,15 +499,15 @@ static void diff_print_item(
     diff_print_header(out, row, line);
 
     /* Only a difference of bytes or of kind has something to render: the copy's
-     * own edit, the blob or the kind Git moved past, which disk still holds, or
-     * the user's own kind. A claim, whoever moved it (CLAIM_MOVED is no byte),
-     * a reassignment and how Git stores the blob differ in nothing a hunk could
-     * show, and a sealed blob is opened for none of them. The bits are the whole
-     * gate: no path bit survives absence or a failed look (core/workspace.h
-     * divergence_type_t), whose bytes a read here would fail to reach as the
-     * look did, nor stands beneath a squatter (workspace_displaced_t), where
-     * Git's blob against the squatter's target's file would be a diff of two
-     * unrelated things. */
+     * own edit, a move of Git's to other bytes or another kind that disk does
+     * not hold, or the user's own kind. A claim, whoever moved it (CLAIM_MOVED
+     * is no byte), a reassignment and how Git stores the blob differ in nothing
+     * a hunk could show, and a sealed blob is opened for none of them. The bits
+     * are the whole gate: no path bit survives absence or a failed look
+     * (core/workspace.h divergence_type_t), whose bytes a read here would fail
+     * to reach as the look did, nor stands beneath a squatter
+     * (workspace_displaced_t), where Git's blob against the squatter's target's
+     * file would be a diff of two unrelated things. */
     if (!(item->divergence & (DIVERGENCE_CONTENT | DIVERGENCE_STALE | DIVERGENCE_TYPE))) {
         return;
     }

@@ -542,11 +542,10 @@ error_t content_require_encryption(const keymgr *keymgr, const char *storage_pat
 /**
  * A regular file's bytes, and the look they were read at, through one descriptor
  *
- * The read a file's two captures share: content_capture_file's, and
- * content_capture_oid's for a plaintext entry. The look is the fstat of the
- * descriptor the bytes come off, and the read takes exactly the length it recorded,
- * so the two are one inode and one length by construction, and the file is opened
- * never following a link. Not fs_read_file, which follows a link and keeps no look.
+ * The look is the fstat of the descriptor the bytes come off, and the read takes
+ * exactly the length it recorded, so the two are one inode and one length by
+ * construction, and the file is opened never following a link. Not fs_read_file,
+ * which follows a link and keeps no look.
  *
  * @param filesystem_path The file (must not be NULL; a link is refused, never
  *          followed)
@@ -595,11 +594,11 @@ static error_t content_read_file(
     if (!S_ISREG(st->st_mode)) {
         if (fd >= 0) close(fd);
 
-        /* The captures' own requirement, not a product rule: a symlink is
+        /* This read's own requirement, not a product rule: a symlink is
          * content_capture_link's (the header), and the walk lists one as a leaf;
          * what cannot be captured at all is a special file. */
         return error_create(
-            ERR_INVALID_ARG, "Cannot capture '%s': it is a %s, not a regular file",
+            ERR_INVALID_ARG, "Cannot read '%s': it is a %s, not a regular file",
             filesystem_path, fs_stat_noun(st)
         );
     }
@@ -624,6 +623,70 @@ static error_t content_read_file(
     }
 
     return NULL;
+}
+
+error_t content_merge_blob(
+    content_cache_t *cache,
+    const git_oid *base_oid,
+    const git_oid *blob_oid,
+    const char *filesystem_path,
+    const char *storage_path,
+    const char *profile,
+    content_merge_t *out
+) {
+    CHECK_NULL(cache);
+    CHECK_NULL(base_oid);
+    CHECK_NULL(blob_oid);
+    CHECK_NULL(filesystem_path);
+    CHECK_NULL(storage_path);
+    CHECK_NULL(profile);
+    CHECK_NULL(out);
+
+    *out = (content_merge_t){ 0 };
+
+    error_t err = content_read_file(filesystem_path, &out->ours, &out->st);
+    if (err || compare_binary(&out->ours)) return err;
+
+    /* Both versions' raw bytes, each loaded once: the headers below, then the
+     * plaintexts */
+    gitops_blob_view_t base_view = { 0 };
+    gitops_blob_view_t blob_view = { 0 };
+    err = gitops_blob_view_open(cache->repo, base_oid, &base_view);
+    if (!err) err = gitops_blob_view_open(cache->repo, blob_oid, &blob_view);
+
+    /* Merged where the base is no seal, or the blob is one too: nothing leaves
+     * an encrypted file for one Git holds in the clear. A version this build
+     * cannot read carries encryption intent all the same (content_rebind) */
+    buffer_t base = BUFFER_INIT;
+    if (!err && (content_classify_bytes(base_view.data, base_view.size) == CONTENT_PLAINTEXT ||
+        content_classify_bytes(blob_view.data, blob_view.size) != CONTENT_PLAINTEXT)) {
+        err = content_plaintext(
+            base_view.data, base_view.size, GIT_FILEMODE_BLOB, storage_path, profile,
+            cache->keymgr, &base
+        );
+        if (!err) {
+            err = content_plaintext(
+                blob_view.data, blob_view.size, GIT_FILEMODE_BLOB, storage_path, profile,
+                cache->keymgr, &out->theirs
+            );
+        }
+        if (!err) {
+            err = compare_merge(&base, &out->ours, &out->theirs, &out->result, &out->merged);
+        }
+    }
+    buffer_deinit(&base);
+    gitops_blob_view_close(&base_view);
+    gitops_blob_view_close(&blob_view);
+
+    return err;
+}
+
+void content_merge_free(content_merge_t *merge) {
+    if (!merge) return;
+
+    buffer_deinit(&merge->ours);
+    buffer_deinit(&merge->theirs);
+    buffer_deinit(&merge->merged);
 }
 
 error_t content_capture_file(

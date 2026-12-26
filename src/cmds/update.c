@@ -432,9 +432,9 @@ static void update_partition(
                         continue;
 
                     case WORKSPACE_ROUTE_STALE:
-                        /* Git moved, and no edit stands: apply's, the user's
-                         * claims on the row included, beside the rows no copy
-                         * stands at yet, --force or not */
+                        /* Git moved, and disk holds no edit the row lacks: apply's,
+                         * the user's claims on the row included, beside the rows
+                         * no copy stands at yet, --force or not */
                         partition->skipped.undeployed++;
                         continue;
 

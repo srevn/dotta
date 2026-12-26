@@ -2697,10 +2697,10 @@ static string_array_t apply_hook_paths(
  * nothing
  *
  * A run removes what its previews say is replaced, cleared or pruned. What it
- * takes unforced, landing and removing alike, Git holds as the load found it,
- * so the question is for the path that goes, and a landing leaves its path
- * standing. It names the run whole, its landings too, since a no leaves all of
- * it undone.
+ * takes unforced, landing and removing alike, holds no change Git lacks as the
+ * load found it, so the question is for the path that goes, and a landing leaves
+ * its path standing. It names the run whole, its landings too, since a no leaves
+ * all of it undone.
  */
 static output_answer_t apply_ask(
     const dotta_ctx_t *ctx,
@@ -3791,12 +3791,12 @@ error_t cmd_apply(const dotta_ctx_t *ctx, const cmd_apply_options_t *opts) {
     }
 
     /* How many planned paths Git's side holds otherwise than what dotta last
-     * saw or left — a file's bytes, kind or claim, a directory's kind or claim.
-     * [stale] alone the plan brings like any other divergence, and beside
-     * [modified] the claim the edit leaves room for; any other there preflight
-     * reports, a conflict or bytes no base proves, as its skip label says
-     * (apply_route_label). Released files are covered by the orphan-prune summary
-     * below.
+     * saw or left, and disk does not hold already — a file's bytes, kind or claim,
+     * a directory's kind or claim. [stale] alone the plan brings like any other
+     * divergence, and beside [modified] the claim the edit leaves room for; any
+     * other there preflight reports, a conflict or bytes no base proves, as its
+     * skip label says (apply_route_label). Released files are covered by the
+     * orphan-prune summary below.
      *
      * The item's fact and not the plan's — the plan says what the run does, the
      * item says why — so the plan's pending items are walked once more, each

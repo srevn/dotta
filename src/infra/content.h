@@ -3,10 +3,10 @@
  *
  * One module for both directions of the seal, keyed by the claim the cipher binds
  * (the profile, the storage path). The read side answers a blob's plaintext,
- * classifies an entry by its bytes and compares one against disk; the write side
- * answers what a path on disk — or a blob a commit holds, at a name — becomes
- * as an entry. Either way the encryption complexity stops here: higher layers
- * work in plaintext and name no cipher.
+ * classifies an entry by its bytes, and compares one against disk or merges one
+ * with it; the write side answers what a path on disk — or a blob a commit holds,
+ * at a name — becomes as an entry. Either way the encryption complexity stops
+ * here: higher layers work in plaintext and name no cipher.
  *
  * Features:
  * - Transparent decryption (callers always get plaintext)
@@ -443,6 +443,78 @@ error_t content_compare_blob_to_disk(
 );
 
 /**
+ * What a disk copy and a blob come to over the blob both were changed from, and
+ * the texts that say so
+ *
+ * One read of each side, so what a caller writes, shows or records of a merge
+ * is of the very texts that were merged, and the look of the very file. The struct
+ * is the caller's, a stack local, as content_capture_t is; its texts are what
+ * content_merge_free releases.
+ */
+typedef struct {
+    compare_merge_t result;   /* What the two come to (infra/compare.h) */
+    buffer_t ours;            /* The copy's bytes */
+    buffer_t theirs;          /* The blob's plaintext */
+    buffer_t merged;          /* The one text that holds both; empty under CONFLICT */
+    struct stat st;           /* The fstat beside the copy's bytes */
+} content_merge_t;
+
+/**
+ * Merge a disk copy with a blob, over the blob both were changed from
+ * (encryption-aware)
+ *
+ * infra/compare.h compare_merge asked of a path: ours is the copy, a regular
+ * file read as it stands when this is called, and theirs the blob. The two blobs
+ * are one name's in one profile, a regular file's each, so one binding opens both.
+ *
+ * CONFLICT, and no error, is answered ahead of the merge in two cases:
+ *   - the copy has no lines (compare_binary): no version is opened, so a database
+ *     both sides changed costs a load the read of the copy alone
+ *   - the base is sealed and the blob is not, whatever their lines: the copy is
+ *     an encrypted file's, and a text holding both would be a plain capture's
+ *     to commit in the clear. Read off the blobs' headers, so no key is asked,
+ *     and a run without one answers as a run with
+ *
+ * The cache lends its repository and its key; its memo is neither read nor written,
+ * as content_compare_blob_to_disk's is not.
+ *
+ * @param cache The run's content cache (must not be NULL)
+ * @param base_oid The blob both were changed from (must not be NULL)
+ * @param blob_oid The profile's blob (must not be NULL)
+ * @param filesystem_path The copy (must not be NULL; a link is never followed)
+ * @param storage_path The name both blobs stand at (must not be NULL; the AAD)
+ * @param profile The profile that holds them (must not be NULL)
+ * @param out The merge (must not be NULL; cleared once the arguments are accepted,
+ *          so a refusal reads CONFLICT and freeing it is correct either way)
+ * @return Error or NULL on success
+ *
+ * Errors:
+ * - ERR_NOT_FOUND / ERR_PERMISSION / ERR_FS / ERR_INVALID_ARG / ERR_CONFLICT:
+ *   the copy's read, as content_capture_file's
+ * - ERR_GIT: a blob that could not be loaded, or a merge that could not be made,
+ *   in libgit2's own words
+ * - ERR_LOCKED / ERR_CRYPTO: a blob's read ladder (content_get_from_blob_oid)
+ */
+error_t content_merge_blob(
+    content_cache_t *cache,
+    const git_oid *base_oid,
+    const git_oid *blob_oid,
+    const char *filesystem_path,
+    const char *storage_path,
+    const char *profile,
+    content_merge_t *out
+);
+
+/**
+ * Release a merge's texts, and nothing else
+ *
+ * What the two came to and the look are values and stay readable afterwards.
+ *
+ * @param merge The merge (can be NULL)
+ */
+void content_merge_free(content_merge_t *merge);
+
+/**
  * Create content cache
  *
  * Creates a cache for batch content operations. Cache should live for the duration
@@ -471,9 +543,9 @@ content_cache_t *content_cache_create(
  *
  * Readers, and every one of them names a view row's blob or a commit entry's,
  * never a record's: `core/workspace.c workspace_analyze_file` (the sealed arm
- * of the first question), `core/deploy.c deploy_file`, `cmds/diff.c
- * diff_print_item`, `cmds/diff.c diff_print_view` and `cmds/diff.c
- * diff_write_patch`. A reader not on this list is a bug.
+ * of its slow path), `core/deploy.c deploy_file`, `cmds/diff.c diff_print_item`,
+ * `cmds/diff.c diff_print_view` and `cmds/diff.c diff_write_patch`. A reader
+ * not on this list is a bug.
  *
  * What the memo is for, named rather than assumed: one binding asked twice in
  * one run. A workspace load asks each managed path once, so a load never hits

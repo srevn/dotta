@@ -1464,16 +1464,16 @@ error_t deploy_preflight(
                      * confirmed, or the directory its record names — and TYPE
                      * that disk left that node — the user's edit of the kind —
                      * beside it or alone (the frame across kinds, either row
-                     * kind: core/workspace.c workspace_analyze_file,
-                     * workspace_analyze_directory). So the consent is the content
-                     * rung's own question: Git's move with no edit of the user's
-                     * beside it loses nothing, and needs no --force, as a STALE
-                     * row's bytes never do; an edit asks for --force, both sides
-                     * moved or the user's alone (deploy_content_conflicts). The
-                     * proof is the bit and never an absence of conflict: the
-                     * analyses read every kind mismatch they can see off the
-                     * look, before any read and whatever the key, so a mismatch
-                     * without STALE carries TYPE and asks for --force.
+                     * kind: core/workspace.c workspace_analyze_content). So the
+                     * consent is the content rung's own question: Git's move
+                     * with no edit of the user's beside it loses nothing, and
+                     * needs no --force, as a STALE row's bytes never do; an edit
+                     * asks for --force, both sides moved or the user's alone
+                     * (deploy_content_conflicts). The proof is the bit and never
+                     * an absence of conflict: the analyses read every kind mismatch
+                     * they can see off the look, before any read and whatever
+                     * the key, so a mismatch without STALE carries TYPE and asks
+                     * for --force.
                      *
                      * A directory in a blob row's way goes with everything beneath
                      * it or not at all: the clearance walks it first, stopping

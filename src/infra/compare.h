@@ -1,7 +1,8 @@
 /**
  * compare.h - File comparison engine
  *
- * Compares expected content with filesystem state, and prints the difference:
+ * Compares expected content with filesystem state, prints the difference, and
+ * merges two versions of one file:
  *
  * 1. Buffer-based (compare_buffer_to_disk): Compares plaintext buffers provided
  *    by the content layer (src/infra/content.h). Used for encrypted files where
@@ -17,21 +18,25 @@
  *    caller's line callback. It reaches its verdict through the same kind test
  *    and the same judgment as the two above, and hands back that verdict alone.
  *
- * All three judge the look their caller took and return compare_result_t for
- * uniform caller integration. None of them accesses the git repository or object
- * database — all operations are pure computation against the filesystem.
+ * 4. The merge (compare_merge): the two versions over the one both were changed
+ *    from, all three in hand, so nothing is asked of the disk.
+ *
+ * The first three judge the look their caller took and return compare_result_t
+ * for uniform caller integration. None of the four accesses the git repository
+ * or object database.
  *
  * Design principles:
  * - A blob's two spellings and a link are the whole domain: a mode outside them
  *   is the caller's bug, which dies in both ladders before the disk is touched
  * - A look is the caller's to take: the module is handed one and takes none
- * - No text of the disk copy outlives the call, for an encrypted row the plaintext:
- *   the copy goes wiped, as every buffer does (base/buffer.h), and a patch made
- *   from it borrows it, each line pointing into the two sides
- *   (lib/libgit2/src/libgit2/diff_file.c git_diff_file_content__init_from_src),
- *   and is freed first. What libgit2 makes of its own is not covered: each hunk's
- *   header, which quotes the line enclosing the hunk, is freed plainly, where
- *   nothing above libgit2 can reach
+ * - No text read or made here outlives the call but the one a merge answers,
+ *   for an encrypted row a plaintext: the disk copy goes wiped, as every buffer
+ *   does (base/buffer.h), a patch made from it borrows it, each line pointing
+ *   into the two sides (lib/libgit2/src/libgit2/diff_file.c
+ *   git_diff_file_content__init_from_src), and is freed first, and the text libgit2
+ *   makes of a merge is wiped before it is freed. What else libgit2 makes of
+ *   its own is not covered: each hunk's header, which quotes the line enclosing
+ *   the hunk, is freed plainly, where nothing above libgit2 can reach
  */
 
 #ifndef DOTTA_COMPARE_H
@@ -132,10 +137,10 @@ error_t compare_buffer_to_disk(
  * and one reader keeping it: the caller must hold a stamp that is *this* blob's
  * own, made byte-true at the write boundary (the write-time invariant in
  * `infra/content.h content_capture_file`) — a stale or wrong-blob flag silently
- * misroutes. That reader is `core/workspace.c workspace_analyze_file`'s first
- * question, which reads `row->encrypted` for the row's own blob. A comparison
- * against a blob no stamp speaks for takes the buffer form, its kind and its
- * bytes coming off one read (`infra/content.h content_compare_blob_to_disk`).
+ * misroutes. That reader is `core/workspace.c workspace_analyze_file`, which
+ * reads `row->encrypted` for the row's own blob. A comparison against a blob no
+ * stamp speaks for takes the buffer form, its kind and its bytes coming off one
+ * read (`infra/content.h content_compare_blob_to_disk`).
  *
  * CMP_MISSING means the *read* met the absence — ENOENT/ENOTDIR at the open, or
  * ERR_NOT_FOUND from the link's read — so the path left between the caller's
@@ -219,6 +224,59 @@ error_t compare_generate_diff(
     void *payload,
     compare_result_t *result
 );
+
+/**
+ * What two versions of one file come to over the version both were changed from
+ *
+ * By which of the two holds every change of the other's, so a side that changed
+ * nothing is held whole by the one that did. CONFLICT is the zero, the answer
+ * no default acts on: a question that failed, or that nobody asked, reads as one.
+ */
+typedef enum {
+    CMP_MERGE_CONFLICT = 0,  /* No one text holds both: they changed one place, or a version has no lines */
+    CMP_MERGE_OURS,          /* Ours does: every change of theirs stands in it */
+    CMP_MERGE_THEIRS,        /* Theirs does: every change of ours stands in it */
+    CMP_MERGE_BOTH           /* Neither does, and one text holds both */
+} compare_merge_t;
+
+/**
+ * Merge two versions of one file over the one both were changed from
+ *
+ * Git's merge of a text by its lines, under no option: what the merge of two
+ * commits gives the name (sys/stage.h), so an edit merged on disk and the same
+ * edit committed and synced come to one file, or to one conflict. But for a merge
+ * attribute in git's own attributes files, which that merge reads and this does
+ * not (stated).
+ *
+ * @param base The version both were changed from (must not be NULL)
+ * @param ours One of the two (must not be NULL)
+ * @param theirs The other (must not be NULL)
+ * @param result What the two come to (must not be NULL; CONFLICT on a refusal);
+ *          OURS where the two are equal
+ * @param merged The one text that holds both, a side's own where that side does,
+ *          and empty under CONFLICT (must not be NULL; cleared once the arguments
+ *          are accepted; CALLER OWNS - must free with buffer_deinit)
+ * @return Error or NULL on success
+ */
+error_t compare_merge(
+    const buffer_t *base,
+    const buffer_t *ours,
+    const buffer_t *theirs,
+    compare_merge_t *result,
+    buffer_t *merged
+);
+
+/**
+ * Has a version no lines, as Git's merge reads one?
+ *
+ * A NUL among its first 8,000 bytes (lib/libgit2/src/libgit2/merge_file.c
+ * merge_file__is_binary). Such a version merges with nothing, so a caller that
+ * holds one has compare_merge's answer before it reads the other two.
+ *
+ * @param version The version's bytes (must not be NULL)
+ * @return true where it has none
+ */
+bool compare_binary(const buffer_t *version);
 
 /**
  * The text of a type mismatch: the kind a mode names, and the kind a look found

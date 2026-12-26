@@ -149,31 +149,31 @@ typedef enum {
  * work — update resolves it, re-storing the blob sealed or committing the link
  * that stands over it (cmds/update.c update_partition); status reports it.
  *
- * Who moved. On the content axis two bits split a difference by its mover: CONTENT
- * that disk is not what dotta last confirmed there — where it confirmed nothing,
- * any difference from the row whose mover no base proves (workspace_base: the
- * route's UNCONFIRMED), the row's own branch asked of it (core/workspace.c
- * workspace_ask_bases) — STALE that Git moved past what dotta last saw there —
- * the kind, which every record names, or the bytes a base confirmed
- * (workspace_stale), a blob the row's own branch held at its name that disk stands
- * at among them (workspace_ask_bases) — both, a conflict. The kind is the content's
- * axis across kinds, and TYPE its CONTENT: another kind than the row's stands,
- * and it is not the node dotta last saw — a directory by its kind alone, a file
- * or a link by the pair dotta confirmed (any, where it confirmed none) — the
- * frame across kinds, under a file row and a directory row alike (core/workspace.c
- * workspace_analyze_file, workspace_analyze_directory). On a claim axis the axis
- * bit says what differs, and CLAIM_MOVED beside it that the claim is Git's to
- * bring: Git's side holds another than the record of this node — moved since
- * dotta reconciled it, or held as a first look found it, never reconciled
- * (workspace_claims_moved) — or no record of this node holds any (core/workspace.c
- * workspace_analyze_claim), or it names an owner this host cannot resolve, which
- * no move of disk's can satisfy (core/workspace.c workspace_compare_ownership);
- * without it the difference is the user's. The user's side of such an axis has
- * no bit: alone, a claim is apply's to converge whoever moved it, and beside an
- * edit the route asks (core/workspace.c workspace_mergeable). One bit for both
- * claim axes, set only beside one it attributes — by workspace_analyze_claim,
- * and by workspace_compare_ownership in the one return it makes of both — so no
- * screen shows it alone.
+ * Who moved. On the content axis two bits split a difference by its mover, each
+ * saying that its side holds a change the other lacks (core/workspace.c
+ * workspace_analyze_content): CONTENT disk, since dotta last confirmed what stands
+ * there — where it confirmed nothing, any difference from the row, whose mover
+ * no base proves (workspace_base: the route's UNCONFIRMED), the row's own branch
+ * asked of it (core/workspace.c workspace_ask_bases) — STALE Git, since dotta
+ * last saw the path: another kind, which every record names, or other bytes than
+ * a base confirmed (workspace_stale), a blob the row's own branch held at its
+ * name that disk stands at among them (workspace_ask_bases) — both, a conflict.
+ * The kind is the content's axis across kinds, and TYPE its CONTENT: another
+ * kind than the row's stands, and it is not the node dotta last saw — a directory
+ * by its kind alone, a file or a link by the pair dotta confirmed (any, where
+ * it confirmed none) — the frame across kinds, under a file row and a directory
+ * row alike. On a claim axis the axis bit says what differs, and CLAIM_MOVED
+ * beside it that the claim is Git's to bring: Git's side holds another than the
+ * record of this node — moved since dotta reconciled it, or held as a first look
+ * found it, never reconciled (workspace_claims_moved) — or no record of this
+ * node holds any (core/workspace.c workspace_analyze_claim), or it names an owner
+ * this host cannot resolve, which no move of disk's can satisfy (core/workspace.c
+ * workspace_compare_ownership); without it the difference is the user's. The
+ * user's side of such an axis has no bit: alone, a claim is apply's to converge
+ * whoever moved it, and beside an edit the route asks (core/workspace.c
+ * workspace_mergeable). One bit for both claim axes, set only beside one it
+ * attributes — by workspace_analyze_claim, and by workspace_compare_ownership
+ * in the one return it makes of both — so no screen shows it alone.
  *
  * The words on screen: MODE is the mode and OWNERSHIP the ownership wherever a
  * screen names a claim axis that differs, and a sentence of both names each,
@@ -219,12 +219,12 @@ typedef enum {
  */
 typedef enum {
     DIVERGENCE_NONE        = 0,       /* No divergence detected */
-    DIVERGENCE_CONTENT     = 1 << 0,  /* Disk is not the bytes dotta confirmed — nor the row's, where it confirmed none */
+    DIVERGENCE_CONTENT     = 1 << 0,  /* Disk holds an edit the row lacks — or, over no bytes confirmed, is not the row */
     DIVERGENCE_MODE        = 1 << 1,  /* The mode is not the claim's */
     DIVERGENCE_OWNERSHIP   = 1 << 2,  /* Owner or group is not the claim's */
     DIVERGENCE_ENCRYPTION  = 1 << 3,  /* Blob stored plaintext where the auto-encrypt policy claims the path */
     DIVERGENCE_TYPE        = 1 << 4,  /* Type changed (file/symlink/dir) */
-    DIVERGENCE_STALE       = 1 << 5,  /* Git moved past what dotta last saw: its kind, or bytes it confirmed */
+    DIVERGENCE_STALE       = 1 << 5,  /* Git moved past the kind or the bytes dotta last saw, to what disk lacks */
     DIVERGENCE_CLAIM_MOVED = 1 << 6   /* A claim Git's to bring: no record of its node holds it, or unresolvable here */
 } divergence_type_t;
 
@@ -674,6 +674,12 @@ workspace_fault_t workspace_code_fault(error_code_t code);
  * New files label reads. An unscanned place's is its look's: a directory where
  * the walk could not look beneath one, a file otherwise.
  *
+ * `merge` is what disk and the row come to where they differ, over the node dotta
+ * last saw there (infra/compare.h compare_merge_t; ours is disk's): the content's
+ * verdict, whose bits are read off it (core/workspace.c workspace_analyze_content).
+ * It adds to them what no bit says, whether one text holds both sides where each
+ * holds what the other lacks. CONFLICT on every item the question was not put to.
+ *
  * `base_oid`, `disk_oid`, `head` and `stat` are what the verdict found disk to
  * be and how far each side was read for it, in the record's own columns for them
  * (core/state.h state_record_t): a base — the blob, and what stands behind disk
@@ -818,6 +824,7 @@ typedef struct {
     /* The verdict — its kind's analysis's */
     workspace_state_t state;             /* Where the item exists (deployed/undeployed/etc.) */
     divergence_type_t divergence;        /* What's wrong with it (bit flags, can combine) */
+    compare_merge_t merge;               /* What disk and the row come to where they differ; CONFLICT where none asked */
     workspace_fault_t fault;             /* Whose remedy the failed look is; NONE where none failed */
     workspace_relocation_t relocation;   /* The rule of a relocated claim's namespace, or NONE */
     const profile_departure_t *departure; /* An owned file orphan's history's answer, or NULL */
@@ -984,8 +991,8 @@ static inline compare_result_t workspace_compare_confirmed(
  * The record against the view has three words, and this is the binding's — the
  * one of the three that reads the look; workspace_stale below is the content's,
  * workspace_claims_moved the claim's. Each is a move of Git's side, apply's to
- * bring, and beside an edit a conflict, but for a claim the edit leaves room
- * for (workspace_item_route).
+ * bring, and beside an edit a conflict, but for a content the edit holds already
+ * and a claim it leaves room for (workspace_item_route).
  */
 static inline bool workspace_reassigned(
     const manifest_row_t *row, const state_record_t *record, fs_occupant_t occupant
@@ -1154,7 +1161,7 @@ static inline const state_record_t *workspace_unconfirmed(
  * confirmed it, which holds no bytes Git lacks, goes unasked where a landing
  * needs its place; any other — edited, never confirmed, unread — only under
  * --force. The view squatter's own test, read there off the base's compare alone
- * (core/workspace.c workspace_analyze_directory).
+ * (core/workspace.c workspace_analyze_content).
  *
  * Asked only of an orphan's file or link the load measured, or failed to: one
  * it released, or left displaced beneath a squatter, carries no bit and no fault
@@ -1204,8 +1211,9 @@ static inline bool workspace_capturable(const workspace_item_t *item) {
  * whatever it confirmed, and one of the row's kind only where its base holds
  * another blob: a record that confirmed no bytes — an observation, the bytes it
  * keeps unconfirmed among them, a directory's under a directory row — names no
- * move of them. This is the word the screens and the record's own contract keep
- * for it, beside workspace_reassigned over the same two subjects and a look.
+ * move of them. Git's half alone, as workspace_reassigned is over the same two
+ * subjects and a look: an edit made here can hold the move already, and then no
+ * DIVERGENCE_STALE says it (core/workspace.c workspace_analyze_content).
  */
 static inline bool workspace_stale(const manifest_row_t *row, const state_record_t *record) {
     return workspace_base(record) ? workspace_compare_confirmed(row, record) != CMP_EQUAL
@@ -1421,24 +1429,26 @@ typedef enum {
  *                            NONE alone — one verb, three words.
  *   STALE beside             CONFLICT — Git moved past what dotta last saw of the
  *     CONTENT ∨ TYPE         content, the bytes a base confirmed or the kind every
- *                            record names, and disk left it too: the edit is
- *                            real — of the bytes, or of the kind (TYPE beside
- *                            STALE, the frame across kinds) — but update will
- *                            not commit over a move Git made — its capture takes
- *                            the item whole, bytes and claims — and apply skips
- *                            the row rather than overwrite the edit without
- *                            --force, which replaces a directory only with all
- *                            it holds (core/deploy.c check_clearance). Neither
- *                            verb's by default; the user decides: apply --force
- *                            keeps Git's, update --force disk's where the capture
- *                            commits the node standing (workspace_capturable).
+ *                            record names, and disk left it too, neither holding
+ *                            the other's move: the edit is real — of the bytes,
+ *                            or of the kind (TYPE beside STALE, the frame across
+ *                            kinds) — but update will not commit over a move
+ *                            Git made — its capture takes the item whole, bytes
+ *                            and claims — and apply skips the row rather than
+ *                            overwrite the edit without --force, which replaces
+ *                            a directory only with all it holds (core/deploy.c
+ *                            check_clearance). Neither verb's by default; the
+ *                            user decides: apply --force keeps Git's, update
+ *                            --force disk's where the capture commits the node
+ *                            standing (workspace_capturable).
  *   STALE alone              STALE — Git moved past what dotta last saw of the
  *                            content, the bytes or the kind, and disk did not
- *                            follow: overwriting loses nothing, so it is apply's
- *                            to bring, whatever claims ride beside it — a claim
- *                            is never an edit (deploy_content_conflicts), and
- *                            apply converges every claim whoever moved it. So
- *                            does dotta's own directory where Git moved the path's
+ *                            follow, nor holds a change of its own the row lacks:
+ *                            overwriting loses nothing, so it is apply's to bring,
+ *                            whatever claims ride beside it — a claim is never
+ *                            an edit (deploy_content_conflicts), and apply
+ *                            converges every claim whoever moved it. So does
+ *                            dotta's own directory where Git moved the path's
  *                            kind past it, whatever it holds: what of that apply
  *                            may remove is weighed where apply lands the row
  *                            (core/deploy.c check_clearance), which no load does
@@ -1546,8 +1556,9 @@ typedef enum {
  *                            no run here brings it, and apply is the verb that
  *                            says why every time it is run.
  *   any other divergence     CAPTURE — the user's own, an edit a base of this
- *                            profile's proves or a claim Git did not move: update's
- *                            to commit. A file row's file ↔ symlink over a base
+ *                            profile's proves, whatever Git changed since standing
+ *                            in it, or a claim Git did not move: update's to
+ *                            commit. A file row's file ↔ symlink over a base
  *                            Git did not move stays here: the capture commits
  *                            the new kind. So does ENCRYPTION alone, whoever's
  *                            copy stands: no apply resolves it (divergence_type_t).
@@ -2225,10 +2236,10 @@ typedef struct {
  *      never asked of it — each analysis returns at another kind before the claim
  *      (core/workspace.c workspace_analyze_file, workspace_analyze_directory) —
  *      so "mode" and "ownership" never ride beside it
- *   2. "modified" - Disk's bytes are not the ones dotta last confirmed, nor the
- *      row's where it confirmed none: the route says whose (workspace_item_route)
- *   3. "stale" - Git's side differs from what dotta last saw or left, the bytes,
- *      the kind or a claim
+ *   2. "modified" - Disk holds an edit the row lacks, or, where dotta confirmed
+ *      no bytes, is not the row: the route says whose (workspace_item_route)
+ *   3. "stale" - Git's side holds what disk lacks, past what dotta last saw or
+ *      left there: bytes, a kind or a claim
  *   4. Secondary: "mode", "ownership" - the claim axes that differ, whoever moved
  *      them; "unencrypted" - the blob against the policy, beside "displaced" too
  *   5. "locked" / "unreadable" / "unverified" - The look that failed, worded by

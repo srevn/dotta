@@ -236,26 +236,7 @@ typedef struct manifest_row {
  * roots kept two names apart holds both — and its blob is neither what was captured
  * nor anything the record's own name can be read under (core/state.h
  * state_record_t). Both halves, because within one profile a path is not an
- * identity.
- *
- * Readers: add's anchor pass (cmds/add.c add_write_record) and update's capture
- * loop (cmds/update.c update_write_record), each asking whether the claim a capture
- * committed still stands at its path — whose the path is, the record's content
- * being the capture's own; and the acknowledgement's predicate (core/workspace.h
- * workspace_unacknowledged) — what apply's two loops over the clean items and
- * its record phase, of a directory fixed in place, ask before they move a record
- * onto the claim standing at its path, and the file analysis's content note
- * (core/workspace.c workspace_analyze_file) before it confirms the row's blob
- * onto a record, which the learning binds to the row (core/workspace.c
- * workspace_learning); its twin across ownership (core/workspace.h
- * workspace_unlearned) — what the base fast path and the directory analysis ask
- * before a load moves a record dotta never owned onto the row whose content it
- * found standing; and the two questions of a record's answer for bytes no base
- * proves, which is the history of its binding's branch at its name: whether it
- * is this row's (core/workspace.h workspace_unconfirmed), and whether the bases'
- * ask may resume it past the head it was read to (core/workspace.c
- * workspace_ask_bases). The let-go loops ask the other direction — whether any
- * row still stands at the path — and are not readers of this. NULL is no claim.
+ * identity. NULL is no claim.
  */
 static inline bool manifest_is_claim(
     const manifest_row_t *row, const char *profile, const char *storage_path

@@ -14,6 +14,7 @@
 #include "base/buffer.h"
 #include "base/error.h"
 #include "base/heap.h"
+#include "base/secure.h"
 #include "sys/filesystem.h"
 
 /**
@@ -32,6 +33,18 @@ typedef struct {
 } reference_t;
 
 /**
+ * Do two buffers hold the same bytes?
+ *
+ * Two empty ones do, and nothing is asked of a pointer to say so: memcmp is
+ * undefined over a null pointer even across zero bytes, and an empty buffer may
+ * carry none (base/buffer.h's zero state).
+ */
+static bool compare_equal(const buffer_t *a, const buffer_t *b) {
+    return a->size == b->size &&
+           (a->size == 0 || memcmp(a->data, b->data, a->size) == 0);
+}
+
+/**
  * Judge the disk copy the look read against the reference
  *
  * A symlink's target and a regular file's content arrive the same way: the bytes
@@ -48,18 +61,7 @@ static error_t judge(
     compare_result_t *result
 ) {
     if (ref->content) {
-        /* The sizes first. The copy holds exactly its look's length (read_copy),
-         * which the pair asked against the buffer already, so there the two agree;
-         * the renderer, whose look no size was asked of, meets another here.
-         * Two empty byte sequences are equal, and nothing is asked of a pointer
-         * to say so: memcmp is undefined over a null pointer even across zero
-         * bytes, and an empty buffer may carry none (base/buffer.h's zero state).
-         * Content's read makes an empty entry a C string (infra/content.c
-         * content_plaintext), but the reference is whatever buffer the caller
-         * hands in. */
-        bool equal = (copy->size == ref->content->size) && (copy->size == 0 ||
-            memcmp(ref->content->data, copy->data, copy->size) == 0);
-        *result = equal ? CMP_EQUAL : CMP_DIFFERENT;
+        *result = compare_equal(ref->content, copy) ? CMP_EQUAL : CMP_DIFFERENT;
         return NULL;
     }
 
@@ -356,6 +358,69 @@ error_t compare_generate_diff(
     buffer_deinit(&copy);
 
     return err;
+}
+
+/**
+ * Merge two versions of one file over the one both were changed from
+ */
+error_t compare_merge(
+    const buffer_t *base, const buffer_t *ours, const buffer_t *theirs,
+    compare_merge_t *result, buffer_t *merged
+) {
+    CHECK_NULL(base);
+    CHECK_NULL(ours);
+    CHECK_NULL(theirs);
+    CHECK_NULL(result);
+    CHECK_NULL(merged);
+
+    *result = CMP_MERGE_CONFLICT;
+    *merged = (buffer_t){ 0 };
+
+    /* An empty version may carry no pointer, and libgit2 asks its size first
+     * (lib/libgit2/src/libgit2/merge_file.c merge_file__xdiff) */
+    const git_merge_file_input versions[] = {
+        { .version = GIT_MERGE_FILE_INPUT_VERSION, .ptr = base->data,   .size = base->size   },
+        { .version = GIT_MERGE_FILE_INPUT_VERSION, .ptr = ours->data,   .size = ours->size   },
+        { .version = GIT_MERGE_FILE_INPUT_VERSION, .ptr = theirs->data, .size = theirs->size },
+    };
+    git_merge_file_result text;
+    int rc = git_merge_file(&text, &versions[0], &versions[1], &versions[2], NULL);
+    if (rc < 0) {
+        return error_git(rc, "Cannot merge the two versions");
+    }
+
+    /* Whose text it is: a side's own bytes, where every change of the other's
+     * stands in them already */
+    if (text.automergeable) {
+        buffer_reserve(merged, text.len);
+        buffer_append(merged, text.ptr, text.len);
+
+        *result = compare_equal(merged, ours) ? CMP_MERGE_OURS
+                : compare_equal(merged, theirs) ? CMP_MERGE_THEIRS : CMP_MERGE_BOTH;
+    }
+
+    /* libgit2's copy holds both sides, merged or marked where they conflict,
+     * and its free leaves the bytes standing */
+    secure_wipe((char *) text.ptr, text.len);
+    git_merge_file_result_free(&text);
+
+    return NULL;
+}
+
+/** As far as Git reads a version before it takes it for lines */
+#define COMPARE_BINARY_EXTENT 8000
+
+/**
+ * Has a version no lines, as Git's merge reads one?
+ */
+bool compare_binary(const buffer_t *version) {
+    CHECK_NULL(version);
+
+    /* Guarded by the size, as compare_equal is: an empty buffer may carry no pointer */
+    const size_t extent = version->size < COMPARE_BINARY_EXTENT
+        ? version->size : COMPARE_BINARY_EXTENT;
+
+    return extent > 0 && memchr(version->data, 0, extent);
 }
 
 /**

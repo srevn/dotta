@@ -533,10 +533,7 @@ static inline workspace_relocation_t workspace_label_relocation(label_t label) {
  * row whose look or read failed (diff_print_view) — where apply's label says
  * "locked", "unreadable" or "cannot verify" (cmds/apply.c apply_fault_label).
  * Status's legends, beneath Unverifiable paths and Orphaned paths (cmds/status.c
- * status_print_workspace), name the remedy alone. Update says no class: its summary
- * counts every failed look at a row under status's Unverifiable paths, whose
- * rows each carry their own (cmds/update.c update_print_skipped). The remedy is
- * the class's:
+ * status_print_workspace), name the remedy alone. The remedy is the class's:
  *   LOCKED       the key, 'dotta key set', the switch first where encryption is
  *                off — status's legends, apply's key closers
  *   UNREADABLE   root, offered and never promised, to a run that holds none
@@ -1309,11 +1306,10 @@ typedef struct {
  *                  diff's status line — and the label beside it: "Unconfirmed
  *                  paths", the title of status's section and of update's preview
  *                  under --force (cmds/update.c update_print_preview), each header
- *                  saying the way out alone, the noun of update's skipped count
- *                  (cmds/update.c update_print_skipped), and "unconfirmed" on
- *                  apply's skip label; the sentence is apply_consent_label's
- *                  too, of an orphan whose record confirmed no bytes: the fact
- *                  where no base stands at all, read off no route (cmds/apply.c)
+ *                  saying the way out alone, and "unconfirmed" on apply's skip
+ *                  label; the sentence is apply_consent_label's too, of an orphan
+ *                  whose record confirmed no bytes: the fact where no base stands
+ *                  at all, read off no route (cmds/apply.c)
  *   CAPTURE        what moved, by the bit, the kind first — "type changed
  *                  locally", "modified locally", "<axes> changed locally" — diff's
  *                  status line; the first two on apply's skip label, a claim
@@ -1894,8 +1890,7 @@ error_t workspace_load(
  * the workspace's lifetime.
  *
  * The scan's items follow every other item, an order a reader may keep:
- * cmds/update.c cmd_update leaves the new files out as its accepted items' suffix,
- * and update_print_skipped counts them off it.
+ * cmds/update.c cmd_update leaves the new files out as its accepted items' suffix.
  *
  * Every item it holds has something to say: a state but DEPLOYED, or a DEPLOYED
  * item workspace_clean does not call clean — a squatter above it, a divergence

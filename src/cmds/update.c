@@ -188,7 +188,7 @@ typedef struct {
  * for it. Skipped — a deployed item on any other route (workspace_item_route),
  * and a row no copy stands at yet, each counted under the section status lists
  * it in (cmds/status.c status_partition_t), so the summary names what the run
- * left in status's words (update_print_skipped) and a count is status's where
+ * left in status's words (update_skipped_phrase) and a count is status's where
  * the scopes agree; a multi-bit divergence counts once, in the section of the
  * route that skipped it. Unscanned — a place the scan could not look: never
  * accepted, since what it could not judge may be what Git excludes, and listed
@@ -225,7 +225,7 @@ typedef struct {
  * partition was made in — the items borrowed, the workspace's. The discoveries
  * follow every other diverged item (workspace_diverged), so the new files are
  * accepted's suffix: what cmd_update's question drops, and what the summary counts
- * beside the skipped (update_print_skipped).
+ * beside the skipped (update_skipped_phrase).
  *
  * The skipped counts are status's sections, folded off the route table here as
  * status_partition folds them there — two folds the compiler holds to the table
@@ -265,6 +265,7 @@ typedef struct {
         size_t unverifiable;                 /* UNVERIFIABLE: a look at a row that failed */
         size_t undeployed;                   /* STALE, MERGE --force did not take, and UNDEPLOYED: apply's */
     } skipped;
+    size_t merges;                           /* Of the undeployed, MERGE: the edits apply keeps */
 } update_partition_t;
 
 /**
@@ -429,6 +430,7 @@ static void update_partition(
                             break;
                         }
                         partition->skipped.undeployed++;
+                        partition->merges++;
                         continue;
 
                     case WORKSPACE_ROUTE_STALE:
@@ -1399,31 +1401,28 @@ static void update_print_receipt(
 }
 
 /**
- * Say what the run skipped: the summary's line before its arm's own
+ * Name what the run skipped: a clause a section it left something in, joined
  *
- * One clause a section the run left something in, in status's titles and in its
- * order (cmds/status.c status_print_workspace), so each count reads as the section
- * that lists those paths with their way out — the skipped counts
- * (update_partition_t), then the new files the question left out, status's New
- * files. Nothing where the run skipped nothing. Said at each of the run's three
- * ends (cmd_update: the nothing-exit, the dry run, the run's line), the line
- * before its arm's, so every arm's verdict is the last word of the summary.
+ * In status's titles and in its order (cmds/status.c status_print_workspace),
+ * so each count reads as the section that lists those paths with their way out:
+ * the skipped counts (update_partition_t), then the new files the question left
+ * out, status's New files.
  *
- * @param ctx Dispatch context (must not be NULL; the clauses are joined in its
- *            arena)
+ * @param arena Arena the phrase lives in: the command's (must not be NULL)
  * @param partition The partition, whose skipped counts are read (must not be NULL)
  * @param work The run's work: the accepted items, less the new files where the
  *             question left them out
+ * @return The phrase, or NULL where the run skipped nothing
  */
-static void update_print_skipped(
-    const dotta_ctx_t *ctx, const update_partition_t *partition, workspace_items_t work
+static const char *update_skipped_phrase(
+    arena_t *arena, const update_partition_t *partition, workspace_items_t work
 ) {
-    CHECK_NULL(ctx);
+    CHECK_NULL(arena);
     CHECK_NULL(partition);
 
-    /* Status's section titles in its order, the new files the question left out
-     * last: the discoveries are accepted's suffix (update_partition_t), so the
-     * work lacks exactly them — none where nothing was asked */
+    /* The new files last: the discoveries are accepted's suffix
+     * (update_partition_t), so the work lacks exactly the ones left out — none
+     * where nothing was asked */
     const struct {
         size_t count;
         const char *word;
@@ -1438,7 +1437,7 @@ static void update_print_skipped(
     };
 
     string_array_t clauses;
-    string_array_init(&clauses, ctx->arena, 0);
+    string_array_init(&clauses, arena, 0);
     for (size_t k = 0; k < sizeof(parts) / sizeof(parts[0]); k++) {
         if (parts[k].count == 0) continue;
 
@@ -1447,13 +1446,42 @@ static void update_print_skipped(
             parts[k].count == 1 ? "" : "s"
         );
     }
-    if (clauses.count == 0) return;
+    if (clauses.count == 0) return NULL;
 
-    /* One line, composed first, since a summary's line is said whole and a count
-     * joined into a phrase is a datum, uncoloured (base/output.h "Layout and
-     * data") */
-    const char *phrase = string_array_join(ctx->arena, &clauses, ", ");
-    output_summary(ctx->out, OUTPUT_NORMAL, "Skipped: %s", phrase);
+    return string_array_join(arena, &clauses, ", ");
+}
+
+/**
+ * Say what the run skipped, above its arm's own line: the verdict is the summary's
+ * last word
+ *
+ * @param out Output context (must not be NULL)
+ * @param skipped What the run skipped (update_skipped_phrase; NULL: nothing,
+ *                and nothing is said)
+ * @param merges The edits among it that an apply keeps (update_partition_t)
+ */
+static void update_print_skipped(output_t *out, const char *skipped, size_t merges) {
+    CHECK_NULL(out);
+
+    if (!skipped) return;
+
+    output_summary(out, OUTPUT_NORMAL, "Skipped: %s", skipped);
+
+    /* An edit apply keeps is counted among the undeployed changes, a title that
+     * names Git's side alone: the line above would leave it unsaid to whoever
+     * just made it. No hint, which is its block's last line (base/output.h
+     * output_hint) */
+    if (merges == 1) {
+        output_summary(
+            out, OUTPUT_NORMAL,
+            "An edited file changed in Git too: run 'dotta apply' first, which keeps the edit"
+        );
+    } else if (merges > 1) {
+        output_summary(
+            out, OUTPUT_NORMAL, "%zu edited files changed in Git too: run 'dotta apply' "
+            "first, which keeps the edits", merges
+        );
+    }
 }
 
 /**
@@ -1537,8 +1565,7 @@ error_t cmd_update(const dotta_ctx_t *ctx, const cmd_update_options_t *opts) {
     /* The run's filter context, ahead of everything the filter says against it:
      * the verbose "Excluded" log, the places the scan could not look, the preview
      * and the summary. Verbose, as the log it heads is: at NORMAL it would say
-     * back the flags the user typed, the nothing-exit naming the two modes in
-     * its own words */
+     * back the flags the user typed */
     if (opts->only_new) {
         output_info(
             out, OUTPUT_VERBOSE,
@@ -1761,7 +1788,7 @@ error_t cmd_update(const dotta_ctx_t *ctx, const cmd_update_options_t *opts) {
      * asked beneath the preview that lists what it narrows and before the hook,
      * and binding no dry run, which executes nothing. Declining keeps the rest
      * of the run — the preview named the new files separately, and the summary
-     * counts what the question left out (update_print_skipped) — and the
+     * counts what the question left out (update_skipped_phrase) — and the
      * nothing-exit below asks what is left, so a named run whose only accepted
      * items were new files still re-derives the chains it named. */
     if (!opts->dry_run && partition.new_files.count > 0 && config->confirm_new_files &&
@@ -1790,17 +1817,24 @@ error_t cmd_update(const dotta_ctx_t *ctx, const cmd_update_options_t *opts) {
         }
     }
 
+    /* What the run leaves is decided with its work, and said at whichever of
+     * its ends it comes to */
+    const char *skipped = update_skipped_phrase(ctx->arena, &partition, work);
+
     /* Anything to update — or, on a named run, any chains to re-derive: whether
      * a chain moved is the walk's to discover, so the named run proceeds on the
      * slice alone and the summary says what came of it. Asked once the work is
-     * decided, so a run the question emptied — its new files the whole of it,
-     * left out — ends in the same verdict as one that accepted nothing, in the
-     * words of the mode it ran in (the question is asked under neither flag),
-     * beneath what the run skipped, and fires no hook */
+     * decided, so a run the question emptied ends here too, and fires no hook.
+     *
+     * Beneath a skip the verdict never says that nothing was modified: what was
+     * skipped may be an edit. --only-new's own holds there too, new files alone
+     * being asked about */
     if (work.count == 0 && derive_rows.count == 0) {
-        update_print_skipped(ctx, &partition, work);
+        update_print_skipped(out, skipped, partition.merges);
         if (opts->only_new) {
             output_summary(out, OUTPUT_NORMAL, "No new files to add");
+        } else if (skipped) {
+            output_summary(out, OUTPUT_NORMAL, "Nothing left to update");
         } else if (opts->include_new) {
             output_summary(out, OUTPUT_NORMAL, "No modified or new files to update");
         } else {
@@ -1835,7 +1869,7 @@ error_t cmd_update(const dotta_ctx_t *ctx, const cmd_update_options_t *opts) {
      * only a directory dotta only passes through: a tracked directory's moved
      * mode is an item, listed under Modified directories above. */
     if (opts->dry_run) {
-        update_print_skipped(ctx, &partition, work);
+        update_print_skipped(out, skipped, partition.merges);
         output_summary(out, OUTPUT_NORMAL, "Dry run: nothing was committed");
         return NULL;
     }
@@ -1858,7 +1892,7 @@ error_t cmd_update(const dotta_ctx_t *ctx, const cmd_update_options_t *opts) {
      * then its one line — what it committed, whole or before the stop the error
      * below names, or that it committed nothing. The walk's own skips, a race's,
      * are said as the walk meets them and counted nowhere here */
-    update_print_skipped(ctx, &partition, work);
+    update_print_skipped(out, skipped, partition.merges);
     if (commit_count == 0) {
         /* Every profile committed nothing (the walk's race guard skipped what
          * the plan admitted, the captures put back what the profile holds, or

@@ -134,14 +134,12 @@ error_t compare_buffer_to_disk(
  * respect to git and encryption: zero blob loading, zero decryption.
  *
  * Plaintext blobs only: an encrypted blob's id is the hash of ciphertext, while
- * the filesystem holds plaintext, so the comparison would never match. One rule,
- * and one reader keeping it: the caller must hold a stamp that is *this* blob's
- * own, made byte-true at the write boundary (the write-time invariant in
- * `infra/content.h content_capture_file`) — a stale or wrong-blob flag silently
- * misroutes. That reader is `core/workspace.c workspace_analyze_file`, which
- * reads `row->encrypted` for the row's own blob. A comparison against a blob no
- * stamp speaks for takes the buffer form, its kind and its bytes coming off one
- * read (`infra/content.h content_compare_blob_to_disk`).
+ * the filesystem holds plaintext, so the comparison would never match. The caller
+ * must hold a stamp that is *this* blob's own, made byte-true at the write boundary
+ * (the write-time invariant in `infra/content.h content_capture_file`): a stale
+ * or wrong-blob flag silently misroutes. A comparison against a blob no stamp
+ * speaks for takes the buffer form, its kind and its bytes coming off one read
+ * (`infra/content.h content_compare_blob_to_disk`).
  *
  * CMP_MISSING means the *read* met the absence — ENOENT/ENOTDIR at the open, or
  * ERR_NOT_FOUND from the link's read — so the path left between the caller's

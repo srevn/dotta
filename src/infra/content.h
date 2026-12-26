@@ -547,12 +547,9 @@ content_cache_t *content_cache_create(
  * rather than a load's, one cache being made at dispatch and handed to every
  * reader (include/runtime.h).
  *
- * Readers, each of a view row's blob or a commit entry's, and the last of a
- * record's too, a conflict's base under the record's own binding: `core/workspace.c
- * workspace_analyze_file` (the sealed arm of its slow path), `core/deploy.c
- * deploy_file`, `cmds/diff.c diff_print_item`, `cmds/diff.c diff_print_view`,
- * `cmds/diff.c diff_write_patch` and `cmds/diff.c diff_print_conflict`. A reader
- * not on this list is a bug.
+ * Every blob asked for is a view row's or a commit entry's but one, a conflict's
+ * base, which is a record's and opens under the record's own binding (`cmds/diff.c
+ * diff_print_conflict`).
  *
  * What the memo is for, named rather than assumed: one binding asked twice in
  * one run. A workspace load asks each managed path once, so a load never hits

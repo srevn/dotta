@@ -676,11 +676,6 @@ error_t gitops_tree_walk(
  * reads the other way, a blob's filemode into its type (core/profiles.c
  * profile_decode_blob). A type no enumerator names is a caller's bug, and dies.
  *
- * Readers: core/workspace.c workspace_analyze_file, core/deploy.c deploy_file,
- * cmds/diff.c diff_print_item and diff_print_view, and cmds/show.c show_print_blob
- * (a decoded claim's type, which the profile read off one of a blob's three
- * filemodes).
- *
  * @param type Path type
  * @return Its filemode
  */

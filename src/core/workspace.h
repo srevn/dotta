@@ -693,7 +693,7 @@ workspace_fault_t workspace_code_fault(error_code_t code);
  * being that blob — or, where none stands, the entry disk's bytes are, with the
  * triple behind them and the head their branch's history was read to. A base is
  * set where the content verdict found disk to be the row's pair (workspace.c
- * workspace_analyze_file) — the row's blob, under the base's own stat where the
+ * workspace_compare_row) — the row's blob, under the base's own stat where the
  * fast path stood on it, or under the look's triple distilled from `st` where
  * the slow path read — and where the bases' ask found disk at a blob the row's
  * own branch held at its name (workspace.c workspace_ask_bases), under the triple
@@ -722,12 +722,12 @@ workspace_fault_t workspace_code_fault(error_code_t code);
  * takes where this host can name the look's owner and group (workspace.c
  * workspace_flush, which drops it otherwise), or one of the row's kind but the
  * one an acknowledgement owes the row (workspace_unacknowledged), the learning
- * writing the row's binding with the content (workspace.c workspace_analyze_file,
+ * writing the row's binding with the content (workspace.c workspace_compare_row,
  * workspace_learning); the content too where the look found the row's own content
  * standing with no byte read — a stat standing over the row's very blob, the
  * row's directory — onto one dotta never owned bound to another row
  * (workspace_unlearned), its own content riding and the row's binding the whole
- * of what it lacks (workspace.c workspace_analyze_file,
+ * of what it lacks (workspace.c workspace_compare_row,
  * workspace_analyze_directory); the content too where, over no base, the look
  * found disk's bytes none of the row's — no record, or one of the row's kind,
  * which confirmed none and was never owned — the record owed the bytes' answer,
@@ -1031,7 +1031,7 @@ static inline bool workspace_reassigned(
  * state_record_t), so a record dotta owns, left on a name no row stands at, is
  * never confirmed again until the acknowledgement moves it — no learning moves
  * an owned record's binding, so every load re-hashes the path (core/workspace.c
- * workspace_analyze_file's content note), and its base drifts further from what
+ * workspace_compare_row's content note), and its base drifts further from what
  * is there. One dotta never owned takes the row's binding wherever a load learns
  * its content under the row (workspace_unlearned below, its twin).
  *
@@ -1045,13 +1045,6 @@ static inline bool workspace_reassigned(
  * it onto the row (workspace_unlearned below), and an adoption takes a file's
  * path over after; a directory stays the flush's observation (cmds/apply.c
  * cmd_apply). NULL is none.
- *
- * Readers: cmds/apply.c cmd_apply's two loops over the clean items — the
- * acknowledgement — and apply_write_record's converged arm, where a directory
- * fixed in place moves such a record onto its row as a clean one does; and
- * core/workspace.c workspace_analyze_file's content note, which confirms the
- * row's content onto every record of its kind but such a one. A reader not on
- * this list is a bug.
  */
 static inline bool workspace_unacknowledged(
     const manifest_row_t *row, const state_record_t *record
@@ -1080,10 +1073,6 @@ static inline bool workspace_unacknowledged(
  * the binding is the whole of what such a record lacks: the slow path's read
  * confirms the content onto every record of the row's kind but the one an
  * acknowledgement owes (workspace_unacknowledged above), and needs no such clause.
- *
- * Readers: core/workspace.c workspace_analyze_file's base fast path, over the
- * row's very blob, and workspace_analyze_directory, the row's directory standing.
- * A reader not on this list is a bug.
  */
 static inline bool workspace_unlearned(
     const manifest_row_t *row, const state_record_t *record
@@ -1154,9 +1143,6 @@ static inline const state_record_t *workspace_row_base(
  * and at the head, where the run at C was the first to read the copy. Its reach
  * is a file dotta never deployed, its end a move of disk, the binding or the
  * head, and no byte is at risk: --force lands the content that stands there.
- *
- * Readers: core/workspace.c workspace_analyze_file (its second fast path). A
- * reader not on this list is a bug.
  */
 static inline const state_record_t *workspace_unconfirmed(
     const manifest_t *view, const manifest_row_t *row, const state_record_t *record
@@ -1794,21 +1780,20 @@ typedef struct {
  *   record the load measured a difference from, or could not read past, stays,
  *   whatever it confirmed: its kind is the base both sides of a conflict moved
  *   from (workspace_stale), or the next readable load's (core/workspace.c
- *   workspace_analyze_file), and the path is observed once a load finds disk
- *   the row's, or apply writes it. Never owned: a gone node's stamp vouches for
- *   a node dotta never wrote there, and apply adopts a file as it adopts one
- *   with no record. A node of another kind than the row's is no observation:
- *   the record would name the row's kind, and the absence rung reads that as
- *   the node dotta saw. Nor is a node whose owner or group this host has no name
- *   for: its claim cannot be spelled, so each load reads it whole and a gone
- *   node's record at its path stays (stated), the failed lookup asked once a
- *   flush per (label, owner, group), the capture's whole input. The record's
- *   one observation, the load's, because the analysis is where presence is
- *   established: every active path whose look found its row's own kind holds a
- *   record of that kind once the flush has run, but where a gone node's record
- *   is the verdict's base or this host has no name for the look's owner or group,
- *   and a path the run creates afterwards is an ownership event (workspace_anchor),
- *   not an observation.
+ *   workspace_compare_row), and the path is observed once a load finds disk the
+ *   row's, or apply writes it. Never owned: a gone node's stamp vouches for a
+ *   node dotta never wrote there, and apply adopts a file as it adopts one with
+ *   no record. A node of another kind than the row's is no observation: the record
+ *   would name the row's kind, and the absence rung reads that as the node dotta
+ *   saw. Nor is a node whose owner or group this host has no name for: its claim
+ *   cannot be spelled, so each load reads it whole and a gone node's record at
+ *   its path stays (stated), the failed lookup asked once a flush per (label,
+ *   owner, group), the capture's whole input. The record's one observation, the
+ *   load's, because the analysis is where presence is established: every active
+ *   path whose look found its row's own kind holds a record of that kind once
+ *   the flush has run, but where a gone node's record is the verdict's base or
+ *   this host has no name for the look's owner or group, and a path the run creates
+ *   afterwards is an ownership event (workspace_anchor), not an observation.
  *
  *   The learning — what the analyses established that the record lacks, by axis
  *   (workspace_item_t's confirmation), onto the record the load read or the
@@ -1836,15 +1821,15 @@ typedef struct {
  *   once (core/workspace.h workspace_unlearned). The one record of the row's
  *   kind a load finds the row's content standing on and notes none of it onto
  *   is one dotta owns bound to another row (core/workspace.c
- *   workspace_analyze_file), whose binding names who deployed what: its path
- *   takes the slow path on every load until an ownership event moves the record
- *   onto the standing one. And each claim axis a look of either kind found disk
- *   standing on that the record of the row's kind lacks — one Git moved, or any,
- *   where no record of the node stands (core/workspace.c workspace_analyze_claim)
- *   — in the row's words, whichever row's the record is, since a claim opens
- *   nothing: onto that record or the observation, never onto a gone node's. The
- *   record follows every agreement, so the user's next move on that axis reads
- *   as the user's.
+ *   workspace_compare_row), whose binding names who deployed what: its path takes
+ *   the slow path on every load until an ownership event moves the record onto
+ *   the standing one. And each claim axis a look of either kind found disk standing
+ *   on that the record of the row's kind lacks — one Git moved, or any, where
+ *   no record of the node stands (core/workspace.c workspace_analyze_claim) —
+ *   in the row's words, whichever row's the record is, since a claim opens nothing:
+ *   onto that record or the observation, never onto a gone node's. The record
+ *   follows every agreement, so the user's next move on that axis reads as the
+ *   user's.
  *
  *   The head — of an owned file orphan whose name deletions alone took from its
  *   profile (workspace_item_t's head): how far that history was read, onto the

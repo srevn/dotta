@@ -1144,37 +1144,225 @@ static void workspace_analyze_content(workspace_t *ws, workspace_item_t *item) {
 }
 
 /**
+ * Is disk the row's content? — the question the row asks of the look it meets,
+ * as its record asks its own (workspace_compare_base)
+ *
+ * The verdict is the ladder's (infra/compare.h), by the first rung that can answer
+ * and with as little read as says so: the pair the record confirmed, the bytes
+ * a load kept unconfirmed, and then the ladder's own, the kind and the length
+ * each off the look, and the bytes.
+ *
+ * Where disk is the row's, the item holds what the verdict found it to be, the
+ * row's blob and the stat that stands behind it (workspace_item_t's base_oid
+ * and stat); and wherever the record is owed what was found, the item's
+ * confirmation says so.
+ *
+ * @param ws Workspace (its view, and its content reader)
+ * @param item The row's item, something standing there (must not be NULL)
+ * @param out The verdict, set wherever NULL is returned
+ * @return The read's error, or NULL
+ */
+static error_t workspace_compare_row(
+    workspace_t *ws,
+    workspace_item_t *item,
+    compare_result_t *out
+) {
+    const manifest_row_t *row = item->row;
+    const state_record_t *record = item->record;
+
+    /* BASE FAST PATH (safety-grade): a look that still stands behind the triple
+     * taken at the base's last confirmation proves disk is the base's pair
+     * (core/state.h state_stat_matches), so no blob is loaded and nothing is
+     * hashed, and what the row is to the pair is what it is to disk
+     * (core/workspace.h workspace_compare_confirmed). To the pair whole: a kind
+     * Git moved under an untouched copy answers CMP_TYPE_DIFF, as a read would,
+     * and never a claim put to a node of another kind.
+     *
+     * The content is not noted: the record holds this very pair under this very
+     * stat, and a note would cost the flush's transaction on every clean load,
+     * and — where the deploy wrote the stat this very second — the stat itself,
+     * which a read in an open second demotes to its length alone (core/state.h
+     * state_stat_from_read). */
+    const state_record_t *base = workspace_base(record);
+    if (base && state_stat_matches(base, &item->st)) {
+        *out = workspace_compare_confirmed(row, base);
+
+        if (*out == CMP_EQUAL) {
+            item->base_oid = base->base_oid;
+            item->stat = base->stat;
+
+            /* The one thing such a record can lack: the row's binding, owed to
+             * a record dotta never owned that another row's binding names
+             * (core/workspace.h workspace_unlearned). The stat stands over the
+             * row's very blob, which a read would have confirmed onto it under
+             * the row's — a plaintext blob two profiles share, since a sealed
+             * one is sealed under its own name's binding and never equal across
+             * two (crypto/cipher.h). Its own blob and stat ride, nothing
+             * re-derived, so the learning moves the binding alone and the next
+             * load finds the record the row's. Only here: where Git moved past
+             * the base, the base is no blob of the row's, and the row's binding
+             * written beside it would name one it was never committed under. So
+             * a sealed twin — one plaintext sealed under both bindings, two ids
+             * — reads STALE while its stat stands, apply rewriting identical
+             * bytes; once the stat moves, the read below decrypts the row's blob
+             * and learns it where a key is in reach, and reads [locked] where
+             * none is (stated). */
+            if (workspace_unlearned(row, base)) {
+                item->confirmation |= DIVERGENCE_CONTENT;
+            }
+        }
+
+        return NULL;
+    }
+
+    /* UNCONFIRMED FAST PATH: the record keeps disk's bytes as no base proves
+     * them, under the triple the look still stands behind, and the history read
+     * to the branch's head held them nowhere at the name — whichever commit of
+     * it the row is read at, so the row is not them (core/workspace.h
+     * workspace_unconfirmed). The verdict is the one the read that kept them
+     * gave, with nothing loaded, hashed or asked, and nothing noted: the record
+     * holds it, under the row's own binding. A node made unreadable since, or a
+     * sealed row with no key in reach, reads so too, as a base whose stat stands
+     * does (stated). */
+    const state_record_t *unconfirmed = workspace_unconfirmed(ws->manifest, row, record);
+    if (unconfirmed && state_stat_matches(unconfirmed, &item->st)) {
+        *out = CMP_DIFFERENT;
+        return NULL;
+    }
+
+    /* SLOW PATH, the ladder's own rungs.
+     *
+     * The kind, off the look before any read: another kind than the row's stands,
+     * which no byte can change, so none is read and no key is asked. The ladder
+     * asks the same rung first itself (infra/compare.c compare_reference_to_disk),
+     * but only once it holds the reference, and a sealed row's reference is a
+     * decrypt: asked there, one node would read [locked] without the key and
+     * [type] with it. */
+    if (item->occupant != workspace_type_occupant(row->type)) {
+        *out = CMP_TYPE_DIFF;
+        return NULL;
+    }
+
+    /* The length, off the look too where Git has not moved past the base, the
+     * base then being the row's own pair: its triple holds the length of the
+     * bytes it stands behind (core/state.h state_stat_disproves), so a regular
+     * file of another length holds other ones — nothing read and no key asked,
+     * as Git reads its index (lib/git/read-cache.c ie_modified). The ladder asks
+     * a buffer's size itself, but an id knows none and a sealed row's buffer is
+     * a decrypt: asked there, one edit would read [locked] without the key and
+     * [modified] with it. So a copy made unreadable, or a sealed row with no
+     * key in reach, whose length moved reads [modified], never opened, and update's
+     * capture then meets the refusal over the node the load found and stops at
+     * the profile (stated). Where Git moved past the base, its length is no length
+     * of the row's — a copy set by hand to Git's new bytes is clean — so the
+     * bytes are read. */
+    const bool git_moved = workspace_stale(row, record);
+    if (base && !git_moved && state_stat_disproves(base, &item->st)) {
+        *out = CMP_DIFFERENT;
+        return NULL;
+    }
+
+    /* The bytes: a plaintext blob's id is the hash of the bytes disk should hold,
+     * so disk is hashed and nothing is opened; a sealed one's is its ciphertext's,
+     * so the blob is decrypted and the two compared. Which of the two it is the
+     * row's stamp says, this very blob's own and byte-true since the write boundary
+     * (infra/content.h content_capture_file) — a record carries no stamp, so
+     * the base's own read asks its blob's bytes (workspace_compare_base). Both
+     * reads take the load's look, which bounds a regular file's: each takes exactly
+     * its length (infra/compare.h), so the stat distilled from it below stands
+     * behind the row's blob's own length. A link's target is read whole, its
+     * size never asked as a length.
+     *
+     * The sealed read goes through the run's memo because another reader asks
+     * it back: apply's deploy, for every row it writes, and diff's renderer,
+     * for every row it draws (infra/content.h content_cache_get_from_blob_oid). */
+    const git_filemode_t mode = gitops_type_filemode(row->type);
+    error_t err = NULL;
+    if (!row->encrypted) {
+        err = compare_oid_to_disk(&row->blob_oid, item->filesystem_path, mode, &item->st, out);
+    } else {
+        const buffer_t *content = NULL;   /* The cache's */
+        err = content_cache_get_from_blob_oid(
+            ws->content_cache, &row->blob_oid, mode, row->storage_path, row->profile, &content
+        );
+        if (!err) {
+            err = compare_buffer_to_disk(content, item->filesystem_path, mode, &item->st, out);
+        }
+    }
+    if (err) return err;
+
+    if (*out == CMP_EQUAL) {
+        /* The row's blob and the stat that stands behind it. The stat is distilled
+         * from the look here, where the comparison stood: whether its mtime second
+         * had closed is asked of the clock now, never of a later writer's, which
+         * would take for the record's stat a triple that a same-second rewrite
+         * after the read could stand behind (core/state.h state_stat_from_read). */
+        item->base_oid = row->blob_oid;
+        item->stat = state_stat_from_read(&item->st);
+
+        /* And the record's to learn, so the next run stands on the stat above.
+         * A path with no record is noted like any other: the flush's first
+         * observation of it carries the content, and the observation is this
+         * row's. So is a path whose record is of another kind, the ladder's first
+         * rung (core/workspace.h workspace_type_occupant), never path_type_kind,
+         * whose taxonomy files a link beside the files: that record is a fact
+         * about a node the look found gone — a link the user replaced, a directory
+         * where the row's file now stands — and the flush writes the row's first
+         * observation in its place, the content with it, disk being the row's
+         * leaving that record nothing to decide. Each where this host can name
+         * the look's owner and group, which an observation spells; where it cannot,
+         * the note is dropped (workspace_flush). Never onto the gone node's record
+         * itself: a confirmation there would carry the ownership stamp dotta
+         * earned for that node onto one it never wrote, where the observation
+         * is never owned, and apply adopts it as it adopts a row with no record
+         * (cmds/apply.c).
+         *
+         * Onto a record of this row's kind too, whichever row its binding names,
+         * but one an acknowledgement owes this row (core/workspace.h
+         * workspace_unacknowledged). An encrypted blob opens under one binding
+         * and no other, so a learning of the content writes the binding it was
+         * confirmed under, the row's, with it (workspace_learning): a record
+         * bound to the row keeps its own, and one dotta never owned takes the
+         * row's — on such a record the binding names the row a load last learned
+         * its content under, which its blob opens under and an absence and an
+         * edit ask of it (classify_absent, core/workspace.h workspace_row_base),
+         * and no reassignment reads one (workspace_reassigned,
+         * workspace_unlearned). A record dotta owns, bound to another row, is
+         * the reassignment or the rename an ownership event moves onto this row:
+         * no learning moves it, so it is read on every load until apply's
+         * acknowledgement does, the stat above riding that ownership event. */
+        if (!workspace_unacknowledged(row, record)) {
+            item->confirmation |= DIVERGENCE_CONTENT;
+        }
+    } else if (*out == CMP_DIFFERENT && !base && !git_moved) {
+        /* Over no base, disk found none of the row's — no record, or one of the
+         * row's kind that confirmed none, which was never owned (core/state.h),
+         * so the record can take the answer whatever row it names
+         * (workspace_learning) — and the record is owed the bytes' answer: a
+         * blob the row's own branch held at its name, or the bytes kept unconfirmed
+         * at the view's head. The bases' ask completes it once the join is done,
+         * or drops it where no answer can be kept (workspace_ask_bases). A record
+         * of another kind is Git's move already, the kind's base, and owes no
+         * such answer. */
+        item->confirmation |= DIVERGENCE_CONTENT;
+    }
+
+    return NULL;
+}
+
+/**
  * Analyze divergence for a single active file row
  *
- * All expected state (blob_oid, type, mode, etc.) is in the view row — no database
- * queries, no Git; the record dotta keeps of the path is the item's, paired onto
- * it at the partition.
- *
- * Disk is put to the row here, the kind and then the bytes, with as little read
- * as says whether they are the row's; whose move a difference is, is the content's
- * analysis's (workspace_analyze_content), and what differs of the claim its own
- * (workspace_analyze_claim). Over no base the bytes have a second witness, the
- * row's own branch, asked of them once the join is done: a blob it held at the
- * row's name is a base both sides held, and the verdict STALE
+ * Whether disk is the row's content is one question (workspace_compare_row),
+ * whose move a difference is another (workspace_analyze_content), and what differs
+ * of the claim a third (workspace_analyze_claim). Over no base the bytes have a
+ * second witness, the row's own branch, asked of them once the join is done: a
+ * blob it held at the row's name is a base both sides held, and the verdict STALE
  * (workspace_ask_bases), the answer kept either way, so the bytes a load kept
  * unconfirmed are read again only once disk, the binding or the head moves.
  *
- * Reassignment is the record against the row on the profile axis: the record
- * says who deployed the disk content, the row says who owns the path now, and
- * the two differing is a state — "disk holds what A deployed; B owns the path
- * now" — that apply acknowledges by rewriting the record (the adoption loop for
- * a clean row, the deployment itself for a stale one), and until it has, a change
- * of the content or of its claim is one of A's file and none of B's
- * (core/workspace.h workspace_item_route). Only an owned record qualifies: an
- * observed or confirmed record that dotta never deployed names the row a load
- * last learned its content under, or first saw the path under, never a deployer
- * — this analysis's notes move it onto the row (core/workspace.h
- * workspace_unlearned) — and apply adopts such a path rather than acknowledging
- * it. And across kinds only while the look finds the record's own node standing
- * — that is when disk holds what A deployed (workspace_reassigned). No bit of
- * this verdict says so: the route reads it off the item's sources and look, and
- * a clean reassignment is among the diverged items by that reading alone
- * (workspace_list).
+ * A pending reassignment is no bit of this verdict: the route reads it off the
+ * item's sources and look (core/workspace.h workspace_reassigned).
  *
  * The blob bit, ENCRYPTION (workspace.h, divergence_type_t), is settled here
  * too, once per row, from the row and the config alone: row->encrypted is byte
@@ -1198,14 +1386,6 @@ static void workspace_analyze_file(
     const config_t *config
 ) {
     const manifest_row_t *row = item->row;
-    const char *filesystem_path = item->filesystem_path;
-    const char *storage_path = item->storage_path;
-    const char *profile = item->profile;
-
-    /* The record dotta keeps of this path, if any. NULL means dotta has never
-     * seen the row's kind standing here in scope, or has let the path go since,
-     * which forgets it: absence reads UNDEPLOYED, and there is no base (below). */
-    const state_record_t *record = item->record;
 
     /* The row's verdict, opened with the blob bit (see the doc above): is the
      * blob Git holds for this row stored plaintext where the auto-encrypt policy
@@ -1213,7 +1393,7 @@ static void workspace_analyze_file(
      * are written from the content's switch on, so an arm that returns before
      * the switch carries the blob bit alone. */
     item->divergence =
-        encryption_policy_violation(config, storage_path, row->type, row->encrypted)
+        encryption_policy_violation(config, row->storage_path, row->type, row->encrypted)
         ? DIVERGENCE_ENCRYPTION : DIVERGENCE_NONE;
 
     /* The load's one look at this path, taken into the item (workspace_look):
@@ -1241,7 +1421,7 @@ static void workspace_analyze_file(
          * of what is not there cannot be compared, and none has been written.
          * The blob bit rides — the blob and the policy are both still here to
          * disagree ([undeployed] [unencrypted] is exactly this row). */
-        item->state = classify_absent(row, record);
+        item->state = classify_absent(row, item->record);
         return;
     }
 
@@ -1262,266 +1442,22 @@ static void workspace_analyze_file(
      * Returns here because every phase below needs a valid stat. */
     if (item->occupant == FS_OCCUPANT_UNKNOWN) return;
 
-    /* The path stands — the arms above returned for a look withheld, absence
-     * and a failed look — and the verdict over what stands there follows. Where
-     * what stands is the row's own kind and dotta holds no record of it — none,
-     * or one of another kind, whose node the look found gone — the path is owed
-     * its observation too, which the flush makes off this same look where this
-     * host can name its owner and group, in the gone node's record's place wherever
-     * the verdict below reads nothing from that record (workspace_flush). */
-
-    /* Disk against the row, by the first of three paths that can answer: what
-     * the record confirmed, what a load kept unconfirmed, a read */
-    compare_result_t cmp_result;
-
-    /* The base for the bytes: the record, where it carries a confirmed blob
-     * (core/workspace.h workspace_base). */
-    const state_record_t *base = workspace_base(record);
-
-    /* Beside it, its twin: the record of bytes no base proves, where it is this
-     * row's and its history read to the branch's head (core/workspace.h
-     * workspace_unconfirmed). The two never stand on one record. */
-    const state_record_t *unconfirmed = workspace_unconfirmed(ws->manifest, row, record);
-
-    /* Did the view move past what dotta last saw here — the kind every record
-     * names, or the bytes a base confirmed (core/workspace.h workspace_stale)?
-     * Where it did, a base's length says nothing of the row's, and a record of
-     * another kind is Git's move already. */
-    const bool git_moved = workspace_stale(row, record);
-
-    /* BASE FAST PATH (safety-grade)
+    /* Something stands, and the verdict over it follows. Where dotta holds no
+     * record of the row's node, the path is owed its observation too, the flush's
+     * to make off this same look (workspace_flush).
      *
-     * The base binds the blob dotta last confirmed on disk, the kind it was read
-     * as, and the stat triple captured at that confirmation. A live look of that
-     * kind that still stands behind that triple proves disk is the base's pair
-     * — why it proves rather than guesses is the stat's own to say (core/state.h
-     * state_stat_matches) — so no blob is loaded and nothing is hashed: disk IS
-     * the base, and what the row is to the pair is what it is to disk, in the
-     * comparison's own words (core/workspace.h workspace_compare_confirmed). A
-     * kind Git moved under an untouched copy therefore answers CMP_TYPE_DIFF,
-     * as the slow path reaches by reading, where an answer off git_moved alone
-     * would put the row's claim to a node of another kind. A path with no base
-     * has no base's triple; the bytes a load kept unconfirmed have their own,
-     * below.
-     *
-     * Nothing of the content is noted for the record here: disk is the record's
-     * own pair under its own stat, which the record already holds. A note would
-     * buy nothing and cost two things: the flush's transaction on every clean
-     * load, and — where the deploy wrote the stat this very second — the stat
-     * itself, which a read in an open second demotes to its length alone
-     * (core/state.h state_stat_from_read). The one thing such a record can lack
-     * is the row's binding, noted below, once. */
-    if (base && state_stat_matches(base, &item->st)) {
-        /* the look stands behind the stat ⟹ disk == the base's pair */
-        cmp_result = workspace_compare_confirmed(row, base);
-
-        /* Where the pair is the row's content, it is the content the verdict
-         * found disk to be, its blob and the stat standing behind it
-         * (workspace_item_t's base_oid and stat) */
-        if (cmp_result == CMP_EQUAL) {
-            item->base_oid = base->base_oid;
-            item->stat = base->stat;
-
-            /* The row's binding, owed with that content to a record dotta never
-             * owned that another row's binding names (core/workspace.h
-             * workspace_unlearned): the stat stands over the row's very blob,
-             * which a read would have confirmed onto it under the row's — a
-             * plaintext blob two profiles share, since a sealed one is sealed
-             * under its own name's binding and never equal across two
-             * (crypto/cipher.h). Its own blob and stat ride, nothing re-derived,
-             * so the learning moves the binding alone and the next load finds
-             * the record the row's. Only here: where Git moved past the base,
-             * the base is no blob of the row's, and the row's binding written
-             * beside it would name one it was never committed under. So a sealed
-             * twin — one plaintext sealed under both bindings, two ids — reads
-             * STALE while its stat stands, apply rewriting identical bytes; once
-             * the stat moves, the slow path decrypts the row's blob and learns
-             * it where a key is in reach, and reads [locked] where none is
-             * (stated). */
-            if (workspace_unlearned(row, base)) {
-                item->confirmation |= DIVERGENCE_CONTENT;
-            }
-        }
-    } else if (unconfirmed && state_stat_matches(unconfirmed, &item->st)) {
-        /* UNCONFIRMED FAST PATH
-         *
-         * The record keeps disk's bytes as no base proves them, under the triple
-         * the look still stands behind, and the history read to the branch's
-         * head held them nowhere at the name — whichever commit of it the row
-         * is read at, so the row is not them (core/workspace.h
-         * workspace_unconfirmed). So the verdict is the one the read that kept
-         * them gave, with nothing loaded, hashed or asked, and nothing noted:
-         * the record holds it, under the row's own binding, so none is owed here
-         * as the base fast path's may be. A node made unreadable since, or a
-         * sealed row with no key in reach, reads so too, as a base whose stat
-         * stands does (stated). */
-        cmp_result = CMP_DIFFERENT;
-    } else {
-        /* SLOW PATH: ours vs theirs, rung by rung in the ladder's order — the
-         * kind, then the length, each off the look with nothing read, then the
-         * bytes (infra/compare.c compare_reference_to_disk asks them so)
-         *
-         * The bytes' strategy, by encryption status:
-         * - Non-encrypted: Hash filesystem file and compare OID directly
-         * - Encrypted: blob_oid is ciphertext hash; must load, decrypt, compare
-         *
-         * Both reads receive the load's look, which bounds a regular file's too:
-         * each takes exactly its length (infra/compare.h), so the stat distilled
-         * from it at CMP_EQUAL stands behind the row's blob's own length. A link's
-         * target is read whole, its size never asked as a length.
-         *
-         * Asymmetry with the base's own read (workspace_compare_base), and it
-         * is the stamp's: row->encrypted is *this* blob's own, made byte-true
-         * at the write boundary (infra/content.h content_capture_file), so the
-         * plaintext arm hashes disk against the id and opens nothing. The base
-         * has no such boundary — no record carries a stamp — so its kind is read
-         * off its own bytes, in the one read that also yields them.
-         *
-         * The sealed arm's entry is the one memoised read another reader in the
-         * run asks back for: apply's deploy takes it from the cache for every
-         * row it writes, diff's renderer for every row it draws (infra/content.h
-         * content_cache_get_from_blob_oid). That is why this arm reads through
-         * the memo where the base question does not: diff alone asks one of those
-         * back, of a conflict it draws.
-         */
-        error_t err = NULL;
-
-        /* The row's own filemode, the kind both reads below are put under: the
-         * ladder's expected kind for the plaintext read, one part of the memo's
-         * key for the sealed one. The fast path needs none — the pair it answers
-         * from carries its own kind — so the mapping is made here rather than
-         * above the fork. */
-        git_filemode_t expected_filemode = gitops_type_filemode(row->type);
-
-        /* The ladder's first rung, asked of the look before anything is read:
-         * another kind than the row's stands (core/workspace.h
-         * workspace_type_occupant), and no byte can change that, so none is read
-         * and no key is asked. The ladder asks the same rung first itself
-         * (infra/compare.c compare_reference_to_disk), but only once it holds
-         * the reference, and a sealed row's reference is a decrypt: asked there,
-         * one node would read [locked] without the key and [type] with it. */
-        if (item->occupant != workspace_type_occupant(row->type)) {
-            cmp_result = CMP_TYPE_DIFF;
-        } else if (base && !git_moved && state_stat_disproves(base, &item->st)) {
-            /* The ladder's second rung, the length, asked of the look too where
-             * Git has not moved past the base, the base then being the row's
-             * own pair: its triple holds the length of the bytes it stands behind
-             * (core/state.h state_stat_disproves), so a regular file of another
-             * length holds other ones — nothing read and no key asked, as Git
-             * reads its index (lib/git/read-cache.c ie_modified). The ladder
-             * asks a buffer's size itself, but an id knows none and a sealed
-             * row's buffer is a decrypt: asked there, one edit would read [locked]
-             * without the key and [modified] with it. So a copy made unreadable,
-             * or a sealed row with no key in reach, whose length moved reads
-             * [modified], never opened, and update's capture then meets the refusal
-             * over the node the load found and stops at the profile (stated).
-             * Where Git moved past the base, its length is no length of the row's
-             * — a copy set by hand to Git's new bytes is clean — so the bytes
-             * are read. */
-            cmp_result = CMP_DIFFERENT;
-        } else if (!row->encrypted) {
-            err = compare_oid_to_disk(
-                &row->blob_oid, filesystem_path, expected_filemode, &item->st,
-                &cmp_result
-            );
-        } else {
-            const buffer_t *expected_content = NULL;
-            err = content_cache_get_from_blob_oid(
-                ws->content_cache, &row->blob_oid, expected_filemode, storage_path,
-                profile, &expected_content
-            );
-
-            if (!err) {
-                err = compare_buffer_to_disk(
-                    expected_content, filesystem_path, expected_filemode, &item->st,
-                    &cmp_result
-                );
-            }
-            /* Note: Don't free expected_content - cache owns it! */
-        }
-
-        if (err) {
-            /* A failed look, not a verdict — the orphan analysis's cause list
-             * (missing key, wrong passphrase, cipher-version skew, I/O error,
-             * missing blob, a copy that shrank between the look and the read)
-             * and the same word. The path is there (the lstat said so); only
-             * the look at its content failed, and a failed look is never fatal
-             * to the load. Written onto the item here, the unstattable arm's
-             * shape: the fault beside the blob bit, the stat valid so the mode
-             * checks below could run, but every consumer reads the fault first
-             * and accumulated path bits would change nothing; the orphan analysis
-             * answers a failed look this way, and one policy beats two. The two
-             * gates below read EQUAL and DIFFERENT, so returning here skips only
-             * what they would have skipped themselves. */
-            item->fault = workspace_error_fault(err);
-            return;
-        }
-
-        /* Slow path found disk == the row's pair: the row's blob and the stat
-         * that stands behind it are the content the verdict found, whatever the
-         * record (workspace_item_t's base_oid and stat). The stat is distilled
-         * from the look here, where the comparison stood: whether its mtime second
-         * had closed is asked of the clock now, never of a later writer's, which
-         * would take for the record's stat a triple that a same-second rewrite
-         * after the read could stand behind (core/state.h state_stat_from_read). */
-        if (cmp_result == CMP_EQUAL) {
-            item->base_oid = row->blob_oid;
-            item->stat = state_stat_from_read(&item->st);
-
-            /* The content half of the item's confirmation, for the flush to write
-             * (workspace_flush) — the claim's half is workspace_analyze_claim's,
-             * below. The content above — the row's blob, the one the look was
-             * found equal to, and the stat behind it — so the next run can
-             * short-circuit via the fast path. A path with no record is noted
-             * like any other: the flush's first observation of it carries the
-             * content, and the observation is this row's. So is a path whose
-             * record is of another kind, the ladder's first rung (core/workspace.h
-             * workspace_type_occupant), never path_type_kind, whose taxonomy
-             * files a link beside the files: that record is a fact about a node
-             * the look found gone — a link the user replaced, a directory where
-             * the row's file now stands — and the flush writes the row's first
-             * observation in its place, the content with it, disk being the row's
-             * leaving that record nothing to decide. Each where this host can
-             * name the look's owner and group, which an observation spells; where
-             * it cannot, the note is dropped (workspace_flush). Never onto the
-             * gone node's record itself: a confirmation there would carry the
-             * ownership stamp dotta earned for that node onto one it never wrote,
-             * where the observation is never owned, and apply adopts it as it
-             * adopts a row with no record (cmds/apply.c).
-             *
-             * Onto a record of this row's kind too, whichever row its binding
-             * names, but one an acknowledgement owes this row (core/workspace.h
-             * workspace_unacknowledged). An encrypted blob opens under one binding
-             * and no other, so a learning of the content writes the binding it
-             * was confirmed under, the row's, with it (workspace_learning): a
-             * record bound to the row keeps its own, and one dotta never owned
-             * takes the row's — on such a record the binding names the row a
-             * load last learned its content under, which its blob opens under
-             * and an absence and an edit ask of it (classify_absent,
-             * core/workspace.h workspace_item_route), and no reassignment reads
-             * one (workspace_reassigned, workspace_unlearned). A record dotta
-             * owns, bound to another row, is the reassignment or the rename an
-             * ownership event moves onto this row: no learning moves it, so it
-             * takes the slow path on every load until apply's acknowledgement
-             * does, the stat above riding that ownership event. */
-            if (!workspace_unacknowledged(row, record)) {
-                item->confirmation |= DIVERGENCE_CONTENT;
-            }
-        } else if (cmp_result == CMP_DIFFERENT && !base && !git_moved) {
-            /* Over no base, disk found none of the row's — no record, or one of
-             * the row's kind that confirmed none, which was never owned
-             * (core/state.h), so the record can take the answer whatever row it
-             * names (workspace_learning) — and the record is owed the bytes'
-             * answer: a blob the row's own branch held at its name, or the bytes
-             * kept unconfirmed at the view's head. The bases' ask completes it
-             * once the join is done, or drops it where no answer can be kept
-             * (workspace_ask_bases). A record of another kind is Git's move
-             * already, the kind's base, and owes no such answer. */
-            item->confirmation |= DIVERGENCE_CONTENT;
-        }
+     * A read that fails is a failed look and no verdict, never fatal to the load:
+     * the path is there, the lstat said so. The fault stands beside the blob
+     * bit alone, as the unstattable arm's does: every consumer reads it first,
+     * so a claim's bits beside it would change nothing. */
+    compare_result_t at_row;
+    error_t err = workspace_compare_row(ws, item, &at_row);
+    if (err) {
+        item->fault = workspace_error_fault(err);
+        return;
     }
 
-    switch (cmp_result) {
+    switch (at_row) {
         case CMP_EQUAL:
             /* Content and type match - no divergence from content comparison.
              * The claim is checked below. */
@@ -1552,7 +1488,7 @@ static void workspace_analyze_file(
              * meet a reused inode. Absence is then classified as the lstat's
              * is, above, and the claim is not asked. */
             item->occupant = FS_OCCUPANT_NONE;
-            item->state = classify_absent(row, record);
+            item->state = classify_absent(row, item->record);
             return;
     }
 
@@ -1568,9 +1504,6 @@ static void workspace_analyze_file(
 
 /**
  * Compare an orphan's copy against its record
- *
- * The file analysis's comparison (workspace_analyze_file), asked of an orphan:
- * filesystem state against what dotta last confirmed there.
  *
  * An orphan asks one question — is disk still what dotta put there? — so prune
  * safety is measured against the record, never against a view blob: Git may have
@@ -2152,7 +2085,7 @@ static int workspace_profile_order(const void *a, const void *b) {
  * bytes' second witness — and keep its answer either way
  *
  * The file items whose analysis found disk's bytes none of the row's where no
- * base stands, and noted the bytes' answer owed (workspace_analyze_file): each
+ * base stands, and noted the bytes' answer owed (workspace_compare_row): each
  * as the entry it would be at its row's name (infra/content.h content_capture_oid),
  * asked of its row's profile's history at its branch's head, the view's — the
  * head the row's revision was found in (core/manifest.h manifest_head,
@@ -3718,7 +3651,7 @@ static void workspace_list(workspace_t *ws) {
  * and an edit ask of the record (classify_absent, core/workspace.h
  * workspace_item_route); a record whose binding names who deployed what — one
  * dotta owns, bound to another row, which an acknowledgement owes the row — is
- * never noted the content (workspace_analyze_file). The mode (DIVERGENCE_MODE)
+ * never noted the content (workspace_compare_row). The mode (DIVERGENCE_MODE)
  * and the owner and group (DIVERGENCE_OWNERSHIP) are the row's claim, written
  * under the binding the record holds: a base a confirmation left under another
  * binding opens under that one alone. Every other column is the one it is written
@@ -3852,7 +3785,7 @@ static error_t workspace_flush(workspace_t *ws) {
              * measured a difference from, or could not read past, stays, whatever
              * it confirmed: its kind is the base both sides of a conflict moved
              * from (core/workspace.h workspace_stale), or the next readable load's
-             * (workspace_analyze_file).
+             * (workspace_compare_row).
              *
              * Its claim is the one the look found, in a capture's words: the
              * mode off the look — a link's none, its column bound NULL — and

@@ -1039,6 +1039,25 @@ static error_t workspace_compare_base(
 }
 
 /**
+ * Merge an edit with the change Git made beside it
+ */
+error_t workspace_merge(
+    content_cache_t *cache, const workspace_item_t *item, content_merge_t *out
+) {
+    CHECK_NULL(item);
+
+    return content_merge_blob(
+        cache,
+        &item->record->base_oid,
+        &item->row->blob_oid,
+        item->filesystem_path,
+        item->storage_path,
+        item->profile,
+        out
+    );
+}
+
+/**
  * The content's half of a row's verdict, where disk is not the row: what the
  * two come to over the node dotta last saw there, and each side's bit
  *
@@ -1089,15 +1108,7 @@ static void workspace_analyze_content(workspace_t *ws, workspace_item_t *item) {
          * version disk merely contains would follow a load at a past commit back
          * to it, and the next apply bring back what the user took out by hand */
         content_merge_t merge;
-        (void) content_merge_blob(
-            ws->content_cache,
-            &record->base_oid,
-            &row->blob_oid,
-            item->filesystem_path,
-            item->storage_path,
-            item->profile,
-            &merge
-        );
+        (void) workspace_merge(ws->content_cache, item, &merge);
         item->merge = merge.result;
         content_merge_free(&merge);
     }
@@ -4320,16 +4331,27 @@ workspace_items_t workspace_displaced_orphans(
 }
 
 /**
- * Mergeable: one version holds the item's edit and the claims Git moved beside it
+ * Mergeable: one version holds the item's edit and what Git moved beside it,
+ * its content and its claims
  *
- * That version is the file as it stands, each claim Git moved set on it and every
- * other left with the edit. Asked by the route alone, of an edit a base of this
- * profile's proves (workspace_item_route), so the record is of the row's own
- * node and holds the claim both sides moved from.
+ * That version is the one text that holds both sides' — the file's own, where
+ * Git changed no byte or its change stands there — with each claim Git moved
+ * set on it and every other left with the edit. Asked by the route alone, of an
+ * edit beside a move of Git's (workspace_item_route).
  */
 static bool workspace_mergeable(const workspace_item_t *item) {
     const manifest_row_t *row = item->row;
     const state_record_t *record = item->record;
+
+    /* The content first: CONFLICT where no text holds both, and where none was
+     * asked for, of another kind of node or another claim's file. So past it
+     * the record is of the row's own node, and holds the claim both sides moved
+     * from */
+    if (item->merge == CMP_MERGE_CONFLICT) return false;
+
+    /* Then the claims, where Git moved one. Where it moved none each stays the
+     * file's, of a file dotta never put there too */
+    if (!(item->divergence & DIVERGENCE_CLAIM_MOVED)) return true;
 
     /* No run here sets the claim beside the edit: no descriptor opens a link,
      * and an owner this host cannot resolve is no id to set */
@@ -4387,8 +4409,8 @@ workspace_route_t workspace_item_route(const workspace_item_t *item) {
     /* An edit: what disk holds that no default gives up — other bytes (CONTENT),
      * or another kind (TYPE). Git's side moves three ways, each its own rung
      * below — the content, the path's profile, a claim — and the rung that finds
-     * its move beside an edit finds both sides moved: a conflict, but for a claim
-     * the edit leaves room for. */
+     * its move beside an edit finds both sides moved: apply's to land where one
+     * version holds both, else a conflict. */
     const divergence_type_t edit = divergence & (DIVERGENCE_CONTENT | DIVERGENCE_TYPE);
 
     /* The content's move first: the bytes a base confirmed or the kind every
@@ -4396,7 +4418,8 @@ workspace_route_t workspace_item_route(const workspace_item_t *item) {
      * hold (STALE). Alone — the user's own claims riding included, since a claim
      * is never an edit — it is apply's to bring. */
     if (divergence & DIVERGENCE_STALE) {
-        return edit ? WORKSPACE_ROUTE_CONFLICT : WORKSPACE_ROUTE_STALE;
+        if (!edit) return WORKSPACE_ROUTE_STALE;
+        return workspace_mergeable(item) ? WORKSPACE_ROUTE_MERGE : WORKSPACE_ROUTE_CONFLICT;
     }
 
     /* A kind mismatch Git did not move is an edit only where a capture commits

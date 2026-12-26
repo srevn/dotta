@@ -13,6 +13,9 @@
  * - DIFF_DOWNSTREAM: old=repo, new=filesystem  — '-' lines are in repo,
  *                    '+' lines are local changes. Use to preview update.
  * - DIFF_BOTH:       Shows both directions with labelled sections.
+ *
+ * Of an edit apply merges with Git's change, `new` is the text that holds both
+ * in each direction: what apply writes, and what update commits after it.
  */
 
 #ifndef DOTTA_CMD_DIFF_H

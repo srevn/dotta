@@ -100,10 +100,11 @@
  *
  * Field of a state_record_t: the (mtime, size, ino) triple captured at the moment
  * dotta confirmed disk content equals record.base_oid, or found it the entry
- * the record keeps unconfirmed (record.disk_oid). If a later live stat matches
- * all three fields, disk still holds those bytes without re-hashing — the same
- * approach Git uses with its index (state_stat_matches) — and where a regular
- * file's size is not the triple's, disk is not record.base_oid, nothing read
+ * the record keeps unconfirmed (record.disk_oid) — or, of a base merged into
+ * what stands there, its length alone. If a later live stat matches all three
+ * fields, disk still holds those bytes without re-hashing — the same approach
+ * Git uses with its index (state_stat_matches) — and where a regular file's size
+ * is not the triple's, disk is not record.base_oid, nothing read
  * (state_stat_disproves).
  *
  * Sentinel: All-zero state means unset — no look stands behind it, so it vouches
@@ -111,7 +112,7 @@
  * mtime == 0 acts as the match's gate: a file with genuine mtime=0 (epoch) simply
  * never benefits from the fast path — correct, just not optimized — and neither
  * does a look whose second had not closed (the Lineage note below). The size is
- * no part of that gate: beside a zero mtime it is still the length the look took,
+ * no part of that gate: beside a zero mtime it is still the length of those bytes,
  * which disproves (state_stat_disproves).
  *
  * Lineage: this is Git's cache_entry stat data serving ce_match_stat, with the
@@ -228,6 +229,19 @@ static inline state_stat_t state_stat_from_write(const struct stat *st) {
 }
 
 /**
+ * Build a stat from the length of a version merged into what stands on disk
+ *
+ * The file holds that version beside changes of its own, so no look stands behind
+ * the version's bytes and none is vouched for: the length alone, as a read in
+ * an open second keeps it, which still tells the file from the version with nothing
+ * read and no key asked wherever the two differ in it (state_stat_disproves).
+ * An empty version's is STATE_STAT_UNSET.
+ */
+static inline state_stat_t state_stat_from_length(size_t length) {
+    return (state_stat_t){ .size = (int64_t) length };
+}
+
+/**
  * The record dotta keeps of a managed path (a path_records row)
  *
  * The row dotta last reconciled this path against — what it deployed, or, when
@@ -249,25 +263,28 @@ static inline state_stat_t state_stat_from_write(const struct stat *st) {
  *     profile never empty, each whole (schema-enforced).
  *   - the content (kind, base_oid): the node the record describes — a regular
  *     file, a link or a directory, in a look's own words (fs_occupant_t) — and
- *     its base, the blob dotta last verified it holds, one both sides held. No
- *     node is executable: the bit is the claim's mode, and Git's filemode the
- *     row's alone. Zero base_oid is no confirmation: a directory holds no bytes
- *     to confirm, its whole confirmed-disk record that it was observed
- *     (schema-enforced), and a file or a link can hold bytes no base proves, or
- *     have been observed and no more.
+ *     its base, the version of the profile's that disk last took in: found standing
+ *     there, put there, or merged into what stands there, and so the one both
+ *     sides' changes since are read from. No node is executable: the bit is the
+ *     claim's mode, and Git's filemode the row's alone. Zero base_oid is no
+ *     confirmation: a directory holds no bytes to confirm, its whole confirmed-disk
+ *     record that it was observed (schema-enforced), and a file or a link can
+ *     hold bytes no base proves, or have been observed and no more.
  *   - the reads (disk_oid, head, stat): how far each side was read for the record,
  *     so that no later load reads as far again — the second kind of column (above).
  *     Disk's is the stat behind its bytes: the base's, from the moment it was
- *     verified; or, where none stands, that of disk_oid, the entry a load found
- *     them to be at the binding's name, sealed as its row's were. The branch's
- *     is the head: how far the history of the binding's branch was read for this
- *     record as it stands, finding nothing that changes it. The record says what
- *     that history was asked: beside disk_oid, whether it held the entry at the
- *     name; on a file or a link dotta owns, its path an orphan's, whether anything
- *     but a deletion took the name (core/profiles.h profile_departures). An answer
- *     that changes the record is written as that change, a base or the retire;
- *     one that read the history whole and changes nothing moves the head, and
- *     the next load reads on from there. So a head is never wrong for being old.
+ *     verified, or its length alone where it was merged into them
+ *     (state_stat_from_length); or, where none stands, that of disk_oid, the
+ *     entry a load found them to be at the binding's name, sealed as its row's
+ *     were. The branch's is the head: how far the history of the binding's branch
+ *     was read for this record as it stands, finding nothing that changes it.
+ *     The record says what that history was asked: beside disk_oid, whether it
+ *     held the entry at the name; on a file or a link dotta owns, its path an
+ *     orphan's, whether anything but a deletion took the name (core/profiles.h
+ *     profile_departures). An answer that changes the record is written as that
+ *     change, a base or the retire; one that read the history whole and changes
+ *     nothing moves the head, and the next load reads on from there. So a head
+ *     is never wrong for being old.
  *   - the claim (mode, owner, group): the claim dotta last saw the path stand
  *     on or put there, and so the base a difference on a claim axis is read from
  *     — disk off it the user's move, the row off it Git's claim still to bring
@@ -281,10 +298,10 @@ static inline state_stat_t state_stat_from_write(const struct stat *st) {
  *     (schema-enforced).
  *
  * Invariants:
- *   - base_oid is non-zero iff this record holds a confirmation that disk content
- *     matched that blob. Beside deployed_at = 0 it is a confirmation, not a
- *     deployment; and deployed_at > 0 on a file or a link implies it, the write
- *     that owned the node having confirmed it (schema-enforced).
+ *   - base_oid is non-zero iff this record holds a confirmation that disk took
+ *     that blob in. Beside deployed_at = 0 it is a confirmation, not a deployment;
+ *     and deployed_at > 0 on a file or a link implies it, the write that owned
+ *     the node having confirmed it (schema-enforced).
  *   - disk_oid is set only where base_oid is zero, on a file or a link dotta
  *     never owned, and never without the head its history was read to
  *     (schema-enforced).
@@ -322,7 +339,7 @@ typedef struct state_record {
 
     /* The content */
     fs_occupant_t kind;       /* The node: REGULAR, SYMLINK or DIRECTORY */
-    git_oid base_oid;         /* The base: a blob both sides held, which disk was found at (zero = none) */
+    git_oid base_oid;         /* The base: the profile's version disk last took in (zero = none) */
 
     /* The reads */
     git_oid disk_oid;         /* Where no base stands: the entry disk's bytes were found to be (zero = none) */
@@ -344,14 +361,14 @@ typedef struct state_record {
  *
  * True iff the record's triple is set, the look is a node of the kind the triple
  * was taken of, and the look's own (mtime, size, ino) are the triple — safety-grade
- * rather than a guess because of the two constructors above: a set triple is
- * born only beside bytes dotta had verified or had itself written — a base, or
- * bytes kept unconfirmed — and only the writes that verify advance it (a learning
- * of the content, an ownership event), so a look that matches it is the same
- * node unwritten since — disk still holds those bytes, with nothing loaded and
- * nothing hashed. A triple that vouches for nothing (mtime 0 — never confirmed,
- * the read-derived constructor's smudge, or a node whose mtime is the epoch)
- * matches no look, which is the slow path by default.
+ * rather than a guess because of the constructors above: a triple with its mtime
+ * set is born only beside bytes dotta had verified or had itself written — a
+ * base, or bytes kept unconfirmed — and only the writes that verify advance it
+ * (a learning of the content, an ownership event), so a look that matches it is
+ * the same node unwritten since — disk still holds those bytes, with nothing
+ * loaded and nothing hashed. A triple that vouches for nothing (mtime 0 — never
+ * confirmed, a length alone, or a node whose mtime is the epoch) matches no look,
+ * which is the slow path by default.
  *
  * The kind is the stat's own: the record's, the node the triple was taken of. A
  * node's kind is fixed for the life of its inode, and the inode is the filesystem's
@@ -364,13 +381,8 @@ typedef struct state_record {
  * and so carries no stat.
  *
  * Whether there is a stat to ask about is the asker's question, not this one's.
- *
- * Readers: core/workspace.c workspace_analyze_file, of the base and of the bytes
- * a load kept unconfirmed (its two fast paths), workspace_compare_base, of the
- * base or an orphan's record, and cmds/diff.c diff_vouched, of the base under a
- * commit's row — the fast paths, which must not disagree about what a stat proves,
- * and cannot: each hands in a record whole, and the triple is never asked under
- * a kind not its own.
+ * The record is handed in whole, so no caller asks the triple under a kind not
+ * its own.
  */
 static inline bool state_stat_matches(const state_record_t *record, const struct stat *st) {
     return record->stat.mtime != 0
@@ -386,27 +398,23 @@ static inline bool state_stat_matches(const state_record_t *record, const struct
  * True iff the record's triple holds a length — its mtime set, or its size beside
  * a zero one, as a look whose second had not closed keeps it — the record and
  * the look are each a regular file, and the look's size is not the triple's. A
- * triple that holds a length was taken of a node that held the record's blob —
- * dotta's own write, or a read that found it (the two constructors above), whatever
- * its second — so its size is the blob's length on disk, and a regular file of
- * another length holds other bytes: a verdict with nothing loaded, nothing hashed
- * and no key asked. Git reads its index the same way (lib/git/read-cache.c
- * ie_modified: a recorded size the look does not share is a modification, the
- * file never read, whatever its second).
+ * triple's length is the blob's own on disk, whichever constructor above took
+ * it — off a node that held the blob, whatever its second, or off the version
+ * itself, merged into one that holds more — so a regular file of another length
+ * holds other bytes: a verdict with nothing loaded, nothing hashed and no key
+ * asked. Git reads its index the same way (lib/git/read-cache.c ie_modified: a
+ * recorded size the look does not share is a modification, the file never read,
+ * whatever its second).
  *
  * One direction only: an equal size proves nothing, which is the match's question
  * above, and an all-zero triple holds no length — none was taken, or an empty
- * file's was in its open second, whose disproof is left to a read of nothing,
- * as Git trusts no recorded size of 0 (ie_modified). A link is never asked: its
- * st_size is the filesystem's to mean (infra/compare.c compare_reference_to_disk),
- * where a regular file's is its bytes. And a regular file's size is that blob's
- * length: every read of one a triple stands behind takes exactly its look's length
+ * version's alone was kept, whose disproof is left to a read, as Git trusts no
+ * recorded size of 0 (ie_modified). A link is never asked: its st_size is the
+ * filesystem's to mean (infra/compare.c compare_reference_to_disk), where a regular
+ * file's is its bytes. And a regular file's size is that blob's length: every
+ * read of one a triple stands behind takes exactly its look's length
  * (sys/filesystem.h fs_read_fd), so no rewrite between the look and the read
  * leaves a length the blob does not have.
- *
- * Readers: core/workspace.c workspace_compare_base, after its kind rung and before
- * its read; and workspace_analyze_file, after its kind rung and before its reads,
- * of a base Git has not moved past. A reader not on this list is a bug.
  */
 static inline bool state_stat_disproves(const state_record_t *record, const struct stat *st) {
     return (record->stat.mtime != 0 || record->stat.size != 0)

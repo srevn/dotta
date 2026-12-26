@@ -14,9 +14,10 @@
  *    avoids expensive blob loading from pack files.
  *
  * 3. The patch (compare_generate_diff): the buffer form's ladder less its size,
- *    and where the bytes differ, libgit2's patch of them printed through the
- *    caller's line callback. It reaches its verdict through the same kind test
- *    and the same judgment as the two above, and hands back that verdict alone.
+ *    and where the bytes differ, the patch of them printed through the caller's
+ *    line callback, as compare_print_patch prints that of any two versions in
+ *    hand. It reaches its verdict through the same kind test and the same judgment
+ *    as the two above, and hands back that verdict alone.
  *
  * 4. The merge (compare_merge): the two versions over the one both were changed
  *    from, all three in hand, so nothing is asked of the disk.
@@ -186,21 +187,14 @@ typedef enum {
  * The buffer form's ladder (compare_buffer_to_disk) over the look the caller
  * took — the mode, the kind off the look, then one read of the bytes it covers,
  * judged — less the size, since a patch needs the bytes a size would answer
- * without. Where they differ, libgit2's patch of the two buffers, both named
- * `path_label`, at libgit2's defaults — three lines of context, no hunk joined
- * — is handed to `print` line by line as libgit2 hands it: the file header once,
- * before the first hunk or the one binary line, then each hunk's header and lines
- * (lib/libgit2/src/libgit2/diff_print.c git_patch_print). A patch made from buffers
- * carries no mode, so it names both sides 100644, and its index line names each
- * by its plaintext's blob id (stated). Every other verdict prints nothing: another
- * kind is the caller's to draw, off the look it holds, and CMP_MISSING is the
- * read's, as the pair's — absence at the look's own moment is the caller's to name.
+ * without. Where they differ, their patch is printed (compare_print_patch). Every
+ * other verdict prints nothing: another kind is the caller's to draw, off the
+ * look it holds, and CMP_MISSING is the read's, as the pair's — absence at the
+ * look's own moment is the caller's to name.
  *
  * The read is bounded by the look: a copy rewritten after it is judged and printed
  * at the look's length, as the pair judges one, and the next run reads it whole
- * (stated). `print`'s non-zero ends the print and comes back as libgit2's generic
- * error (lib/libgit2/src/util/errors.h git_error_set_after_callback_function):
- * a caller that needs why keeps it in its payload.
+ * (stated).
  *
  * @param content The reference's plaintext, e.g. decrypted (must not be NULL)
  * @param disk_path Disk file path (must not be NULL)
@@ -223,6 +217,36 @@ error_t compare_generate_diff(
     git_diff_line_cb print,
     void *payload,
     compare_result_t *result
+);
+
+/**
+ * Print the patch that makes one version of a file the other
+ *
+ * libgit2's, of the two buffers under one name, at its defaults — three lines
+ * of context, no hunk joined — handed to `print` line by line as libgit2 hands
+ * it: the file header once, before the first hunk or the one binary line, then
+ * each hunk's header and lines (lib/libgit2/src/libgit2/diff_print.c
+ * git_patch_print). Two versions that are one print nothing. A patch made from
+ * buffers carries no mode, so it names both sides 100644, and its index line
+ * names each by its plaintext's blob id (stated).
+ *
+ * `print`'s non-zero ends the print and comes back as libgit2's generic error
+ * (lib/libgit2/src/util/errors.h git_error_set_after_callback_function): a caller
+ * that needs why keeps it in its payload.
+ *
+ * @param old_side The version whose lines the patch takes away (must not be NULL)
+ * @param new_side The version whose lines it adds (must not be NULL)
+ * @param path_label The name both sides of the patch carry (must not be NULL)
+ * @param print Handed each line of the patch (must not be NULL)
+ * @param payload Handed to `print` beside each line
+ * @return Error or NULL on success
+ */
+error_t compare_print_patch(
+    const buffer_t *old_side,
+    const buffer_t *new_side,
+    const char *path_label,
+    git_diff_line_cb print,
+    void *payload
 );
 
 /**

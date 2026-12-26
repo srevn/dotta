@@ -260,14 +260,21 @@ static const char *diff_status_line(
                    : "not confirmed by dotta (update --force <path> keeps disk's)";
 
         case WORKSPACE_ROUTE_MERGE: {
-            /* An edit, and claims Git moved that it leaves room for: apply sets
-             * them and keeps the edit, which is update's to commit after. The
-             * act names the axes apply changes, Git's alone, one the user moved
-             * staying with the edit; downstream lists the edit */
+            /* An edit, and a move of Git's it leaves room for: apply lands that
+             * and keeps the edit, which is update's to commit after; downstream
+             * lists the edit */
             if (direction == DIFF_DOWNSTREAM) {
                 return "changed in Git and on disk (would be committed by update after apply)";
             }
 
+            /* Git's text, with any claim it moved beside it, unnamed as beside
+             * any text apply brings (STALE, above) */
+            if (item->merge == CMP_MERGE_BOTH) {
+                return "changed in Git and on disk (would be merged by apply)";
+            }
+
+            /* Claims alone: the axes apply changes, Git's, one the user moved
+             * staying with the edit */
             const divergence_type_t moved =
                 item->divergence & workspace_claims_moved(item->row, item->record);
 
@@ -472,6 +479,45 @@ static int diff_print_patch_cb(
 }
 
 /**
+ * Print the patch of an edit apply merges with Git's change, each direction to
+ * the text that holds both
+ *
+ * From disk upstream, so Git's change alone, which is what apply writes there;
+ * from the row downstream, the edit alone, which is what update commits once it
+ * has. Drawn from the row to disk or back, as any other row is, either would
+ * show the other side's change being removed.
+ *
+ * @param item A listed item, of the route MERGE and contents that merge (must
+ *             not be NULL)
+ * @param cache Content cache (must not be NULL)
+ * @param direction The direction listing it
+ * @param print Handed each line of the patch (must not be NULL)
+ * @param payload Handed to `print` beside each line
+ * @return Error or NULL on success; an edit that meets Git's change by now is one
+ */
+static error_t diff_merge_patch(
+    const workspace_item_t *item, content_cache_t *cache, diff_direction_t direction,
+    git_diff_line_cb print, void *payload
+) {
+    content_merge_t merge;
+    error_t err = workspace_merge(cache, item, &merge);
+    if (!err && merge.result == CMP_MERGE_CONFLICT) {
+        err = error_create(
+            ERR_CONFLICT, "Changed on disk while diff ran, where Git changed it too"
+        );
+    }
+    if (!err) {
+        err = compare_print_patch(
+            direction == DIFF_UPSTREAM ? &merge.ours : &merge.theirs, &merge.merged,
+            item->storage_path, print, payload
+        );
+    }
+    content_merge_free(&merge);
+
+    return err;
+}
+
+/**
  * Print a listed row's entry: its header, and the body it draws
  *
  * Says what the workspace analysis settled; nothing is re-analyzed. The item's
@@ -512,9 +558,11 @@ static void diff_print_item(
         return;
     }
 
-    /* And upstream only one apply would bring: an edit it keeps differs from
-     * the row, and a hunk here would show it being removed */
-    if (direction == DIFF_UPSTREAM && workspace_item_route(item) == WORKSPACE_ROUTE_MERGE) {
+    /* And upstream only one apply would bring: beside a claim alone it changes
+     * no byte of an edit, and a hunk here would show the edit being removed */
+    const workspace_route_t route = workspace_item_route(item);
+    if (direction == DIFF_UPSTREAM && route == WORKSPACE_ROUTE_MERGE &&
+        item->merge != CMP_MERGE_BOTH) {
         return;
     }
 
@@ -556,6 +604,10 @@ static void diff_print_item(
     } else if (occupant == FS_OCCUPANT_NONE) {
         /* Gone since the load: the look says what compare's read would */
         result = CMP_MISSING;
+    } else if (route == WORKSPACE_ROUTE_MERGE && item->merge == CMP_MERGE_BOTH) {
+        /* Drawn from the merge's own texts, never the row against disk */
+        result = CMP_DIFFERENT;
+        err = diff_merge_patch(item, cache, direction, diff_print_patch_cb, out);
     } else {
         const buffer_t *content = NULL;
         err = content_cache_get_from_blob_oid(
@@ -790,11 +842,11 @@ static int diff_write_patch(
  * Write a listed row's patch for a program: diff_print_item's twin
  *
  * The rows the screen draws a patch for, by its tests: a byte or kind bit, an
- * edit apply keeps drawn downstream alone, then the row's own kind at the load's
- * look, then the render's own look at its moment, as the screen takes it. A row
- * the load could not look at carries no bit and is said on the report's stream
- * in its status line's words — a difference nobody has ruled out, which a program
- * must not read as none — as is a render's look that failed.
+ * edit beside a claim alone drawn downstream alone, then the row's own kind at
+ * the load's look, then the render's own look at its moment, as the screen takes
+ * it. A row the load could not look at carries no bit and is said on the report's
+ * stream in its status line's words — a difference nobody has ruled out, which
+ * a program must not read as none — as is a render's look that failed.
  *
  * @param item A listed item (must not be NULL)
  * @param line Its status line for the direction listing it (must not be NULL)
@@ -816,27 +868,42 @@ static int diff_write_item(
     if (!(item->divergence & (DIVERGENCE_CONTENT | DIVERGENCE_STALE | DIVERGENCE_TYPE))) {
         return 0;
     }
-    if (direction == DIFF_UPSTREAM && workspace_item_route(item) == WORKSPACE_ROUTE_MERGE) {
+
+    const workspace_route_t route = workspace_item_route(item);
+    if (direction == DIFF_UPSTREAM && route == WORKSPACE_ROUTE_MERGE &&
+        item->merge != CMP_MERGE_BOTH) {
         return 0;
     }
     if (item->occupant != workspace_type_occupant(row->type)) return 0;
 
     struct stat st;
+    error_t err = NULL;
+    int failed = 0;
+
     const fs_occupant_t occupant = fs_lstat_occupant(item->filesystem_path, &st);
     if (occupant == FS_OCCUPANT_UNKNOWN) {
-        error_t err = error_errno(errno, "Failed to stat '%s'", item->filesystem_path);
+        err = error_errno(errno, "Failed to stat '%s'", item->filesystem_path);
+    } else if (occupant == FS_OCCUPANT_NONE) {
+        return 0;
+    } else if (route == WORKSPACE_ROUTE_MERGE && item->merge == CMP_MERGE_BOTH) {
+        err = diff_merge_patch(item, cache, direction, diff_write_line_cb, &failed);
+    } else {
+        return diff_write_patch(
+            row, &st, cache,
+            direction == DIFF_UPSTREAM ? CMP_DIR_UPSTREAM : CMP_DIR_DOWNSTREAM, out
+        );
+    }
+
+    /* A failed look or read is the row's alone; a failed write's errno says more
+     * than the error libgit2 made of it (diff_write_patch) */
+    if (err && !failed) {
         output_warning(
             out, OUTPUT_NORMAL, "No patch for '%s': %s",
-            row->storage_path, error_message(err)
+            row->storage_path, error_message(error_root(err))
         );
-        return 0;
     }
-    if (occupant == FS_OCCUPANT_NONE) return 0;
 
-    return diff_write_patch(
-        row, &st, cache, direction == DIFF_UPSTREAM ? CMP_DIR_UPSTREAM : CMP_DIR_DOWNSTREAM,
-        out
-    );
+    return failed;
 }
 
 /**

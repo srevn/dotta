@@ -1189,12 +1189,13 @@ static error_t check_ownership(
     const deploy_options_t *opts, string_array_t *warnings, deploy_verdict_t *verdict,
     deploy_skip_t *skip
 ) {
-    /* Nothing to set: the node that stands has the pair already, or an edit keeps
-     * its own, and a run that could not give either needs no root to leave it
-     * there. A written node is new, so its pair is set whatever the kernel gives
-     * it. */
-    if (verdict->content == DEPLOY_CONTENT_DISK &&
-        !(verdict->item->divergence & verdict->claims & DIVERGENCE_OWNERSHIP)) {
+    /* Nothing of the row's to set: an edit keeps its own pair, or the node that
+     * stands has the row's already, and a run that could not give either needs
+     * no root to leave it there. Any other node is new, so the row's pair is
+     * set whatever the kernel gives it. */
+    if (!(verdict->claims & DIVERGENCE_OWNERSHIP) ||
+        (verdict->content == DEPLOY_CONTENT_DISK &&
+        !(verdict->item->divergence & DIVERGENCE_OWNERSHIP))) {
         return NULL;
     }
 
@@ -1413,13 +1414,15 @@ error_t deploy_preflight(
 
             if (!opts->force && item->state == WORKSPACE_STATE_DEPLOYED &&
                 workspace_item_route(item) == WORKSPACE_ROUTE_MERGE) {
-                /* An edit stands, and one version holds it beside the claims
-                 * Git moved: those are set, on that node, and an axis that differs
-                 * by the user's move alone stays with the edit, none of the row's.
-                 * Nothing but the node will do, so one the run may not hold is
-                 * FOREIGN. */
+                /* An edit stands, and one version holds it beside what Git moved:
+                 * the text the two make, or the file as it stands where a claim
+                 * alone is Git's to bring. Such a claim is set on either, and
+                 * an axis that differs by the user's move alone stays with the
+                 * edit, none of the row's. Nothing but the node will do, so one
+                 * the run may not hold is FOREIGN. */
                 if (holdable(path, &item->st)) {
-                    verdict.content = DEPLOY_CONTENT_DISK;
+                    verdict.content = item->merge == CMP_MERGE_BOTH
+                        ? DEPLOY_CONTENT_MERGE : DEPLOY_CONTENT_DISK;
                     verdict.claims &=
                         ~item->divergence | workspace_claims_moved(item->row, item->record);
                 } else {
@@ -1447,11 +1450,12 @@ error_t deploy_preflight(
              * over the path, a directory created or put where a squatter stood
              * — whether or not something is already at the path, so one question
              * covers them all, and it is never about the path itself (the landing);
-             * a claim set in place lands none and overwrites nothing, and is
-             * asked neither this nor the two below. A row the workspace could
-             * not settle is asked too, and skipped on its own account only when
-             * the landing had nothing to say (the leftover, below). */
-            if (skip.reason == DEPLOY_SKIP_NONE && verdict.content == DEPLOY_CONTENT_ROW) {
+             * a claim set in place lands none, and is not asked. The two below
+             * are what the row's content would overwrite: a merge keeps the edit,
+             * and is asked neither. A row the workspace could not settle is asked
+             * the landing too, and skipped on its own account only when the landing
+             * had nothing to say (the leftover, below). */
+            if (skip.reason == DEPLOY_SKIP_NONE && verdict.content != DEPLOY_CONTENT_DISK) {
                 check_landing(ws, verdicts, path, &skip);
             }
 
@@ -2107,13 +2111,68 @@ static error_t clear_copies(deploy_run_t *run, const char *path) {
 }
 
 /**
+ * Land an edit and the change Git made beside it, one text in the file's place
+ *
+ * @param run Run context (must not be NULL)
+ * @param v Verdict for the row, its content a merge (must not be NULL; borrowed,
+ *          read-only)
+ * @param out_stat The length of the row's content, which the file holds beside
+ *          the edit (must not be NULL; written on success alone)
+ * @return Error or NULL on success; the file stands as it was under an error
+ */
+static error_t deploy_merge(
+    deploy_run_t *run, const deploy_verdict_t *v, state_stat_t *out_stat
+) {
+    const manifest_row_t *file = v->item->row;
+
+    /* The text, made of the file as it stands now: the write goes over whatever
+     * stands there, so a line a hook added since the load is merged with the
+     * rest, where the load's own text would drop it unsaid. One that meets Git's
+     * change leaves no text to write, which is this row's failure */
+    content_merge_t merge;
+    error_t err = workspace_merge(run->cache, v->item, &merge);
+    if (!err && merge.result == CMP_MERGE_CONFLICT) {
+        err = error_create(
+            ERR_CONFLICT, "Changed on disk since the preview, where Git changed it too"
+        );
+    }
+
+    /* Then the way to it, as any write's (deploy_file) */
+    if (!err) err = ensure_parents(run, file->filesystem_path);
+
+    /* Then the write, over the regular file just read, so nothing in its way is
+     * left to clear. The node is new, and what the landing does not change of
+     * its claim is given to it off that read's own look: the mode, so one a hook
+     * closed since the load is not opened again, and the pair an edit keeps. A
+     * pair the row and disk agree on is the row's all the same, whose group is
+     * the creation's where the claim names none: the file's own may be none of
+     * the run's to give */
+    if (!err) {
+        err = fs_write_file_raw(
+            file->filesystem_path, (const unsigned char *) merge.merged.data,
+            merge.merged.size,
+            v->item->divergence & v->claims & DIVERGENCE_MODE
+                ? file->mode : merge.st.st_mode & 0777,
+            v->claims & DIVERGENCE_OWNERSHIP ? v->uid : merge.st.st_uid,
+            v->claims & DIVERGENCE_OWNERSHIP ? v->gid : merge.st.st_gid,
+            NULL
+        );
+    }
+    if (!err) *out_stat = state_stat_from_length(merge.theirs.size);
+    content_merge_free(&merge);
+
+    return err;
+}
+
+/**
  * Deploy a single view row to its filesystem path.
  *
  * Mechanism only: the verdict says what stands at the path, what stands there
  * once this is done and what the landing applies. Where the content stands, its
- * claim alone is set. Else the row is written — its content first, then the way
- * to it (the missing parents created, the landing held where it refuses), then
- * its node created whole beside the path, then the directory in its way cleared,
+ * claim alone is set, and where it is an edit's and Git's in one, the act is
+ * deploy_merge's. Else the row is written — its content first, then the way to
+ * it (the missing parents created, the landing held where it refuses), then its
+ * node created whole beside the path, then the directory in its way cleared,
  * the copies its clearance vouched for before it (clear_copies), then the node
  * published over the path (sys/filesystem.h fs_temp_t). Nothing here looks at
  * the disk to decide anything; a path the world has moved under since preflight
@@ -2136,10 +2195,11 @@ static error_t clear_copies(deploy_run_t *run, const char *path) {
  *          workspace's view, read-only for deploy)
  * @param out_stat The stat behind the content this leaves at the path, in the
  *          record's vocabulary (must not be NULL): the load's, where the content
- *          stood, UNSET for an edit; the written descriptor's fstat
- *          (state_stat_from_write — taken before the rename that publishes it,
- *          so it describes exactly the bytes this run wrote); the entry default
- *          at a link. UNSET on every error return
+ *          stood, UNSET for an edit; the row's length alone, where the two were
+ *          merged; the written descriptor's fstat (state_stat_from_write — taken
+ *          before the rename that publishes it, so it describes exactly the bytes
+ *          this run wrote); the entry default at a link. UNSET on every error
+ *          return
  * @return Error or NULL on success
  */
 static error_t deploy_file(
@@ -2164,6 +2224,7 @@ static error_t deploy_file(
         if (!err) *out_stat = v->item->stat;
         return err;
     }
+    if (v->content == DEPLOY_CONTENT_MERGE) return deploy_merge(run, v, out_stat);
 
     /* Its content first, whichever kind it is: a row whose content cannot be
      * read creates nothing on its way and removes nothing in it. Read as the

@@ -24,10 +24,12 @@
  *   sit between preflight and execute; nothing looks again across it, and nothing
  *   pretends to: the mechanisms refuse what a verdict no longer describes
  *   (O_NOFOLLOW, EISDIR, EEXIST, ENOTEMPTY) and the refusal is that row's outcome,
- *   not the run's end. The one unlink of dotta's node is the mechanism that cannot
- *   tell: whatever non-directory the world put in the node's place by then —
- *   across the prompt, a hook — goes as the node did, one node all the same,
- *   and a directory there refuses it. The same stance as core/cleanup
+ *   not the run's end. A merge reads the file it writes over, as it stands by
+ *   then, and compares it with nothing the load saw (core/deploy.c deploy_merge).
+ *   The one unlink of dotta's node is the mechanism that cannot tell: whatever
+ *   non-directory the world put in the node's place by then — across the prompt,
+ *   a hook — goes as the node did, one node all the same, and a directory there
+ *   refuses it. The same stance as core/cleanup
  * - One element type per phase: the plan buckets borrowed items and authors
  *   nothing; preflight authors the fates — a verdict or a skip, carrying everything
  *   decided about the row; execute authors the outcomes — one per verdict, landed
@@ -82,12 +84,13 @@
  *   granted, since a hold reaches the directory through a descriptor opened for
  *   reading — and preflight predicts no modes
  * - Metadata is reproduced, not negotiated: every landing applies the row's mode
- *   and resolved ownership through the node's own descriptor, a write's before
- *   its first byte, so no byte ever stands with the wrong owner. A claim that
- *   differs alone, or that Git moved beside an edit it leaves room for, is set
- *   on the node that stands, and nothing is written for it (deploy_content_t).
- *   On a mount that keeps no owner or mode of its own the kernel answers success
- *   and changes nothing, so the difference reads again at every load (stated)
+ *   and resolved ownership, but what stays with an edit (deploy_verdict_t's
+ *   claims), through the node's own descriptor, a write's before its first byte,
+ *   so no byte ever stands with the wrong owner. A claim that differs alone, or
+ *   that alone is Git's to bring beside an edit, is set on the node that stands,
+ *   and nothing is written for it (deploy_content_t). On a mount that keeps no
+ *   owner or mode of its own the kernel answers success and changes nothing, so
+ *   the difference reads again at every load (stated)
  * - Silent: outcomes travel in the receipt — a row's failure among them, its
  *   cause on the outcome; the nodes and copies the run removed; the holds the
  *   run took, and each the release could not let go — verdicts and skips in the
@@ -124,11 +127,12 @@ typedef struct {
 /**
  * What stands at the path once the row has landed — decided once, at preflight
  *
- * The content, and never the claim: the row's, written whole through the parent,
- * or what stands there already, on the node that stays — the row's too, or an
- * edit beside a claim Git moved (core/workspace.h WORKSPACE_ROUTE_MERGE). A
- * directory's whole content is its kind, so one standing at its row is DISK and
- * anything else there ROW.
+ * The content, and never the claim: the row's, written whole through the parent;
+ * what stands there already, on the node that stays; or the two in one text,
+ * written as the row's is. An edit apply keeps (core/workspace.h
+ * WORKSPACE_ROUTE_MERGE) is one of the last two: DISK where a claim alone is
+ * Git's to bring, MERGE where a change of the text is. A directory's whole content
+ * is its kind, so one standing at its row is DISK and anything else there ROW.
  *
  * A node holds one claim under however many names a hard link gives it. Two rows
  * on one node whose claims differ are therefore set by turns, each run undoing
@@ -138,7 +142,8 @@ typedef struct {
  */
 typedef enum {
     DEPLOY_CONTENT_ROW,   /* The row's, written whole: a new entry lands */
-    DEPLOY_CONTENT_DISK   /* What stands there: its claim alone is set, in place */
+    DEPLOY_CONTENT_DISK,  /* What stands there: its claim alone is set, in place */
+    DEPLOY_CONTENT_MERGE  /* An edit and the row's change in one text, a file's alone: a new entry lands */
 } deploy_content_t;
 
 /**
@@ -171,18 +176,21 @@ typedef enum {
  * The decided facts are exactly the ones not on the row: the occupant, the content,
  * the claims and the ownership. An axis of the claims stands as the row's once
  * it has landed, set by the landing or found so: beside the item's divergence
- * they say what the landing changes, and an axis left out is one the record does
- * not take the row's word on (core/workspace.h workspace_anchor, workspace_learn):
- * an owner this host cannot resolve, Git's to bring still, or a claim the user
- * alone moved, which stays with the edit. The ownership is the claim's pair as
- * this host's ids (resolve_deployment_ownership), where the landing sets one;
- * -1 leaves the half that stands and never says why — the claim names no group,
- * the pair stands already, it is left out — so what stands is asked of the claims
- * alone. The mode the landing applies is the row's, read there — total for every
- * kind that carries one (check_ownership carries the rationale). What the row's
- * way needs beyond its path is the run's, never a verdict's (deploy_preflight_t):
- * the ancestors it may create, dotta's node above it, the copies beneath it —
- * each found again by the act whose way meets it.
+ * they say what the landing changes. An axis left out is an owner this host cannot
+ * resolve, Git's to bring still, which the record takes no word of
+ * (core/workspace.h workspace_anchor, workspace_learn), or a claim the user alone
+ * moved, which stays with the edit, the record's word of it the row's already.
+ * The ownership is the claim's pair as this host's ids
+ * (resolve_deployment_ownership), where the landing sets one; -1 leaves the half
+ * that stands and never says why — the claim names no group, the pair stands
+ * already, it is left out — so what stands is asked of the claims alone. The
+ * mode the landing applies is the row's, read there — total for every kind that
+ * carries one (check_ownership carries the rationale). A merge lands a new node,
+ * where nothing stands to be left, so its act gives it what the claims leave
+ * with the edit, off the file it reads (core/deploy.c deploy_merge). What the
+ * row's way needs beyond its path is the run's, never a verdict's
+ * (deploy_preflight_t): the ancestors it may create, dotta's node above it, the
+ * copies beneath it — each found again by the act whose way meets it.
  */
 typedef struct {
     const workspace_item_t *item;    /* Borrowed (workspace lifetime), never NULL; the row is item->row */
@@ -231,6 +239,7 @@ typedef enum {
     DEPLOY_CONVERGE_NONE,     /* What stood there stays, and nothing of it is set */
     DEPLOY_CONVERGE_CREATE,   /* Nothing stood at the path */
     DEPLOY_CONVERGE_FIX,      /* What stood there stays, its claim set in place */
+    DEPLOY_CONVERGE_MERGE,    /* What stood there stays, the row's change in it: a file's alone */
     DEPLOY_CONVERGE_REPLACE   /* What stood there gave way to the row's own node */
 } deploy_convergence_t;
 
@@ -242,6 +251,8 @@ static inline deploy_convergence_t deploy_convergence(const deploy_verdict_t *v)
             return DEPLOY_CONVERGE_REPLACE;
         case DEPLOY_CONTENT_DISK:
             return v->item->divergence & v->claims ? DEPLOY_CONVERGE_FIX : DEPLOY_CONVERGE_NONE;
+        case DEPLOY_CONTENT_MERGE:
+            return DEPLOY_CONVERGE_MERGE;
     }
 
     CHECK_ARG(false, "a content no enumerator names");
@@ -403,12 +414,13 @@ static inline deploy_clearance_t deploy_clearance(const workspace_item_t *item) 
  * for reading, which only a run that may hold the node can do — its owner, or
  * root, its read granted (core/deploy.c holdable). A file that holds the row's
  * content already is written whole where the run may not hold it, a rename needing
- * nothing of the node it replaces: so no row is refused by both, and FOREIGN
- * stands beside PERMISSION. OWNERSHIP ranks last of all, an incapacity behind
- * the consent reasons, because it is the row's rung and not the path's: the
- * ownership is resolved for a row every other rung passed (a skipped row can
- * neither warn nor fail strict_ownership — deploy_preflight's invariant), so
- * the question is never asked of a row another reason already holds, and its
+ * nothing of the node it replaces. Only an edit merged with Git's change is asked
+ * both, a write that keeps the owner it finds, and the node first: whose the
+ * edit is outranks where it would land. OWNERSHIP ranks last of all, an incapacity
+ * behind the consent reasons, because it is the row's rung and not the path's:
+ * the ownership is resolved for a row every other rung passed (a skipped row
+ * can neither warn nor fail strict_ownership — deploy_preflight's invariant),
+ * so the question is never asked of a row another reason already holds, and its
  * place in the order is the place the decision takes. Save where it names an
  * ancestor: a pending directory row on the way that this run skipped for its
  * pair, nothing standing there as the run will find it, is the ancestry rung's
@@ -460,8 +472,8 @@ static inline deploy_clearance_t deploy_clearance(const workspace_item_t *item) 
 typedef enum {
     DEPLOY_SKIP_NONE = 0,     /* Not skipped — the row has a verdict */
     DEPLOY_SKIP_ANCESTOR,     /* A non-directory squats an ancestor this run does not converge */
+    DEPLOY_SKIP_FOREIGN,      /* The directory or the edit that must stay is another's, or denies the run the read */
     DEPLOY_SKIP_PERMISSION,   /* The landing's bits deny the run: an ancestor not ours, or none reachable */
-    DEPLOY_SKIP_FOREIGN,      /* The node that must stay is another's, or its bits deny the run the read */
     DEPLOY_SKIP_OCCUPIED,     /* A directory holding what no landing may remove stands at the path */
     DEPLOY_SKIP_TYPE,         /* A different kind of path stands where the row lands (--force) */
     DEPLOY_SKIP_CONTENT,      /* Disk holds content dotta did not put there (--force) */
@@ -762,16 +774,19 @@ typedef struct {
  * workspace_item_t's stat), which a chmod and a chown leave as it was. Where
  * that one is a length alone, the file written in the very second of the load,
  * a mode that denies its owner the read leaves nothing to vouch for the content:
- * the path reads [unreadable] until a load under sudo (stated).
+ * the path reads [unreadable] until a load under sudo (stated). A merge's is
+ * the row's content's length alone (state_stat_from_length), the file holding
+ * the edit beside it.
  *
  * UNSET where the act authored no stat — the executor's fact, not a consumer's
  * re-derivation: a symlink is created by path (symlink(2) opens no descriptor
  * to describe, and readlink is its whole re-verification), and a directory's
  * write is fchmod/fchown through its own descriptor, whose record carries no
  * triple at all. The record phase passes the triple blind: an ownership event
- * writes UNSET as no stat (core/workspace.h workspace_anchor). An edit that stays
- * is UNSET too, none of its bytes being the row's, and is no such event: its
- * record keeps the base and the stat it had (core/workspace.h workspace_learn).
+ * writes UNSET as no stat (core/workspace.h workspace_anchor). An edit a claim
+ * alone was set beside is UNSET too, the act having taken no content in, and is
+ * no such event: its record keeps the base and the stat it had (core/workspace.h
+ * workspace_learn).
  *
  * The error is the failed bucket's tail — the row's own cause, verbatim (ENOSPC,
  * a blob that would not load, an ancestor this run did not converge or create)
@@ -786,7 +801,7 @@ typedef struct {
  */
 typedef struct {
     const deploy_verdict_t *verdict;   /* Borrowed (the preflight's lifetime) */
-    state_stat_t stat;                 /* The write's stat; UNSET where it authored none */
+    state_stat_t stat;                 /* The row's content's there; UNSET where it authored none */
     error_t error;                     /* The failed bucket's cause; NULL elsewhere (borrowed) */
 } deploy_outcome_t;
 
@@ -1066,23 +1081,25 @@ static inline bool deploy_plan_is_empty(const deploy_plan_t *plan) {
  * - Landing — the write must be able to land. Every write goes through the *parent*
  *   — a temp file or a link renamed over the target, a mkdir — so the path's
  *   own permissions are never the question. A row whose content stands there
- *   already, or an edit that stays (Content, below), lands no new entry and asks
- *   no landing, only whether the run may hold the node and set its claim there
- *   (DEPLOY_CONTENT_DISK): a directory or an edit it may not is FOREIGN, the
- *   landing's twin, and any other file it may not, or a link, which no descriptor
- *   opens, is written whole. The question goes to the nearest present ancestor
- *   alone: everything absent beneath it is created by this run at a working mode
- *   and cannot refuse. A deployable directory row there is dotta's and never
- *   refuses, and neither does a claimed directory the run may hold — its owner's
- *   or root's to change, its read granted (holdable_directory); any other
- *   directory's bits must not deny the run a new entry (fs_denied) or the row
- *   is skipped (PERMISSION) — what refuses every identity there denies the run
- *   nothing, and is the write's to meet; a non-directory squatter at a path no
- *   row claims skips it too (ANCESTOR — the claimed ones were the ancestry rung's).
- *   Ancestors are not items, so the landing is probed fresh: what stands there,
- *   the bits it grants a new entry and, where the run would hold it, the read
- *   the hold opens it with; the mechanism (ensure_parents) asks the same questions
- *   of the same ancestor, so this predicts the run rather than modelling it.
+ *   already, or an edit a claim alone is set beside (Content, below), lands no
+ *   new entry and asks no landing, only whether the run may hold the node and
+ *   set its claim there (DEPLOY_CONTENT_DISK): a directory or an edit it may
+ *   not is FOREIGN, the landing's twin, and any other file it may not, or a link,
+ *   which no descriptor opens, is written whole. An edit merged with Git's change
+ *   (DEPLOY_CONTENT_MERGE) is asked both. The question goes to the nearest present
+ *   ancestor alone: everything absent beneath it is created by this run at a
+ *   working mode and cannot refuse. A deployable directory row there is dotta's
+ *   and never refuses, and neither does a claimed directory the run may hold —
+ *   its owner's or root's to change, its read granted (holdable_directory); any
+ *   other directory's bits must not deny the run a new entry (fs_denied) or the
+ *   row is skipped (PERMISSION) — what refuses every identity there denies the
+ *   run nothing, and is the write's to meet; a non-directory squatter at a path
+ *   no row claims skips it too (ANCESTOR — the claimed ones were the ancestry
+ *   rung's). Ancestors are not items, so the landing is probed fresh: what stands
+ *   there, the bits it grants a new entry and, where the run would hold it, the
+ *   read the hold opens it with; the mechanism (ensure_parents) asks the same
+ *   questions of the same ancestor, so this predicts the run rather than modelling
+ *   it.
  * - Type — the occupant the workspace's look found at the planned path, both
  *   kinds (workspace_item_t.occupant; a row planned beneath a squatter this run
  *   replaces is absent, and asked nothing). A different kind at the path — a
@@ -1105,10 +1122,10 @@ static inline bool deploy_plan_is_empty(const deploy_plan_t *plan) {
  * - Content — the workspace's divergence verdict, the only authority for a fact
  *   no lstat can settle. Skipped unless --force (CONTENT; STALE without CONTENT
  *   never skips: disk holds no change the row lacks, so the overwrite loses
- *   nothing), but for an edit one version holds beside the claims Git moved
- *   (core/workspace.h WORKSPACE_ROUTE_MERGE): it stays, those claims set on it,
- *   and --force overwrites it as it does any other; mode, ownership and encryption
- *   divergence never skip.
+ *   nothing), but for an edit one version holds beside what Git moved
+ *   (core/workspace.h WORKSPACE_ROUTE_MERGE): it stays, Git's text merged into
+ *   it and Git's claims set on it, each where Git moved it, and --force overwrites
+ *   it as it does any other; mode, ownership and encryption divergence never skip.
  * - Ownership — the row's rung, last, asked of a row every path rung passed and
  *   the one rung a row planned absent takes: the pair the landing applies
  *   (resolve_deployment_ownership: the row's claim resolved on this host, half
@@ -1116,12 +1133,13 @@ static inline bool deploy_plan_is_empty(const deploy_plan_t *plan) {
  *   names none, on every run, core/metadata.h metadata_ownership), and whether
  *   this run may set it (identity_may_chown) — a pair that is not the invoker's
  *   to set is skipped (OWNERSHIP), the incapacity sudo lifts. A landing that
- *   sets no pair asks neither: the node that stands has it already, or an edit
- *   keeps its own. The mode the landing applies is the row's, total by build,
- *   and is not decided here. Under strict_ownership an owner or group this system
- *   does not know is an error, returned here — before the prompt, never mid-run;
- *   otherwise it is a warning and no change. A skipped row is not consulted, so
- *   it can neither warn nor fail strict_ownership.
+ *   sets no pair of the row's asks neither: the node that stands has it already,
+ *   or an edit keeps its own. The mode the landing applies is the row's, total
+ *   by build, or the one the edit keeps, and is not decided here. Under
+ *   strict_ownership an owner or group this system does not know is an error,
+ *   returned here — before the prompt, never mid-run; otherwise it is a warning
+ *   and no change. A skipped row is not consulted, so it can neither warn nor
+ *   fail strict_ownership.
  *
  * And one fate per node of the plan, decided in the same walk before the first
  * row that sorts after it — after its parent's fate, a prefix of its own path,
@@ -1222,12 +1240,12 @@ error_t deploy_preflight(
  *
  * A file whose claim alone is set reads nothing, asks no key and lands no entry.
  * Any other file or link row's act runs in the order a failure must stop it:
- * its content read, the way to it created — dotta's node on it replaced first —
- * its node created whole beside its path, what stands in its way cleared — the
- * copies its clearance vouched for, deepest first, then the directory they stood
- * in — the node published — so a row whose content cannot be read creates nothing
- * on its way and replaces no node there, and one whose node cannot be created
- * removes nothing at its path.
+ * its content read, or merged with the file that stands, the way to it created
+ * — dotta's node on it replaced first — its node created whole beside its path,
+ * what stands in its way cleared — the copies its clearance vouched for, deepest
+ * first, then the directory they stood in — the node published — so a row whose
+ * content cannot be read creates nothing on its way and replaces no node there,
+ * and one whose node cannot be created removes nothing at its path.
  *
  * Missing parents are the mechanics of landing a planned path, created top-down
  * as part of its write: a directory the view claims (any profile, in scope or
@@ -1300,8 +1318,8 @@ error_t deploy_preflight(
  *
  * View rows are self-contained (blob_oid, type, storage path), and the content
  * cache reads every one — a link's bytes as its target, a file's decrypted where
- * sealed (infra/content.h). The record (path_records, observations) is the caller's
- * to write, after deployment succeeds.
+ * sealed (infra/content.h) — and for a merge the record's base. The record
+ * (path_records, observations) is the caller's to write, after deployment succeeds.
  *
  * @param arena Arena the receipt, its arrays and the run's holds live in (must
  *        not be NULL; the verdicts' own, or one they outlive)

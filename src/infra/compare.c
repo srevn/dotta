@@ -285,21 +285,20 @@ error_t compare_oid_to_disk(
 }
 
 /**
- * Print the patch from one side to the other through the caller's callback
- *
- * libgit2's patch of two buffers under one name, at its defaults — three lines
- * of context, no hunk joined (lib/libgit2/src/libgit2/diff_xdiff.c git_xdiff_init,
- * handed no options) — printed whole and freed before this returns: the patch
- * borrows both buffers for its lines, so the copy it was made from is wiped after
- * it is gone (compare_generate_diff). An empty side is content, handed as "": a
- * NULL side is an absence to libgit2, which would print the patch of an addition
- * or a deletion, and a buffer's zero state carries no data (base/buffer.h) —
- * judge answers the same state for itself.
+ * Print the patch that makes one version of a file the other
  */
-static error_t compare_print_patch(
+error_t compare_print_patch(
     const buffer_t *old_side, const buffer_t *new_side, const char *path_label,
     git_diff_line_cb print, void *payload
 ) {
+    CHECK_NULL(old_side);
+    CHECK_NULL(new_side);
+    CHECK_NULL(path_label);
+    CHECK_NULL(print);
+
+    /* An empty side is content, handed as "": a NULL side is an absence to libgit2,
+     * which would print the patch of an addition or a deletion, and a buffer's
+     * zero state carries no data (base/buffer.h) */
     git_patch *patch = NULL;
     int rc = git_patch_from_buffers(
         &patch, old_side->data ? old_side->data : "", old_side->size, path_label,
@@ -309,6 +308,8 @@ static error_t compare_print_patch(
         return error_git(rc, "Cannot compare the two versions of '%s'", path_label);
     }
 
+    /* Printed whole and freed here: the patch borrows both buffers for its lines,
+     * and a caller wipes what it handed in once this returns */
     rc = git_patch_print(patch, print, payload);
     error_t err = rc < 0 ? error_git(rc, "Cannot print the patch of '%s'", path_label) : NULL;
     git_patch_free(patch);

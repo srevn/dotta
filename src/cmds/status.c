@@ -978,9 +978,9 @@ static void status_print_workspace(
      * the view holds (core/workspace.c classify_absent), so it is here and not
      * among the deletions above, the [stale] its record gives it beside
      * [undeployed] saying why (workspace_item_line), and the line says that why
-     * alone, the act being the header's. An edit beside a claim Git moved (the
-     * route's MERGE), which the header's apply, taken for the whole of the act,
-     * would seem to overwrite. And a mode or an owner changed over another
+     * alone, the act being the header's. An edit apply keeps beside Git's change
+     * (the route's MERGE), which the header's apply, taken for the whole of the
+     * act, would seem to overwrite. And a mode or an owner changed over another
      * profile's copy, which that apply undoes. Every other row is the header's. */
     if (partition->undeployed.count > 0) {
         output_list_t *list = output_list_create(

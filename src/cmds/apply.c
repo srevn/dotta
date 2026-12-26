@@ -915,8 +915,9 @@ static void apply_print_claims(output_t *out, const deploy_verdict_t *v) {
  * output: the verdicts are the run's decisions, and nothing else is asked or done.
  *
  * Each row's verb is its verdict's (deploy_convergence): created where nothing
- * stood, fixed where what stood stays and its claim alone is set, replaced where
- * it gave way — a file's created and replaced said as one, deployed: the content
+ * stood, fixed where what stood stays and its claim alone is set, merged where
+ * an edit stays and Git's change is written into it, replaced where what stood
+ * gave way — a file's created and replaced said as one, deployed: the row's content
  * is written. A directory's replace is the one destructive deploy verb, counted
  * on its own line and coloured the way cleanup colours a removal, the squatters
  * whose bytes Git may lack counted beneath it: the user's node, or dotta's own
@@ -926,15 +927,15 @@ static void apply_print_claims(output_t *out, const deploy_verdict_t *v) {
  * overwrites local content iff something stands at its path
  * (deploy_occupant_present — a row planned absent beneath a replaced squatter
  * is a write into an empty tree, its item a look nobody took) and its item carries
- * the conflict bits (deploy_content_conflicts, CONTENT | TYPE) — reachable in a
- * verdict only under --force, so the yellow line is the counterweight of a run
- * that asks nothing. At verbose the paths are listed under their count, capped
- * the way every preview list is — one list, the glyph carrying the overwrite
- * split: a yellow bullet on exactly the rows the yellow line counted, cyan on
- * the rest (apply_print_paths's idiom — the glyph says which count the path belongs
- * to), and the replaced directories' list the discard split alike. The ancestors
- * the run may create on the way are not here: they are the mechanics of landing
- * a planned path, and the receipt names the ones it created.
+ * the conflict bits (deploy_content_conflicts, CONTENT | TYPE) — reachable in
+ * one only under --force, so the yellow line is the counterweight of a run that
+ * asks nothing. At verbose the paths are listed under their count, capped the
+ * way every preview list is — one list, the glyph carrying the overwrite split:
+ * a yellow bullet on exactly the rows the yellow line counted, cyan on the rest
+ * (apply_print_paths's idiom — the glyph says which count the path belongs to),
+ * and the replaced directories' list the discard split alike. The ancestors the
+ * run may create on the way are not here: they are the mechanics of landing a
+ * planned path, and the receipt names the ones it created.
  *
  * Dotta's nodes the run replaces (deploy_preflight_t's replaces) are the third
  * destructive count, after the directories', named by their state's word as status
@@ -971,13 +972,14 @@ static void apply_print_deploy_preview(
     const workspace_items_t *nodes = &verdicts->replaces;
     const workspace_items_t *copies = &verdicts->clears;
 
-    size_t deployed_files = 0; size_t fixed_files = 0;
+    size_t deployed_files = 0; size_t merged_files = 0; size_t fixed_files = 0;
 
     for (size_t i = 0; i < files->count; i++) {
         switch (deploy_convergence(&files->entries[i])) {
             case DEPLOY_CONVERGE_NONE:    break;
             case DEPLOY_CONVERGE_CREATE:
             case DEPLOY_CONVERGE_REPLACE: deployed_files++; break;
+            case DEPLOY_CONVERGE_MERGE:   merged_files++; break;
             case DEPLOY_CONVERGE_FIX:     fixed_files++; break;
         }
     }
@@ -986,7 +988,8 @@ static void apply_print_deploy_preview(
 
     for (size_t i = 0; i < dirs->count; i++) {
         switch (deploy_convergence(&dirs->entries[i])) {
-            case DEPLOY_CONVERGE_NONE:    break;
+            case DEPLOY_CONVERGE_NONE:
+            case DEPLOY_CONVERGE_MERGE:   break;
             case DEPLOY_CONVERGE_CREATE:  created_dirs++; break;
             case DEPLOY_CONVERGE_FIX:     fixed_dirs++; break;
             case DEPLOY_CONVERGE_REPLACE: replaced_dirs++; break;
@@ -995,7 +998,8 @@ static void apply_print_deploy_preview(
 
     if (files->count + dirs->count == 0) return;
 
-    if (deployed_files + fixed_files + created_dirs + fixed_dirs + replaced_dirs > 0) {
+    if (deployed_files + merged_files + fixed_files + created_dirs + fixed_dirs +
+        replaced_dirs > 0) {
         output_section(out, OUTPUT_NORMAL, "Deployment");
     } else {
         /* No row the run changes, so no section: the caveats below stand alone */
@@ -1056,6 +1060,47 @@ static void apply_print_deploy_preview(
         if (deployed_files > LIST_LIMIT) {
             output_print(
                 out, OUTPUT_VERBOSE, "    ... and %zu more\n", deployed_files - LIST_LIMIT
+            );
+        }
+    }
+
+    if (merged_files > 0) {
+        output_print(
+            out, OUTPUT_NORMAL, "  {green}%zu{reset} file%s will be merged with %s local changes\n",
+            merged_files, merged_files == 1 ? "" : "s", merged_files == 1 ? "its" : "their"
+        );
+
+        size_t changes = 0;
+        for (size_t i = 0; i < files->count; i++) {
+            const deploy_verdict_t *v = &files->entries[i];
+
+            if (v->content != DEPLOY_CONTENT_MERGE) continue;
+
+            if (v->item->divergence & v->claims) changes++;
+        }
+        if (changes > 0) {
+            output_print(
+                out, OUTPUT_NORMAL, "  {cyan}%zu{reset} of them change%s mode or ownership\n",
+                changes, changes == 1 ? "s" : ""
+            );
+        }
+
+        size_t shown = 0;
+        for (size_t i = 0; i < files->count && shown < LIST_LIMIT; i++) {
+            const deploy_verdict_t *v = &files->entries[i];
+
+            if (v->content != DEPLOY_CONTENT_MERGE) continue;
+
+            shown++;
+            output_print(
+                out, OUTPUT_VERBOSE, "    {cyan}•{reset} %s", v->item->filesystem_path
+            );
+            apply_print_claims(out, v);
+            output_endline(out, OUTPUT_VERBOSE);
+        }
+        if (merged_files > LIST_LIMIT) {
+            output_print(
+                out, OUTPUT_VERBOSE, "    ... and %zu more\n", merged_files - LIST_LIMIT
             );
         }
     }
@@ -1494,8 +1539,9 @@ static size_t apply_print_withheld(
  * construction, adding nothing of its own.
  *
  * Categories (each semantically distinct), the sections' and the counts' alike:
- * - deployed / fixed: the plan's files, written whole, or their claim alone set
- *   on the file that stood (green)
+ * - deployed / merged / fixed: the plan's files, written whole, written as one
+ *   text with the edit that stood there, or their claim alone set on the file
+ *   that stood (green)
  * - created / fixed / replaced: the plan's directories, by the same verdict —
  *   one line each, so the squatter a replace cleared is named at every verbosity
  *   (green; the replaced count yellow, as cleanup colours a removal). Created
@@ -1596,6 +1642,23 @@ static void apply_print_deploy_receipt(
             );
         }
         output_print(out, OUTPUT_VERBOSE, ")\n");
+    }
+
+    size_t merged_files = 0;
+    for (size_t i = 0; i < receipt->deployed.count; i++) {
+        const deploy_verdict_t *v = receipt->deployed.entries[i].verdict;
+
+        if (deploy_convergence(v) != DEPLOY_CONVERGE_MERGE) continue;
+        if (merged_files++ == 0) {
+            output_section(out, OUTPUT_VERBOSE, "Merged files");
+        }
+
+        output_print(
+            out, OUTPUT_VERBOSE, "  {green}✓{reset} %s",
+            v->item->filesystem_path
+        );
+        apply_print_claims(out, v);
+        output_endline(out, OUTPUT_VERBOSE);
     }
 
     size_t fixed_files = 0;
@@ -1801,13 +1864,14 @@ static void apply_print_deploy_summary(
 ) {
     /* The verbs, folded off the carried-out fates as the preview folds them off
      * the verdicts (apply_print_deploy_preview) */
-    size_t deployed_files = 0; size_t fixed_files = 0;
+    size_t deployed_files = 0; size_t merged_files = 0; size_t fixed_files = 0;
 
     for (size_t i = 0; i < receipt->deployed.count; i++) {
         switch (deploy_convergence(receipt->deployed.entries[i].verdict)) {
             case DEPLOY_CONVERGE_NONE:    break;
             case DEPLOY_CONVERGE_CREATE:
             case DEPLOY_CONVERGE_REPLACE: deployed_files++; break;
+            case DEPLOY_CONVERGE_MERGE:   merged_files++; break;
             case DEPLOY_CONVERGE_FIX:     fixed_files++; break;
         }
     }
@@ -1816,7 +1880,8 @@ static void apply_print_deploy_summary(
 
     for (size_t i = 0; i < receipt->converged.count; i++) {
         switch (deploy_convergence(receipt->converged.entries[i].verdict)) {
-            case DEPLOY_CONVERGE_NONE:    break;
+            case DEPLOY_CONVERGE_NONE:
+            case DEPLOY_CONVERGE_MERGE:   break;
             case DEPLOY_CONVERGE_CREATE:  created_dirs++; break;
             case DEPLOY_CONVERGE_FIX:     fixed_dirs++; break;
             case DEPLOY_CONVERGE_REPLACE: replaced_dirs++; break;
@@ -1824,8 +1889,8 @@ static void apply_print_deploy_summary(
     }
 
     if (verdicts->files.count + verdicts->directories.count + verdicts->skipped.count > 0 &&
-        deployed_files + fixed_files + created_dirs + fixed_dirs + replaced_dirs == 0 &&
-        receipt->failed.count == 0) {
+        deployed_files + merged_files + fixed_files + created_dirs + fixed_dirs +
+        replaced_dirs == 0 && receipt->failed.count == 0) {
         output_summary(out, OUTPUT_NORMAL, "Nothing was deployed");
         return;
     }
@@ -1834,6 +1899,13 @@ static void apply_print_deploy_summary(
         output_success(
             out, OUTPUT_NORMAL, "Deployed {green}%zu{reset} file%s",
             deployed_files, deployed_files == 1 ? "" : "s"
+        );
+    }
+
+    if (merged_files > 0) {
+        output_success(
+            out, OUTPUT_NORMAL, "Merged {green}%zu{reset} file%s",
+            merged_files, merged_files == 1 ? "" : "s"
         );
     }
 
@@ -2627,12 +2699,12 @@ static void apply_print_cleanup_refused(
  * What apply hands its hooks: every path the decided run changes on disk, once
  *
  * Every row the run lands — a directory it creates, converges or puts where a
- * squatter stood, a file or a link it writes, a file whose claim alone it sets
- * — and the claimed directories it creates on their way; every orphan it removes
- * — dotta's node above rows, replaced by their directory, its copies beneath a
- * blob row, cleared, and the prunes. Built before the pre-hook and handed unchanged
- * to the post-hook, as remove's is (cmds/remove.c remove_hook_paths), so a run
- * that fails part-way hands paths it did not change.
+ * squatter stood, a file or a link it writes, a file it merges with its edit or
+ * whose claim alone it sets — and the claimed directories it creates on their
+ * way; every orphan it removes — dotta's node above rows, replaced by their
+ * directory, its copies beneath a blob row, cleared, and the prunes. Built before
+ * the pre-hook and handed unchanged to the post-hook, as remove's is (cmds/remove.c
+ * remove_hook_paths), so a run that fails part-way hands paths it did not change.
  *
  * A copy a clearance's walk met twice, its directory changing under it, is handed
  * twice (core/deploy.h deploy_preflight_t). A row the run can set nothing of is
@@ -2698,7 +2770,8 @@ static string_array_t apply_hook_paths(
  *
  * A run removes what its previews say is replaced, cleared or pruned. What it
  * takes unforced, landing and removing alike, holds no change Git lacks as the
- * load found it, so the question is for the path that goes, and a landing leaves
+ * load found it — but for an edit it merges, whose every change is in the file
+ * it writes — so the question is for the path that goes, and a landing leaves
  * its path standing. It names the run whole, its landings too, since a no leaves
  * all of it undone.
  */
@@ -2713,13 +2786,14 @@ static output_answer_t apply_ask(
     }
 
     const deploy_verdicts_t *files = &deploy_verdicts->files;
-    size_t deploy_count = 0; size_t fix_count = 0;
+    size_t deploy_count = 0; size_t merge_count = 0; size_t fix_count = 0;
 
     for (size_t i = 0; i < files->count; i++) {
         switch (deploy_convergence(&files->entries[i])) {
             case DEPLOY_CONVERGE_NONE:    break;
             case DEPLOY_CONVERGE_CREATE:
             case DEPLOY_CONVERGE_REPLACE: deploy_count++; break;
+            case DEPLOY_CONVERGE_MERGE:   merge_count++; break;
             case DEPLOY_CONVERGE_FIX:     fix_count++; break;
         }
     }
@@ -2732,7 +2806,8 @@ static output_answer_t apply_ask(
 
     for (size_t i = 0; i < dirs->count; i++) {
         switch (deploy_convergence(&dirs->entries[i])) {
-            case DEPLOY_CONVERGE_NONE:    break;
+            case DEPLOY_CONVERGE_NONE:
+            case DEPLOY_CONVERGE_MERGE:   break;
             case DEPLOY_CONVERGE_CREATE:
             case DEPLOY_CONVERGE_FIX:     converge_count++; break;
             case DEPLOY_CONVERGE_REPLACE: replace_dir_count++; break;
@@ -2758,6 +2833,12 @@ static output_answer_t apply_ask(
         string_array_pushf(
             &parts, "deploy %zu file%s",
             deploy_count, deploy_count == 1 ? "" : "s"
+        );
+    }
+    if (merge_count > 0) {
+        string_array_pushf(
+            &parts, "merge %zu file%s",
+            merge_count, merge_count == 1 ? "" : "s"
         );
     }
     if (fix_count > 0) {
@@ -2841,15 +2922,16 @@ static output_answer_t apply_ask(
  * Non-fatal to the command, as add's record phase is (cmds/add.c add_write_record):
  * the run's writes on disk stand either way, the receipt and the exit code say
  * what landed there, and the next apply reads it back — a deployed file clean
- * and adopted, a pruned orphan's record reclaimed and a cleared copy's alike, a
- * released one released again, a fixed claim learned by the flush — all but a
- * directory the run created, which the next load observes, where it can name
- * its owner and group, and never owns (capture is a directory's ownership event,
- * and a look never is), and a node the run replaced, whose record the next load
- * releases, another kind standing there, while a row beneath it the run did not
- * land keeps the record written through the node and reads [deleted] where that
- * record names its profile and confirmed the content the row holds, as a kill
- * before the phase leaves it. The caller renders the fate.
+ * and adopted, a merged one the user's edit, Git's change found in it, a pruned
+ * orphan's record reclaimed and a cleared copy's alike, a released one released
+ * again, a fixed claim learned by the flush — all but a directory the run created,
+ * which the next load observes, where it can name its owner and group, and never
+ * owns (capture is a directory's ownership event, and a look never is), and a
+ * node the run replaced, whose record the next load releases, another kind standing
+ * there, while a row beneath it the run did not land keeps the record written
+ * through the node and reads [deleted] where that record names its profile and
+ * confirmed the content the row holds, as a kill before the phase leaves it.
+ * The caller renders the fate.
  *
  * @param ctx Dispatch context (must not be NULL; writes the state it holds, in
  *            the run's transaction)
@@ -2993,6 +3075,11 @@ static error_t apply_write_record(
      *                             a link is created by path, no descriptor exists
      *                             to describe it, and readlink is its whole
      *                             re-verification
+     *   deployed, an edit merged  an ownership event of the row's version, which
+     *                             the file took in: the blob beside its length
+     *                             alone, the file holding the edit too
+     *                             (core/state.h state_stat_from_length), and
+     *                             the row's claim whole
      *   deployed, an edit kept    a learning of the claims Git moved, never an
      *                             ownership event: the act took no version in,
      *                             so the base, its stat and the stamp stay the
@@ -3056,17 +3143,36 @@ static error_t apply_write_record(
             (*acknowledged)++;
         }
 
-        /* The edit stays, and what was set beside it is learned, as a directory's
-         * fix is below */
-        if (o->verdict->content == DEPLOY_CONTENT_DISK && deploy_content_conflicts(item)) {
-            err = workspace_learn(
-                ws, item, workspace_claims_moved(item->row, item->record) & o->verdict->claims
-            );
-            if (err) goto cleanup;
-            continue;
-        }
+        switch (o->verdict->content) {
+            case DEPLOY_CONTENT_ROW:
+                err = workspace_anchor(ws, item, o->stat, o->verdict->claims, now);
+                break;
 
-        err = workspace_anchor(ws, item, o->stat, o->verdict->claims, now);
+            case DEPLOY_CONTENT_DISK:
+                /* An edit stays, and what was set beside it is learned, as a
+                 * directory's fix is below; the row's content is adopted with
+                 * the claim set on it */
+                if (deploy_content_conflicts(item)) {
+                    err = workspace_learn(
+                        ws, item,
+                        workspace_claims_moved(item->row, item->record) & o->verdict->claims
+                    );
+                } else {
+                    err = workspace_anchor(ws, item, o->stat, o->verdict->claims, now);
+                }
+                break;
+
+            case DEPLOY_CONTENT_MERGE:
+                /* Both axes, never the verdict's: one it leaves with the edit
+                 * is one Git did not move, so the record's word there is the
+                 * row's already. Named by none, an owner or a group the row claims
+                 * would read as Git's to bring at the next load, and a second
+                 * plain apply would undo the user's */
+                err = workspace_anchor(
+                    ws, item, o->stat, DIVERGENCE_MODE | DIVERGENCE_OWNERSHIP, now
+                );
+                break;
+        }
         if (err) goto cleanup;
     }
 
@@ -3793,10 +3899,10 @@ error_t cmd_apply(const dotta_ctx_t *ctx, const cmd_apply_options_t *opts) {
     /* How many planned paths Git's side holds otherwise than what dotta last
      * saw or left, and disk does not hold already — a file's bytes, kind or claim,
      * a directory's kind or claim. [stale] alone the plan brings like any other
-     * divergence, and beside [modified] the claim the edit leaves room for; any
-     * other there preflight reports, a conflict or bytes no base proves, as its
-     * skip label says (apply_route_label). Released files are covered by the
-     * orphan-prune summary below.
+     * divergence, and beside [modified] what one version holds with the edit;
+     * any other there preflight reports, a conflict or bytes no base proves, as
+     * its skip label says (apply_route_label). Released files are covered by
+     * the orphan-prune summary below.
      *
      * The item's fact and not the plan's — the plan says what the run does, the
      * item says why — so the plan's pending items are walked once more, each

@@ -2112,10 +2112,10 @@ const args_command_t spec_update = {
         "\n"
         "Conflicts and Unconfirmed Paths:\n"
         "  A plain update skips the files 'dotta status' lists under these\n"
-        "  headings, and any other edited file whose profile changed too.\n"
-        "  --force commits them as they are on disk, the way 'apply --force'\n"
-        "  takes the profile's version instead. With no path it takes all of\n"
-        "  them, so name the files to commit.\n",
+        "  headings, and any other edited file that lacks its profile's\n"
+        "  change. --force commits them as they are on disk, the way\n"
+        "  'apply --force' takes the profile's version instead. With no path\n"
+        "  it takes all of them, so name the files to commit.\n",
     .examples     =
         "  %s update                             # Every modified path\n"
         "  %s update ~/.bashrc                   # Specific file\n"

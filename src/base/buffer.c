@@ -124,21 +124,15 @@ void buffer_append(buffer_t *buf, const void *data, size_t len) {
     }
     CHECK_NULL(data);
 
-    /* Save offset if data points into this buffer */
-    const char *src = data;
-    size_t src_offset = 0;
-    bool self_ref = buf->data && src >= buf->data
-        && src < buf->data + buf->capacity;
-    if (self_ref) {
-        src_offset = (size_t) (src - buf->data);
-    }
+    /* Save offset if data points into this buffer: a growth moves its bytes.
+     * Compared as addresses, where one ahead of the block wraps past any capacity:
+     * a relational test between pointers into two objects says nothing. */
+    const uintptr_t src_offset = (uintptr_t) data - (uintptr_t) buf->data;
+    const bool self_ref = src_offset < buf->capacity;
 
     buffer_grow(buf, len);
 
-    if (self_ref) {
-        src = buf->data + src_offset;
-    }
-
+    const char *src = self_ref ? buf->data + src_offset : data;
     memmove(buf->data + buf->size, src, len);
     buf->size += len;
     buf->data[buf->size] = '\0';

@@ -368,14 +368,17 @@ static const char *diff_status_line(
  *
  * @param out Output context (must not be NULL)
  * @param row The row listed (must not be NULL)
+ * @param from The profile it is reassigned from, named before its own, or NULL
  * @param line Its status line (must not be NULL)
  */
-static void diff_print_header(output_t *out, const manifest_row_t *row, const char *line) {
+static void diff_print_header(
+    output_t *out, const manifest_row_t *row, const char *from, const char *line
+) {
     output_gap(out, OUTPUT_NORMAL);
 
     output_print(
-        out, OUTPUT_NORMAL, "{dim}# Profile:{reset} %s\n",
-        row->profile
+        out, OUTPUT_NORMAL, "{dim}# Profile:{reset} %s%s%s\n",
+        from ? from : "", from ? " → " : "", row->profile
     );
     output_print(
         out, OUTPUT_NORMAL, "{dim}# Path:{reset}    %s%s\n",
@@ -649,7 +652,12 @@ static void diff_print_item(
 
     const manifest_row_t *row = item->row;
 
-    diff_print_header(out, row, line);
+    /* Whose copy a reassigned row holds, beside whose it is now, as status and
+     * apply list one (core/workspace.h workspace_reassigned) */
+    diff_print_header(
+        out, row, workspace_reassigned(row, item->record, item->occupant)
+            ? item->record->profile : NULL, line
+    );
 
     /* Only a difference of bytes or of kind has something to render: the copy's
      * own edit, a move of Git's to other bytes or another kind that disk does
@@ -1198,7 +1206,7 @@ static int diff_print_header_cb(
     const diff_header_t *header = payload;
 
     if (line->origin == GIT_DIFF_LINE_FILE_HDR) {
-        diff_print_header(header->out, header->row, header->line);
+        diff_print_header(header->out, header->row, NULL, header->line);
     }
 
     return diff_print_patch_cb(delta, hunk, line, header->out);
@@ -1399,15 +1407,15 @@ static error_t diff_print_view(
              * answering every row after the first */
             switch (workspace_code_fault(error_code(err))) {
                 case WORKSPACE_FAULT_LOCKED:
-                    diff_print_header(out, row, "locked");
+                    diff_print_header(out, row, NULL, "locked");
                     break;
 
                 case WORKSPACE_FAULT_UNREADABLE:
-                    diff_print_header(out, row, "cannot be read");
+                    diff_print_header(out, row, NULL, "cannot be read");
                     break;
 
                 case WORKSPACE_FAULT_UNVERIFIED:
-                    diff_print_header(out, row, "could not be verified");
+                    diff_print_header(out, row, NULL, "could not be verified");
                     break;
 
                 case WORKSPACE_FAULT_NONE:
@@ -1440,7 +1448,7 @@ static error_t diff_print_view(
                  * clause: a record that confirmed a later blob than the commit's
                  * still says the user had the file */
                 diff_print_header(
-                    out, row, workspace_row_base(row, record)
+                    out, row, NULL, workspace_row_base(row, record)
                         ? "deleted locally (file missing)"
                         : "not deployed (file missing)"
                 );
@@ -1448,7 +1456,7 @@ static error_t diff_print_view(
 
             case CMP_TYPE_DIFF:
                 /* Both kinds, off the look that found another */
-                diff_print_header(out, row, "type changed locally");
+                diff_print_header(out, row, NULL, "type changed locally");
                 diff_print_mismatch(out, mode, &st);
                 break;
         }

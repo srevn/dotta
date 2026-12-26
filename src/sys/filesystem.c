@@ -778,96 +778,12 @@ error_t fs_create_dir_with_ownership(
      * factories, a stat's permission bits): a caller that hands more is broken. */
     CHECK_ARG(mode <= 0777, "a mode past 0777");
 
-    /* Whether the directory below is this call's own creation: one it created
-     * and cannot attribute is removed, one it opened stands as found. */
-    bool created = false;
+    /* What stands is met by the mkdir's own refusal, so nothing is asked of the
+     * path first */
+    error_t err = fs_create_dir_exclusive(path, mode, uid, gid);
+    if (!err || error_code(err) != ERR_EXISTS) return err;
 
-    /* Try to open existing directory first (eliminates TOCTOU race)
-     * SECURITY: This open-first pattern prevents race conditions where a directory
-     * is checked, then deleted/replaced before we operate on it. By attempting
-     * to open first, we either get a valid fd or a clear error. O_NOFOLLOW prevents
-     * symlink substitution attacks - if an attacker replaces the directory with
-     * a symlink, open() fails with ELOOP instead of following. */
-    int dirfd = fs_open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW, 0);
-    if (dirfd >= 0) {
-        /* Directory exists - update ownership and mode atomically */
-        goto apply_metadata;
-    }
-
-    /* Directory doesn't exist - verify it's actually missing */
-    if (errno != ENOENT && errno != ENOTDIR) {
-        /* Unexpected error (permission denied, etc.) */
-        return error_errno(errno, "Failed to open directory '%s'", path);
-    }
-
-    /* Create directory with restrictive initial mode for security
-     * SECURITY: Start with 0700 to prevent unauthorized access during setup,
-     * then atomically set final mode via fchmod() on the file descriptor. */
-    if (fs_mkdir(path, 0700) < 0) {
-        if (errno == EEXIST) {
-            /* Race condition: directory created concurrently, open it directly */
-            dirfd = fs_open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW, 0);
-            if (dirfd < 0) {
-                return error_errno(
-                    errno, "Directory '%s' created but cannot open", path
-                );
-            }
-            goto apply_metadata;
-        }
-        return error_errno(errno, "Failed to create directory '%s'", path);
-    }
-    created = true;
-
-    /* Open newly created directory for atomic operations
-     * SECURITY: O_NOFOLLOW closes the TOCTOU window - if an attacker replaced
-     * the directory with a symlink between mkdir() and open(), this fails safely
-     * with ELOOP instead of applying ownership to the symlink target. */
-    dirfd = fs_open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW, 0);
-    if (dirfd < 0) {
-        return error_errno(
-            errno, "Failed to open newly created directory '%s'", path
-        );
-    }
-
-apply_metadata:
-    /* Apply ownership atomically via file descriptor
-     * SECURITY: Using fchown() on the file descriptor ensures atomicity. The
-     * ownership is applied to the directory we have open, not to whatever might
-     * be at 'path' if a race condition occurred.
-     *
-     * A refusal here or at the mode below removes a directory this call created
-     * (fs_create_dir_exclusive's rule: what it could not create as claimed it
-     * did not create, and the next run meets the same absent path rather than a
-     * directory of the wrong owner that no later run converges — empty by
-     * construction, so the rmdir cannot fail on content). One it opened stands
-     * as it was found, save the owner a landed fchown gave it before the mode
-     * refused. */
-    if (uid != (uid_t) -1 || gid != (gid_t) -1) {
-        if (fs_fchown(dirfd, uid, gid) < 0) {
-            int saved_errno = errno;
-            close(dirfd);
-            if (created) (void) fs_rmdir(path);
-            return error_errno(
-                saved_errno, "Failed to set ownership on '%s'", path
-            );
-        }
-    }
-
-    /* Apply final mode atomically via file descriptor
-     * SECURITY: fchmod() ensures the mode is set on the directory we have open.
-     * This is the final step - after this completes, the directory has the exact
-     * ownership and permissions requested, with no security windows. */
-    if (fs_fchmod(dirfd, mode) < 0) {
-        int saved_errno = errno;
-        close(dirfd);
-        if (created) (void) fs_rmdir(path);
-        return error_errno(
-            saved_errno, "Failed to set mode on '%s'", path
-        );
-    }
-
-    close(dirfd);
-    return NULL;
+    return fs_set_ownership(path, FS_OCCUPANT_DIRECTORY, mode, uid, gid);
 }
 
 error_t fs_create_dir_exclusive(
@@ -961,8 +877,14 @@ error_t fs_set_dir_mode(const char *path, mode_t mode) {
     return err;
 }
 
-error_t fs_set_file_ownership(const char *path, mode_t mode, uid_t uid, gid_t gid) {
+error_t fs_set_ownership(
+    const char *path, fs_occupant_t kind, mode_t mode, uid_t uid, gid_t gid
+) {
     CHECK_NULL(path);
+    CHECK_ARG(
+        kind == FS_OCCUPANT_REGULAR || kind == FS_OCCUPANT_DIRECTORY,
+        "a mode and an owner set in place on neither a file nor a directory"
+    );
 
     /* A mode is at most 0777 by every producer's rule (the sheet's parse, the
      * factories, a stat's permission bits), or none: a caller that hands more
@@ -974,11 +896,11 @@ error_t fs_set_file_ownership(const char *path, mode_t mode, uid_t uid, gid_t gi
     int fd = fs_open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0);
     if (fd < 0) return error_errno(errno, "Failed to open '%s'", path);
 
-    /* A regular file's or nothing's: no flag of open(2) refuses a directory opened
-     * for reading, and a file's mode would shut one.
+    /* That kind's or nothing's: a file's mode would shut a directory, which opens
+     * for reading as a file does.
      *
      * SECURITY: the bits both modes grant first, then the pair, then the mode.
-     * The file is not empty, as a write's temporary is: the pair set first would
+     * The node is in use, as a write's temporary is not: the pair set first would
      * give the new group what the old mode granted, and the mode first the old
      * group what the new one grants. A mode left is the one the new group is to
      * have, so the pair moves alone. Each refusal is worded before the close
@@ -987,8 +909,11 @@ error_t fs_set_file_ownership(const char *path, mode_t mode, uid_t uid, gid_t gi
     error_t err = NULL;
     if (fstat(fd, &st) < 0) {
         err = error_errno(errno, "Failed to stat '%s'", path);
-    } else if (!S_ISREG(st.st_mode)) {
-        err = error_create(ERR_FS, "'%s' is not a regular file", path);
+    } else if (kind == FS_OCCUPANT_DIRECTORY ? !S_ISDIR(st.st_mode) : !S_ISREG(st.st_mode)) {
+        err = error_create(
+            ERR_FS, "'%s' is not a %s", path,
+            kind == FS_OCCUPANT_DIRECTORY ? "directory" : "regular file"
+        );
     } else if (mode != (mode_t) -1 && fs_fchmod(fd, st.st_mode & mode) < 0) {
         err = error_errno(errno, "Failed to set mode on '%s'", path);
     } else if ((uid != (uid_t) -1 || gid != (gid_t) -1) && fs_fchown(fd, uid, gid) < 0) {

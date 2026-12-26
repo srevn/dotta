@@ -479,33 +479,11 @@ error_t fs_create_dir(const char *path, bool parents);
 error_t fs_create_dir_with_mode(const char *path, mode_t mode, bool parents);
 
 /**
- * Create directory with specific mode and ownership (atomic, idempotent)
+ * Create a directory with a mode and an owner, or set both on the one that stands
  *
- * Ensures a directory exists with exact permissions and ownership. This function
- * atomically sets ownership and mode using file descriptor operations (fchown +
- * fchmod), eliminating any security window where the directory has incorrect
- * attributes.
- *
- * Atomic sequence:
- * 1. Create directory with restrictive mode (0700) or open existing
- * 2. Open directory to obtain file descriptor
- * 3. fchown(fd, uid, gid) - atomic ownership change
- * 4. fchmod(fd, mode) - atomic permission change
- * 5. Close file descriptor
- *
- * Behavior:
- * - If directory doesn't exist: creates with atomic ownership + mode
- * - If directory exists: opens it for reading, so its bits must grant the caller
- *   the read (core/deploy.c holdable predicts it), and updates ownership + mode
- *   atomically
- * - Use uid=-1 or gid=-1 to skip ownership change
- * - A directory this call created and could not attribute is removed — the
- *   exclusive sibling's rule — so a refusal leaves the path as the call found
- *   it; one it opened stands, its attributes as they were, save an owner the
- *   fchown set before the fchmod refused
- * - The parent must exist: this primitive never invents attributes for ancestors
- *   — the caller decides those (core/deploy materializes them from their own
- *   claims, and invents nothing for the rest)
+ * fs_create_dir_exclusive, and where something stands already fs_set_ownership:
+ * a link at the path is refused, never followed. The parent must exist: this
+ * primitive never invents attributes for ancestors.
  *
  * @param path Directory path (must not be NULL)
  * @param mode Permission mode for target directory, at most 0777 (e.g., 0700, 0755)
@@ -599,24 +577,27 @@ error_t fs_create_dir_exclusive(
 error_t fs_set_dir_mode(const char *path, mode_t mode);
 
 /**
- * Set the mode and ownership of the regular file that stands at a path, in place
- * — never created, never through a link
+ * Set the mode and ownership of the file or directory that stands at a path, in
+ * place — never created, never through a link
  *
- * Through the file's own descriptor, and nothing else of the node moves: its
- * bytes, its inode and its mtime stay, and every name hard-linked to it takes
- * both. The open needs the read (core/deploy.c holdable predicts it). Nothing
- * at the path is a failure, where fs_set_dir_mode finds nothing to set.
+ * Through the node's own descriptor, and nothing else of it moves: a file's bytes,
+ * inode and mtime stay, and every name hard-linked to it takes both. The open
+ * needs the read (core/deploy.c holdable predicts it). Nothing at the path is a
+ * failure, where fs_set_dir_mode finds nothing to set.
  *
  * No moment lets in a user that neither the standing mode and pair nor the new
  * ones do, and a refusal part-way leaves no bit that did not stand.
  *
- * @param path File path (must not be NULL)
+ * @param path The node's path (must not be NULL)
+ * @param kind What stands there: FS_OCCUPANT_REGULAR or FS_OCCUPANT_DIRECTORY
  * @param mode Permission mode, at most 0777, or (mode_t) -1 to leave it
  * @param uid Owner to set, or (uid_t) -1 to leave it
  * @param gid Group to set, or (gid_t) -1 to leave it
  * @return Error or NULL on success — ERR_FS where another kind of node stands
  */
-error_t fs_set_file_ownership(const char *path, mode_t mode, uid_t uid, gid_t gid);
+error_t fs_set_ownership(
+    const char *path, fs_occupant_t kind, mode_t mode, uid_t uid, gid_t gid
+);
 
 /**
  * Remove a directory and its whole subtree

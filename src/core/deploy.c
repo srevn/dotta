@@ -745,12 +745,11 @@ static bool nearest_ancestor(
  *
  * A hold sets a standing directory's mode through the directory's own descriptor,
  * opened for reading (sys/filesystem.h fs_set_dir_mode), and a claim is set in
- * place through the same open, either kind's (fs_create_dir_with_ownership,
- * fs_set_file_ownership). So the run may hold a node only where it may change
- * it — its owner, or a run that holds root (identity_may_chmod) — and the node's
- * bits grant it the read (fs_denied): one the run owns and may not read is no
- * more its to hold than another's. A run that holds root passes both, save where
- * the bits deny root as well.
+ * place through the same open, either kind's (fs_set_ownership). So the run may
+ * hold a node only where it may change it — its owner, or a run that holds root
+ * (identity_may_chmod) — and the node's bits grant it the read (fs_denied): one
+ * the run owns and may not read is no more its to hold than another's. A run
+ * that holds root passes both, save where the bits deny root as well.
  *
  * @param path The node's (must not be NULL)
  * @param st The look that found it there (must not be NULL): the climb's lstat
@@ -804,10 +803,11 @@ static const workspace_item_t *holdable_directory(
  * A deployable row is one the directory pass acts on before any file is written:
  * it creates the path, replaces whatever squats it, or converges what is already
  * there — and whichever it does, once its verdict says it will, the directory
- * carries a working mode until the caller's release (deploy_release), so nothing
- * planned beneath it is refused on its account. Asked of the verdicts rather
- * than the plan: a skipped directory row does none of that, and vouches for nothing
- * beneath it.
+ * carries a working mode until the caller's release (deploy_release), or is opened
+ * at the landing that needs one, being the run's to hold (open_landing_directory),
+ * so nothing planned beneath it is refused on its account. Asked of the verdicts
+ * rather than the plan: a skipped directory row does none of that, and vouches
+ * for nothing beneath it.
  *
  * Asked by the ladder of an ancestor of the row in hand — the squatted directory
  * above it, the one its landing stands in — whose fate the walk, in path order,
@@ -1804,32 +1804,32 @@ static void note_uncreated(deploy_run_t *run, const char *path, const char *verb
 }
 
 /**
- * Create or converge a claimed directory at its working mode
+ * Set what a landing changes of the claim, on the node that stands
  *
- * Ownership applies atomically through the descriptor
- * (fs_create_dir_with_ownership); idempotent, so a directory already there is
- * converged in place. The idempotence is the planned row's privilege — a row in
- * the plan is the run's to converge; the ancestors pass, which may only create,
- * goes through fs_create_dir_exclusive instead (create_ancestor). The mode is
- * the row's, the ownership the verdict's, and the row is held for release when
- * its recorded mode is narrower than the working mode (hold_directory).
+ * What agreed at the load is left as it stands by now: a mode or an owner a hook
+ * moved since is not put back, which no preview said. A directory's mode is its
+ * working one until the release, as a created one's is, and a mode left is its
+ * own: -1 has every bit, so none is widened and nothing is held. The landing
+ * beneath such a directory opens it where it refuses (open_landing_directory).
  *
  * @param run Run context (must not be NULL)
- * @param v Verdict for the directory row (must not be NULL; borrowed, read-only)
+ * @param v Verdict whose node stays (must not be NULL; borrowed, read-only)
  * @return Error or NULL on success
  */
-static error_t materialize_directory(
-    deploy_run_t *run, const deploy_verdict_t *v
-) {
-    const manifest_row_t *dir = v->item->row;
+static error_t set_claims(deploy_run_t *run, const deploy_verdict_t *v) {
+    const manifest_row_t *row = v->item->row;
+    const divergence_type_t changed = v->item->divergence & v->claims;
+    const mode_t mode = changed & DIVERGENCE_MODE ? row->mode : (mode_t) -1;
+    const bool directory = v->occupant == FS_OCCUPANT_DIRECTORY;
 
-    error_t err = fs_create_dir_with_ownership(
-        dir->filesystem_path, deploy_working_mode(dir->mode), v->uid, v->gid
+    error_t err = fs_set_ownership(
+        row->filesystem_path, v->occupant, directory ? deploy_working_mode(mode) : mode,
+        changed & DIVERGENCE_OWNERSHIP ? v->uid : (uid_t) -1,
+        changed & DIVERGENCE_OWNERSHIP ? v->gid : (gid_t) -1
     );
-    if (err) return err;
-    hold_directory(run, v->item, dir->mode);
+    if (!err && directory) hold_directory(run, v->item, mode);
 
-    return NULL;
+    return err;
 }
 
 /**
@@ -1856,8 +1856,8 @@ static error_t materialize_directory(
  * node, and one the world made present in between meets ERR_EXISTS as the outcome
  * of the act that met it, and of every later act beneath it by name (its callers
  * note it) — not this run's to converge, the way a planned row would be
- * (materialize_directory). The header's stance on every mid-run surprise, applied
- * to the create itself.
+ * (deploy_directory). The header's stance on every mid-run surprise, applied to
+ * the create itself.
  *
  * Two callers: the climb, at each missing parent of a planned path
  * (ensure_parents), and the replace, at dotta's node's own place (replace_node),
@@ -1937,8 +1937,9 @@ static error_t create_ancestor(deploy_run_t *run, const char *path) {
  *
  * The questions check_landing asked of the same ancestor, less the one time has
  * answered: a pending row has been converged by the directory pass before any
- * file lands, so it stands here as a directory at its working mode and is denied
- * nothing. Prediction and mechanism, one rule.
+ * file lands, so it stands here as a directory, at its working mode where the
+ * run set it, and held here as any other where it left it (set_claims). Prediction
+ * and mechanism, one rule.
  *
  * @param run Run context (must not be NULL)
  * @param ancestor Nearest present ancestor, NUL-terminated (must not be NULL)
@@ -2191,11 +2192,7 @@ static error_t deploy_merge(
              * Git changed nothing else. No new node for the same bytes, which
              * would leave its other names behind: the claims the landing changes
              * are set on the one that stands */
-            err = fs_set_file_ownership(
-                file->filesystem_path,
-                v->item->divergence & v->claims & DIVERGENCE_MODE ? file->mode : (mode_t) -1,
-                v->uid, v->gid
-            );
+            err = set_claims(run, v);
             break;
 
         case CMP_MERGE_THEIRS:
@@ -2278,15 +2275,11 @@ static error_t deploy_file(
 
     const manifest_row_t *file = v->item->row;
 
-    /* What stands there stays: the row's claims alone, on that node, a mode an
-     * edit keeps left as it is. Nothing is read, so no key is asked, and no entry
-     * lands, so no way is made to it; the load's stat still stands behind the
-     * content, which neither call moves */
+    /* What stands there stays: the row's claims alone, on that node. Nothing is
+     * read, so no key is asked, and no entry lands, so no way is made to it;
+     * the load's stat still stands behind the content, which neither call moves */
     if (v->content == DEPLOY_CONTENT_DISK) {
-        error_t err = fs_set_file_ownership(
-            file->filesystem_path,
-            v->claims & DIVERGENCE_MODE ? file->mode : (mode_t) -1, v->uid, v->gid
-        );
+        error_t err = set_claims(run, v);
         if (!err) *out_stat = v->item->stat;
         return err;
     }
@@ -2387,7 +2380,7 @@ static error_t deploy_directory(deploy_run_t *run, const deploy_verdict_t *v) {
     /* The directory stands: its claim alone, through its own descriptor. No new
      * entry lands, so there is no landing to open — and refused, the directory
      * still stands, so the acts beneath it land in it or fail on their own */
-    if (v->content == DEPLOY_CONTENT_DISK) return materialize_directory(run, v);
+    if (v->content == DEPLOY_CONTENT_DISK) return set_claims(run, v);
 
     /* A new entry lands through the parent, a squatter's place cleared first,
      * so the landing is opened before either, the one check_landing predicted,
@@ -2405,9 +2398,13 @@ static error_t deploy_directory(deploy_run_t *run, const deploy_verdict_t *v) {
      * row's own content standing), and --force was preflight's question. */
     if (!err && v->occupant != FS_OCCUPANT_NONE) err = clear_occupant(path, v->occupant);
 
-    /* Create-or-fix with atomic ownership and permissions (fchown/fchmod on the
-     * directory fd — no window with wrong metadata). Idempotent. */
-    if (!err) err = materialize_directory(run, v);
+    /* Then the directory, at its working mode and held for the release. One the
+     * world put there since preflight is converged, a link refused */
+    const mode_t mode = v->item->row->mode;
+    if (!err) {
+        err = fs_create_dir_with_ownership(path, deploy_working_mode(mode), v->uid, v->gid);
+    }
+    if (!err) hold_directory(run, v->item, mode);
 
     /* No directory of the run's came to stand — the create never happened, or
      * the squatter survived its replace — so nothing beneath may land through

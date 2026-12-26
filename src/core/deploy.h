@@ -89,9 +89,10 @@
  *   claims), through the node's own descriptor, a write's before its first byte,
  *   so no byte ever stands with the wrong owner. A claim that differs alone, or
  *   that alone is Git's to bring beside an edit, is set on the node that stands,
- *   and nothing is written for it (deploy_content_t). On a mount that keeps no
- *   owner or mode of its own the kernel answers success and changes nothing, so
- *   the difference reads again at every load (stated)
+ *   what agreed left as it is by then, and nothing is written for it
+ *   (deploy_content_t). On a mount that keeps no owner or mode of its own the
+ *   kernel answers success and changes nothing, so the difference reads again
+ *   at every load (stated)
  * - Silent: outcomes travel in the receipt — a row's failure among them, its
  *   cause on the outcome; the nodes and copies the run removed; the holds the
  *   run took, and each the release could not let go — verdicts and skips in the
@@ -187,9 +188,10 @@ typedef enum {
  * one; -1 leaves the half that stands and never says why — the claim names no
  * group, the pair stands already, it is left out — so what stands is asked of
  * the claims alone. The mode the landing applies is the row's, read there — total
- * for every kind that carries one (check_ownership carries the rationale). A
- * merge lands a new node, where nothing stands to be left, so its act gives it
- * what the claims leave with the edit, off the file it reads (core/deploy.c
+ * for every kind that carries one (check_ownership carries the rationale) — on
+ * a node that stays, only where it changes it (core/deploy.c set_claims). A merge
+ * lands a new node, where nothing stands to be left, so its act gives it what
+ * the claims leave with the edit, off the file it reads (core/deploy.c
  * deploy_merge). What the row's way needs beyond its path is the run's, never a
  * verdict's (deploy_preflight_t): the ancestors it may create, dotta's node above
  * it, the copies beneath it — each found again by the act whose way meets it.
@@ -848,8 +850,8 @@ typedef struct {
  * what to create it as, so it reads clean and stays wide (stated).
  *
  * One producer, read in two files: core/deploy.c — each hold's mode
- * (materialize_directory, create_ancestor, open_landing_directory), and whether
- * a directory needs a hold at all (hold_directory) — and cmds/apply.c
+ * (deploy_directory, set_claims, create_ancestor, open_landing_directory), and
+ * whether a directory needs a hold at all (hold_directory) — and cmds/apply.c
  * apply_print_deploy_receipt, for a hold the release could not let go: the mode
  * it was left at. A reader not on this list is a bug.
  */
@@ -1294,21 +1296,21 @@ error_t deploy_preflight(
  * it gone. The receipt lists each one cleared (cleared).
  *
  * Directories are materialized in two phases. Every directory the run creates
- * or converges carries its recorded mode with the owner triad forced on while
- * the run writes beneath it; a claimed directory the run may hold (core/deploy.c
- * holdable_directory: its owner's or root's to change, its read granted) that
- * already stands where a planned path must land and refuses it is opened the
- * same way, whichever class it is — a claim's mode was captured with the very
- * children it would refuse. None is let go here: the receipt carries every hold
- * (taken), and the caller lets them go once every act beneath them is done —
- * this run's, and whatever it runs next (deploy_release) — however the rows fared,
- * each to its exact mode, deepest first: recorded for the ones the plan
- * materialized, the mode it had for the ones merely opened. Group and other bits
- * are never widened. This is the one transient the run leaves, standing until
- * the caller's release and none after it; it is what lets a 0555 directory captured
- * with children be redeployed with them, and what makes the landing check a
- * question about the directories the run may not hold. A hold the release cannot
- * let go is the release's outcome (deploy_receipt_t's held).
+ * or sets the mode of carries its recorded mode with the owner triad forced on
+ * while the run writes beneath it; a claimed directory the run may hold
+ * (core/deploy.c holdable_directory: its owner's or root's to change, its read
+ * granted) that already stands where a planned path must land and refuses it is
+ * opened the same way, whichever class it is — a claim's mode was captured with
+ * the very children it would refuse. None is let go here: the receipt carries
+ * every hold (taken), and the caller lets them go once every act beneath them
+ * is done — this run's, and whatever it runs next (deploy_release) — however
+ * the rows fared, each to its exact mode, deepest first: recorded for the ones
+ * the plan materialized, the mode it had for the ones merely opened. Group and
+ * other bits are never widened. This is the one transient the run leaves, standing
+ * until the caller's release and none after it; it is what lets a 0555 directory
+ * captured with children be redeployed with them, and what makes the landing
+ * check a question about the directories the run may not hold. A hold the release
+ * cannot let go is the release's outcome (deploy_receipt_t's held).
  *
  * Individual row failures are non-fatal: the row lands in the receipt's failed
  * bucket with its cause and the run goes on — save the one failure that crosses

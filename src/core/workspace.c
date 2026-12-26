@@ -1064,14 +1064,8 @@ error_t workspace_merge(
     CHECK_NULL(item);
 
     return content_merge_blob(
-        cache,
-        &item->record->base_oid,
-        &item->row->blob_oid,
-        item->filesystem_path,
-        item->storage_path,
-        item->profile,
-        side,
-        out
+        cache, &item->record->base_oid, &item->row->blob_oid, item->filesystem_path,
+        item->storage_path, item->profile, side, out
     );
 }
 
@@ -4365,7 +4359,7 @@ workspace_items_t workspace_displaced_orphans(
  * caller reading the enum finds them.
  */
 workspace_route_t workspace_item_route(const workspace_item_t *item) {
-    divergence_type_t divergence = item->divergence;
+    const divergence_type_t divergence = item->divergence;
 
     /* A squatter the view claims stands above the path, so nothing there was
      * looked at and no bit below can be this path's — deploy's ANCESTOR rung
@@ -4391,65 +4385,53 @@ workspace_route_t workspace_item_route(const workspace_item_t *item) {
     if (item->fault != WORKSPACE_FAULT_NONE) return WORKSPACE_ROUTE_UNVERIFIABLE;
 
     /* An edit: what disk holds that no default gives up — other bytes (CONTENT),
-     * or another kind (TYPE). Git's side moves three ways, each its own rung
-     * below — the content, the path's profile, a claim — and the rung that finds
-     * its move beside an edit finds both sides moved: apply's to land where one
-     * version holds both (workspace_item_t's merge), else a conflict. */
-    const divergence_type_t edit = divergence & (DIVERGENCE_CONTENT | DIVERGENCE_TYPE);
+     * or another kind (TYPE) */
+    if (divergence & (DIVERGENCE_CONTENT | DIVERGENCE_TYPE)) {
+        /* One version holds it and all Git moved beside it: apply's to land
+         * (workspace_item_t's merge) */
+        if (item->merge == CMP_MERGE_BOTH) return WORKSPACE_ROUTE_MERGE;
 
-    /* The content's move first: the bytes a base confirmed or the kind every
-     * record names, which Git moved past what dotta last saw and disk does not
-     * hold (STALE). Alone — the user's own claims riding included, since a claim
-     * is never an edit — it is apply's to bring. */
-    if (divergence & DIVERGENCE_STALE) {
-        if (!edit) return WORKSPACE_ROUTE_STALE;
-        return item->merge == CMP_MERGE_BOTH ? WORKSPACE_ROUTE_MERGE : WORKSPACE_ROUTE_CONFLICT;
+        /* None holds it and the content's move: the bytes a base confirmed or
+         * the kind every record names, which Git moved past what dotta last saw */
+        if (divergence & DIVERGENCE_STALE) return WORKSPACE_ROUTE_CONFLICT;
+
+        /* A kind Git did not move and no capture commits (workspace_capturable):
+         * no verb's default, a tracked row's the plan's to replace under --force,
+         * a derived rung's never planned, the named re-derivation retiring the
+         * claim. A deployed item is a view row's (the join), so the row holds;
+         * a file row's tracked field is a don't-care, so the kind gates the
+         * read. */
+        if ((divergence & DIVERGENCE_TYPE) && !workspace_capturable(item)) {
+            return manifest_is_derived(item->row) ? WORKSPACE_ROUTE_KIND_DERIVED
+                                                  : WORKSPACE_ROUTE_KIND;
+        }
+
+        /* An edit of no version of this profile's file. Made on the copy dotta
+         * put there for another, whether or not the two hold one text, it meets
+         * Git's move of the path's own profile: both sides'. Else nothing dotta
+         * holds proves it of this profile's file, so no default verb rests on
+         * it, whatever claim of Git's rides beside. */
+        if (!workspace_row_base(item->row, item->record)) {
+            return workspace_reassigned(item->row, item->record, item->occupant)
+                   ? WORKSPACE_ROUTE_CONFLICT : WORKSPACE_ROUTE_UNCONFIRMED;
+        }
+
+        /* Beside a claim's move the edit leaves no room for, else the user's alone */
+        return divergence & DIVERGENCE_CLAIM_MOVED ? WORKSPACE_ROUTE_CONFLICT
+                                                   : WORKSPACE_ROUTE_CAPTURE;
     }
 
-    /* A kind mismatch Git did not move is an edit only where a capture commits
-     * the node standing (workspace_capturable) — file ↔ symlink on a file row —
-     * and update's only over a base of this profile's (the two rungs below).
-     * Every other occupant is no verb's default, and a directory row's splits
-     * by the claim that holds the path: a tracked row is the plan's (--force
-     * replaces the squatter), a derived rung is never planned (the named
-     * re-derivation retires the claim). A deployed item is a view row's (the
-     * join), so the row holds; a file row's tracked field is a don't-care, so
-     * the kind gates the read. */
-    if ((divergence & DIVERGENCE_TYPE) && !workspace_capturable(item)) {
-        return manifest_is_derived(item->row) ? WORKSPACE_ROUTE_KIND_DERIVED
-                                              : WORKSPACE_ROUTE_KIND;
-    }
+    /* No edit, so a move of Git's is apply's to bring, the content's or a claim's,
+     * the user's own claims riding included: a claim is never an edit */
+    if (divergence & (DIVERGENCE_STALE | DIVERGENCE_CLAIM_MOVED)) return WORKSPACE_ROUTE_STALE;
 
-    /* The profile's move: the path is this one's now, and disk holds the copy
-     * dotta put there for another (workspace_reassigned). No change of that copy
-     * is this profile's until an apply has brought the path, whether or not the
-     * two hold one text: where they do not, the content's move answered above.
-     * So beside an edit — the bytes, or a kind a capture commits, every other
-     * having answered above — both sides moved; a claim is apply's to converge;
-     * and where nothing differs the record alone has yet to follow. The blob's
-     * own bit is no change of that copy, and alone it waits for no apply. */
+    /* And so is the profile's: a claim changed on the copy dotta put there for
+     * another is no change of this profile's, and where nothing differs the record
+     * alone has yet to follow. The blob's own bit is no change of that copy,
+     * and alone it waits for no apply. */
     if (divergence != DIVERGENCE_ENCRYPTION &&
         workspace_reassigned(item->row, item->record, item->occupant)) {
-        if (edit) return WORKSPACE_ROUTE_CONFLICT;
         return divergence != DIVERGENCE_NONE ? WORKSPACE_ROUTE_STALE : WORKSPACE_ROUTE_REASSIGNED;
-    }
-
-    /* An edit of no version of this profile's file: nothing dotta holds says
-     * whose move disk is, the user's or Git's, or, over another profile's copy
-     * which dotta never put there, that the edit is of this profile's file. No
-     * default verb rests on either. Asked before the claim's move: a claim of
-     * Git's riding beside such an edit does not make it both sides'. */
-    if (edit && !workspace_row_base(item->row, item->record)) {
-        return WORKSPACE_ROUTE_UNCONFIRMED;
-    }
-
-    /* A claim's move: past the record's, or naming an owner this host cannot
-     * resolve (CLAIM_MOVED). Alone it is apply's, as the content's is, and beside
-     * an edit too wherever one version holds both: set on the file that stands,
-     * it needs none of the edit's bytes. */
-    if (divergence & DIVERGENCE_CLAIM_MOVED) {
-        if (!edit) return WORKSPACE_ROUTE_STALE;
-        return item->merge == CMP_MERGE_BOTH ? WORKSPACE_ROUTE_MERGE : WORKSPACE_ROUTE_CONFLICT;
     }
 
     return divergence != DIVERGENCE_NONE ? WORKSPACE_ROUTE_CAPTURE : WORKSPACE_ROUTE_CLEAN;

@@ -1381,12 +1381,12 @@ typedef struct {
  *                  waiting on no consent
  *
  * The route is the first arm its ladder reaches (workspace_item_route), so a
- * multi-bit divergence routes under the reason the ladder meets first: of Git's
- * three moves the content's is asked first, then the profile's, then a claim's
- * — beside an edit each is MERGE where one version holds both, which the profile's
- * never does, else CONFLICT; and with none each is STALE, but the profile's where
- * nothing on disk differs, REASSIGNED. The values are listed where the ladder
- * first meets them, CLEAN, the zero value, first.
+ * multi-bit divergence routes under the reason the ladder meets first. It forks
+ * on whether disk holds an edit: beside one each move of Git's — the content's,
+ * the path's profile, a claim's — is MERGE where one version holds both, which
+ * the profile's never does, else CONFLICT; beside none each is STALE, but the
+ * profile's where nothing on disk differs, REASSIGNED. The values are listed
+ * where the ladder first meets them, CLEAN, the zero value, first.
  *
  * Deployed items only. Every other state routes trivially by the state itself
  * (DELETED → update's, UNDEPLOYED → apply's, UNTRACKED → update --include-new's,
@@ -1423,14 +1423,14 @@ typedef enum {
     WORKSPACE_ROUTE_DISPLACED_STALE,    /* … dotta's own copy Git moved past, untouched (apply) */
     WORKSPACE_ROUTE_DISPLACED_CONFLICT, /* … that copy, edited since or never confirmed (apply --force) */
     WORKSPACE_ROUTE_UNVERIFIABLE,       /* A fault — dotta could not look */
-    WORKSPACE_ROUTE_MERGE,              /* STALE or CLAIM_MOVED beside CONTENT, and one version holds both — apply's to land */
-    WORKSPACE_ROUTE_CONFLICT,           /* STALE, a reassignment or CLAIM_MOVED, beside CONTENT ∨ TYPE, and none does */
-    WORKSPACE_ROUTE_STALE,              /* … beside neither, disk differing all the same — apply's to bring */
+    WORKSPACE_ROUTE_MERGE,              /* An edit and a move of Git's, and one version holds both — apply's to land */
+    WORKSPACE_ROUTE_CONFLICT,           /* … and none does — neither verb's by default */
     WORKSPACE_ROUTE_KIND,               /* TYPE alone no capture commits, a row a plan can hold */
     WORKSPACE_ROUTE_KIND_DERIVED,       /* … on a rung dotta only passes through — never planned */
-    WORKSPACE_ROUTE_REASSIGNED,         /* No divergence; the record names another profile */
-    WORKSPACE_ROUTE_UNCONFIRMED,        /* CONTENT ∨ TYPE over no base of its profile's — neither verb's by default */
-    WORKSPACE_ROUTE_CAPTURE             /* Any other divergence — update's to commit */
+    WORKSPACE_ROUTE_UNCONFIRMED,        /* An edit over no base of its profile's — neither verb's by default */
+    WORKSPACE_ROUTE_CAPTURE,            /* The user's own, or the blob's policy — update's to commit */
+    WORKSPACE_ROUTE_STALE,              /* A move of Git's and no edit, disk differing all the same — apply's to bring */
+    WORKSPACE_ROUTE_REASSIGNED          /* No divergence; the record names another profile */
 } workspace_route_t;
 
 /**
@@ -1446,8 +1446,7 @@ typedef enum {
  * CONTENT or TYPE, nor takes one from it, and moves no binding a rung reads —
  * never an owned record's, nor, beside either bit, that of a record holding a
  * base (core/workspace.c workspace_flush, workspace_learning). No look, no options
- * and nothing of the host; the first rung that answers wins, Git's three moves
- * asked in turn, the content's, the profile's, a claim's:
+ * and nothing of the host; the first rung that answers wins:
  *
  *   displaced, TRACKED       DISPLACED_TRACKED — the user's squatter a tracked
  *                            row claims stands above the path, so nothing there
@@ -1486,45 +1485,36 @@ typedef enum {
  *                            refusals it was, and what settles it, is the fault's
  *                            class (workspace_fault_t); the route asks it against
  *                            NONE alone — one verb, three words.
- *   STALE beside CONTENT,    MERGE — Git moved past the bytes a base confirmed,
- *     one version holding    and disk left them too, neither holding the other's
- *     both                   change, and one version holds the two, claims and
- *                            all (workspace_item_t's merge): apply's, which puts
- *                            that text in the file's place, the edit a capture's
- *                            once it has. Before that a capture takes the item
- *                            whole, bytes and claims, over the move Git made:
- *                            update's under --force alone.
- *   STALE beside             CONFLICT — the same, or of the kind, which every record
- *     CONTENT ∨ TYPE,        names (TYPE beside STALE, the frame across kinds),
- *     none holding both      and no version holds the two: update will not commit
- *                            over a move Git made, and apply skips the row rather
- *                            than overwrite the edit without --force, which
- *                            replaces a directory only with all it holds
- *                            (core/deploy.c check_clearance). Neither verb's by
- *                            default; the user decides: a side at each place
- *                            both changed, where one settles the two
- *                            (workspace_item_t's merge), which apply lands; or
- *                            one of them whole: apply --force keeps Git's, update
- *                            --force disk's where the capture commits the node
- *                            standing (workspace_capturable).
- *   STALE alone              STALE — Git moved past what dotta last saw of the
- *                            content, the bytes or the kind, and disk did not
- *                            follow, nor holds a change of its own the row lacks:
- *                            overwriting loses nothing, so it is apply's to bring,
- *                            whatever claims ride beside it — a claim is never
- *                            an edit (deploy_content_conflicts), and apply
- *                            converges every claim whoever moved it. So does
- *                            dotta's own directory where Git moved the path's
- *                            kind past it, whatever it holds: what of that apply
- *                            may remove is weighed where apply lands the row
- *                            (core/deploy.c check_clearance), which no load does
- *                            (stated), so one holding what apply may not remove
- *                            reads here all the same, and apply's skip says what
- *                            stands in the way.
- *   TYPE alone,              KIND — a kind mismatch Git did not move (no record,
- *     non-capturable         or one Git did not move past) that no capture
- *                            commits (workspace_capturable), on a row a plan
- *                            can hold: a tracked directory row's type change
+ *
+ * Then an edit, CONTENT ∨ TYPE — what disk holds that no default gives up — by
+ * what Git moved beside it:
+ *
+ *   one version holding      MERGE — Git moved bytes a base confirmed, or a
+ *     both                   claim, and one version holds its change and the
+ *                            edit, claims and all (workspace_item_t's merge):
+ *                            apply's, which puts that text in the file's place,
+ *                            or sets the claim on the file that stands where no
+ *                            byte of Git's is owed, the edit a capture's once
+ *                            it has. Before that a capture takes the item whole,
+ *                            bytes and claims, over the move Git made: update's
+ *                            under --force alone.
+ *   STALE, none holding      CONFLICT — Git moved past the bytes a base
+ *     both                   confirmed, or past the kind, which every record
+ *                            names (TYPE beside STALE, the frame across kinds):
+ *                            update will not commit over a move Git made, and
+ *                            apply skips the row rather than overwrite the edit
+ *                            without --force, which replaces a directory only
+ *                            with all it holds (core/deploy.c check_clearance).
+ *                            Neither verb's by default; the user decides: a side
+ *                            at each place both changed, where one settles the
+ *                            two (workspace_item_t's merge), which apply lands;
+ *                            or one of them whole: apply --force keeps Git's,
+ *                            update --force disk's where the capture commits
+ *                            the node standing (workspace_capturable).
+ *   TYPE alone,              KIND — a kind mismatch Git did not move (no
+ *     non-capturable         record, or one Git did not move past) that no
+ *                            capture commits (workspace_capturable), on a row a
+ *                            plan can hold: a tracked directory row's type change
  *                            (the walk's race guard refuses it — a symlink would
  *                            stat as its target and launder the target's attributes
  *                            into metadata), or a file row occupied by a directory,
@@ -1535,97 +1525,97 @@ typedef enum {
  *                            removes (core/deploy.c check_clearance) — and remove
  *                            untracks it.
  *   TYPE alone on a          KIND_DERIVED — the same mismatch on a directory
- *     derived rung           dotta only passes through: neither planned nor named,
- *                            so no flag lifts it and no decision pends. One verb
- *                            — the named re-derivation whose chain meets the
- *                            squatter retires the claim ('dotta update <dir>',
- *                            core/profiles.h profile_derive_ancestors). The two
- *                            arms partition what was one by the row's class: a
- *                            deployed item is a view row's (the join), so the
- *                            row is the subject and manifest_is_derived is the
- *                            whole test — the kind gating the read inside it, a
- *                            file row's tracked field being a don't-care.
- *   CONTENT ∨ TYPE over      CONFLICT — the path is this profile's now, and what
- *     another profile's      was edited is the copy dotta put there for another
- *     copy                   (workspace_reassigned): Git's side moved, by its
- *                            profile and not its version, and disk moved too.
- *                            The edit is of that copy and none of this profile's
- *                            file, as a deletion of it is none (core/workspace.c
- *                            classify_absent), until an apply has brought the
- *                            path — whether or not the two profiles hold one
- *                            text, STALE having answered above where they do
- *                            not. The profile alone is asked, as the deletion
- *                            asks it: a copy under another of this profile's
- *                            names is its own. A kind no capture commits has
- *                            answered at KIND, and the ways out are one of the
- *                            two whole, as a conflict's above, no side settling
- *                            an edit of another's file, and either leaves the
- *                            copy this profile's.
- *   MODE ∨ OWNERSHIP over    STALE — the same move beside no edit: a claim the
- *     that copy              user changed on that copy, or this profile holds
- *                            otherwise, is apply's to converge, as beside a content
- *                            Git moved. Never update's, forced or not: its capture
- *                            would commit into this profile what was set on the
- *                            other's copy, so one meant to stay is set again
- *                            after the apply. On a copy dotta never put there
- *                            the user's is a capture's (stated), the record
- *                            following this row at the look that finds its content
- *                            standing.
+ *     derived rung           dotta only passes through: neither planned nor
+ *                            named, so no flag lifts it and no decision pends.
+ *                            One verb — the named re-derivation whose chain meets
+ *                            the squatter retires the claim ('dotta update <dir>',
+ *                            core/profiles.h profile_derive_ancestors).
+ *   over another profile's   CONFLICT — the path is this profile's now, and
+ *     copy                   what was edited is the copy dotta put there for
+ *                            another (workspace_reassigned): Git's side moved,
+ *                            by its profile and not its version, and disk moved
+ *                            too. The edit is of that copy and none of this
+ *                            profile's file, as a deletion of it is none
+ *                            (core/workspace.c classify_absent), until an apply
+ *                            has brought the path — whether or not the two profiles
+ *                            hold one text, STALE having answered above where
+ *                            they do not. The ways out are one of the two whole,
+ *                            as a conflict's above, no side settling an edit of
+ *                            another's file, and either leaves the copy this
+ *                            profile's.
+ *   over no base of this     UNCONFIRMED — disk is not the row's, and dotta
+ *     profile's              holds no confirmation of this profile's file there
+ *                            (workspace_row_base). Where no base stands at all,
+ *                            the row's own branch, where it could be asked, held
+ *                            disk's bytes nowhere at the name — asked before
+ *                            the route is read, its answer kept (core/workspace.c
+ *                            workspace_ask_bases), a blob it held reading STALE
+ *                            below — so nothing proves the user moved, nor that
+ *                            Git did. Where the base is another profile's, of a
+ *                            file dotta never put there, a load found the machine's
+ *                            own file as that profile has it and none has as
+ *                            this one does: the edit is the user's, and nothing
+ *                            proves it one of this profile's file — the branch
+ *                            unasked, so an older version of this profile's put
+ *                            there by hand reads here too (stated). No default
+ *                            rests on what is not known. A plain update skips
+ *                            it — its capture would commit bytes nobody has shown
+ *                            are the user's over the profile's — and apply skips
+ *                            it, as it skips any edit, since they may be bytes
+ *                            Git lacks: apply --force keeps Git's, update --force
+ *                            keeps disk's, into the profile the row is from —
+ *                            and a new profile's add keeps them in a profile of
+ *                            their own, the place a machine new to dotta most
+ *                            often wants and the one the screens name. A claim
+ *                            of Git's riding beside never makes such bytes "changed
+ *                            in Git and on disk".
+ *   CLAIM_MOVED, none        CONFLICT — a claim Git's to bring
+ *     holding both           (divergence_type_t), no byte of Git's owed, beside
+ *                            an edit a base of this profile's proves the user's;
+ *                            its ways out the conflict's, above. TYPE never rides
+ *                            beside a claim bit, each analysis asking the claim
+ *                            only of a look at the row's own kind.
+ *   alone                    CAPTURE — the user's own, an edit a base of this
+ *                            profile's proves, whatever Git changed since standing
+ *                            in it: update's to commit. A file row's file ↔ symlink
+ *                            over a base Git did not move is one: the capture
+ *                            commits the new kind.
+ *
+ * Then the rest, no edit among it, so nothing apply overwrites is lost:
+ *
+ *   STALE ∨ CLAIM_MOVED      STALE — Git moved past what dotta last saw of the
+ *                            content, the bytes or the kind, and disk did not
+ *                            follow, nor holds a change of its own the row lacks;
+ *                            or a claim is Git's to bring that disk has not
+ *                            followed. Apply's to bring, whatever claims of the
+ *                            user's ride beside it: a claim is never an edit
+ *                            (core/deploy.h deploy_content_conflicts), and apply
+ *                            converges every claim whoever moved it. So does
+ *                            dotta's own directory where Git moved the path's
+ *                            kind past it, whatever it holds: what of that apply
+ *                            may remove is weighed where apply lands the row
+ *                            (core/deploy.c check_clearance), which no load does
+ *                            (stated), so one holding what apply may not remove
+ *                            reads here all the same, and apply's skip says what
+ *                            stands in the way. A claim naming an owner this
+ *                            host cannot resolve reads here too: no run here
+ *                            brings it, and apply is the verb that says why every
+ *                            time it is run.
+ *   MODE ∨ OWNERSHIP over    STALE — a claim the user changed on the copy dotta
+ *     another profile's      put there for another is apply's to converge, as
+ *     copy                   beside a content Git moved. Never update's, forced
+ *                            or not: its capture would commit into this profile
+ *                            what was set on the other's copy, so one meant to
+ *                            stay is set again after the apply. On a copy dotta
+ *                            never put there the user's is a capture's (stated),
+ *                            the record following this row at the look that finds
+ *                            its content standing.
  *   none, over that copy     REASSIGNED — a pending reassignment, which apply
  *                            acknowledges in the record alone.
- *   CONTENT ∨ TYPE over      UNCONFIRMED — disk is not the row's, and dotta holds
- *     no base of this        no confirmation of this profile's file there. Where
- *     profile's              no base stands at all (workspace_base: no record,
- *                            or one that confirmed no bytes), the row's own branch,
- *                            where it could be asked, held disk's bytes nowhere
- *                            at the name — asked before the route is read, its
- *                            answer kept (core/workspace.c workspace_ask_bases),
- *                            a blob it held reading STALE above — so nothing
- *                            proves the user moved, nor that Git did. Where the
- *                            base is another profile's, of a file dotta never
- *                            put there, a load found the machine's own file as
- *                            that profile has it and none has as this one does:
- *                            the edit is the user's, and nothing proves it one
- *                            of this profile's file — the branch unasked, so an
- *                            older version of this profile's put there by hand
- *                            reads here too (stated). No default rests on what
- *                            is not known. A plain update skips it — its capture
- *                            would commit bytes nobody has shown are the user's
- *                            over the profile's — and apply skips it, as it skips
- *                            any edit, since they may be bytes Git lacks: apply
- *                            --force keeps Git's, update --force keeps disk's,
- *                            into the profile the row is from — and a new profile's
- *                            add keeps them in a profile of their own, the place
- *                            a machine new to dotta most often wants and the
- *                            one the screens name (cmds/status.c
- *                            status_print_workspace, cmds/apply.c
- *                            apply_print_deploy_skips). A kind a capture commits
- *                            (file ↔ symlink on a file row) reads here too, every
- *                            other kind having answered at KIND above, whose
- *                            remedies are its own; and so does a claim of Git's
- *                            riding beside the bytes, which never makes them
- *                            "changed in Git and on disk".
- *   CLAIM_MOVED beside       MERGE — a claim Git's to bring (divergence_type_t)
- *     CONTENT                beside an edit a base of this profile's proves the
- *                            user's, no byte of Git's owed, and one version holds
- *                            both: apply's as the content's is, above, but that
- *                            it sets the claim on the file that stands. CONFLICT
- *                            where none does, its ways out the conflict's. TYPE
- *                            never rides beside a claim bit, each analysis asking
- *                            the claim only of a look at the row's own kind.
- *   CLAIM_MOVED alone        STALE — a claim Git's to bring that disk has not
- *                            followed, the content unmoved: apply's, whatever
- *                            claims of the user's ride beside it. A claim naming
- *                            an owner this host cannot resolve reads here too:
- *                            no run here brings it, and apply is the verb that
- *                            says why every time it is run.
- *   any other divergence     CAPTURE — the user's own, an edit a base of this
- *                            profile's proves, whatever Git changed since standing
- *                            in it, or a claim Git did not move: update's to
- *                            commit. A file row's file ↔ symlink over a base
- *                            Git did not move stays here: the capture commits
- *                            the new kind. So does ENCRYPTION alone, whoever's
- *                            copy stands: no apply resolves it (divergence_type_t).
+ *   any other divergence     CAPTURE — a claim Git did not move, the user's
+ *                            own: update's to commit. So is ENCRYPTION alone,
+ *                            whoever's copy stands: no apply resolves it
+ *                            (divergence_type_t).
  *   none                     CLEAN.
  *
  * @param item Deployed workspace item (must not be NULL)

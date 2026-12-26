@@ -922,19 +922,19 @@ static void apply_print_claims(output_t *out, const deploy_verdict_t *v) {
  * whose bytes Git may lack counted beneath it: the user's node, or dotta's own
  * off its base, by the item's conflict bits (deploy_content_conflicts) — reachable
  * only under --force, dotta's copy as it confirmed it being replaced unasked.
- * The files' destructive half is counted the same way: a file verdict overwrites
- * local content iff something stands at its path (deploy_occupant_present — a
- * row planned absent beneath a replaced squatter is a write into an empty tree,
- * its item a look nobody took) and its item carries the conflict bits
- * (deploy_content_conflicts, CONTENT | TYPE) — reachable in a verdict only under
- * --force, so the yellow line is the counterweight of a run that asks nothing.
- * At verbose the paths are listed under their count, capped the way every preview
- * list is — one list, the glyph carrying the overwrite split: a yellow bullet
- * on exactly the rows the yellow line counted, cyan on the rest
- * (apply_print_paths's idiom — the glyph says which count the path belongs to),
- * and the replaced directories' list the discard split alike. The ancestors the
- * run may create on the way are not here: they are the mechanics of landing a
- * planned path, and the receipt names the ones it created.
+ * The files' destructive half is counted the same way: a file written whole
+ * overwrites local content iff something stands at its path
+ * (deploy_occupant_present — a row planned absent beneath a replaced squatter
+ * is a write into an empty tree, its item a look nobody took) and its item carries
+ * the conflict bits (deploy_content_conflicts, CONTENT | TYPE) — reachable in a
+ * verdict only under --force, so the yellow line is the counterweight of a run
+ * that asks nothing. At verbose the paths are listed under their count, capped
+ * the way every preview list is — one list, the glyph carrying the overwrite
+ * split: a yellow bullet on exactly the rows the yellow line counted, cyan on
+ * the rest (apply_print_paths's idiom — the glyph says which count the path belongs
+ * to), and the replaced directories' list the discard split alike. The ancestors
+ * the run may create on the way are not here: they are the mechanics of landing
+ * a planned path, and the receipt names the ones it created.
  *
  * Dotta's nodes the run replaces (deploy_preflight_t's replaces) are the third
  * destructive count, after the directories', named by their state's word as status

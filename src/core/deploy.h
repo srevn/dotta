@@ -362,7 +362,9 @@ static inline deploy_clearance_t deploy_clearance(const workspace_item_t *item) 
  *                OCCUPIED, UNREADABLE, OWNERSHIP. No flag lifts them (the posture
  *                cleanup takes towards a released file and a directory a look
  *                failed at); the run planned the row and did not deliver it, so
- *                the exit code says so. Three of them are the invoker's refusals
+ *                the exit code says so. At an edit that stays, --force gives
+ *                the edit up in place of lifting FOREIGN, so the remedy named
+ *                is the run that keeps it. Three of them are the invoker's refusals
  *                and root's to lift — PERMISSION, FOREIGN, OWNERSHIP — and a
  *                run that holds none closes its skips by naming it (apply's sudo
  *                line); one that holds root meets none of them, save a PERMISSION

@@ -171,10 +171,9 @@ typedef enum {
  * without it the difference is the user's. The user's side of such an axis has
  * no bit: alone, a claim is apply's to converge whoever moved it, and beside an
  * edit the route asks (core/workspace.c workspace_mergeable). One bit for both
- * claim axes, which of them it attributes being workspace_claims_moved's to say,
- * and set only beside one — by workspace_analyze_claim, and by
- * workspace_compare_ownership in the one return it makes of both — so no screen
- * shows it alone.
+ * claim axes, set only beside one it attributes — by workspace_analyze_claim,
+ * and by workspace_compare_ownership in the one return it makes of both — so no
+ * screen shows it alone.
  *
  * The words on screen: MODE is the mode and OWNERSHIP the ownership wherever a
  * screen names a claim axis that differs, and a sentence of both names each,

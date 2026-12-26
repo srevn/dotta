@@ -4008,7 +4008,7 @@ error_t cmd_apply(const dotta_ctx_t *ctx, const cmd_apply_options_t *opts) {
         const workspace_item_t *item = deploy_plan->files.pending.entries[i];
 
         if ((item->divergence & (DIVERGENCE_STALE | DIVERGENCE_CLAIM_MOVED)) ||
-            (item->state == WORKSPACE_STATE_UNDEPLOYED && item->record &&
+            (item->state == WORKSPACE_STATE_UNDEPLOYED &&
             workspace_stale(item->row, item->record))) {
             stale_files++;
         }
@@ -4017,7 +4017,7 @@ error_t cmd_apply(const dotta_ctx_t *ctx, const cmd_apply_options_t *opts) {
         const workspace_item_t *item = deploy_plan->directories.pending.entries[i];
 
         if ((item->divergence & (DIVERGENCE_STALE | DIVERGENCE_CLAIM_MOVED)) ||
-            (item->state == WORKSPACE_STATE_UNDEPLOYED && item->record &&
+            (item->state == WORKSPACE_STATE_UNDEPLOYED &&
             workspace_stale(item->row, item->record))) {
             stale_dirs++;
         }

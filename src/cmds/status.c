@@ -1009,7 +1009,7 @@ static void status_print_workspace(
                      * reads it (core/workspace.h workspace_stale); every other
                      * absence here, a reassignment or a violation beside it, is
                      * the header's */
-                    if (item->record && workspace_stale(item->row, item->record)) {
+                    if (workspace_stale(item->row, item->record)) {
                         legend = "gone locally, and changed in Git since dotta saw it";
                     }
                     break;

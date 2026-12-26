@@ -1440,8 +1440,7 @@ static error_t diff_print_view(
                  * clause: a record that confirmed a later blob than the commit's
                  * still says the user had the file */
                 diff_print_header(
-                    out, row,
-                    workspace_base(record) && strcmp(record->profile, row->profile) == 0
+                    out, row, workspace_row_base(row, record)
                         ? "deleted locally (file missing)"
                         : "not deployed (file missing)"
                 );

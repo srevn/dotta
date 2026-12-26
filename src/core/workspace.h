@@ -1104,10 +1104,28 @@ static inline bool workspace_unlearned(
  * claim is measured against is the record of the row's kind, a directory's among
  * them (workspace_claims_moved below). A value and not a verdict: whose the record
  * is, and whether the node standing at the path now is the one it confirmed,
- * are the reader's to ask (core/workspace.c workspace_compare_base).
+ * are the reader's to ask (workspace_row_base below, core/workspace.c
+ * workspace_compare_base).
  */
 static inline const state_record_t *workspace_base(const state_record_t *record) {
     return record && !git_oid_is_zero(&record->base_oid) ? record : NULL;
+}
+
+/**
+ * The row's own base: the record, where it confirmed a blob of the row's profile's
+ * — or NULL
+ *
+ * The version an edit at the row was made from. Over none the edit is of no version
+ * of this profile's file: of another profile's copy, whether or not the row's
+ * text is the same, or of bytes dotta never confirmed. The profile alone, as
+ * the reassignment asks it (workspace_reassigned above): a copy under another
+ * of the profile's names is its own.
+ */
+static inline const state_record_t *workspace_row_base(
+    const manifest_row_t *row, const state_record_t *record
+) {
+    const state_record_t *base = workspace_base(record);
+    return base && strcmp(base->profile, row->profile) == 0 ? base : NULL;
 }
 
 /**
@@ -1217,11 +1235,14 @@ static inline bool workspace_capturable(const workspace_item_t *item) {
  * whatever it confirmed, and one of the row's kind only where its base holds
  * another blob: a record that confirmed no bytes — an observation, the bytes it
  * keeps unconfirmed among them, a directory's under a directory row — names no
- * move of them. Git's half alone, as workspace_reassigned is over the same two
- * subjects and a look: an edit made here can hold the move already, and then no
- * DIVERGENCE_STALE says it (core/workspace.c workspace_analyze_content).
+ * move of them, and no record names none at all. Git's half alone, as
+ * workspace_reassigned is over the same two subjects and a look: an edit made
+ * here can hold the move already, and then no DIVERGENCE_STALE says it
+ * (core/workspace.c workspace_analyze_content).
  */
 static inline bool workspace_stale(const manifest_row_t *row, const state_record_t *record) {
+    if (!record) return false;
+
     return workspace_base(record) ? workspace_compare_confirmed(row, record) != CMP_EQUAL
                                   : record->kind != workspace_type_occupant(row->type);
 }

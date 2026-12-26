@@ -122,8 +122,8 @@ typedef enum {
  * file just read from disk, an in-memory buffer from another layer) and want to
  * avoid a Git ODB round-trip. Readers: this module's own judgements of bytes it
  * holds — content_classify_entry, an entry's, which every read and the rebind
- * judge through, and content_capture_file's refusal of a plaintext that reads
- * as a seal.
+ * judge through, content_capture_file's refusal of a plaintext that reads as a
+ * seal, and content_merge_blob's, of a sealed base beside a blob that is none.
  *
  * NULL-safe: data == NULL OR size < CIPHER_DETECT_BYTES → PLAINTEXT.
  *

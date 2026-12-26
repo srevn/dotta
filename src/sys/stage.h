@@ -674,7 +674,8 @@ typedef struct {
  * with, and profile_merge_contradicted, a blob at a rung of a directory claim's
  * name, and profile_restore_directory, an entry at the name a directory restores
  * or at a rung above it; core/metadata.c metadata_save_to_stage, the sheet a
- * sheet claiming nothing takes, where one stands.
+ * sheet claiming nothing takes, where one stands; and stage_compose, the id of
+ * the file it composed.
  *
  * @param st Stage (must not be NULL)
  * @param path Tree path (must not be NULL)

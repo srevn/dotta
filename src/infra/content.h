@@ -68,9 +68,8 @@
  *
  * Architectural placement:
  * - Layer: Infrastructure (src/infra/)
- * - Depends on: base (buffer, hashmap, secure), sys (filesystem, gitops), crypto
- *   (cipher for the format's constants and header, keymgr for every encrypt and
- *   decrypt)
+ * - Depends on: base (buffer, hashmap), sys (filesystem, gitops), crypto (cipher
+ *   for the format's constants and header, keymgr for every encrypt and decrypt)
  * - Used by: infra/epoch (the census classifies), core (workspace's looks, deploy's
  *   reads, a profile's seal, and a restore's stamp and reseal), commands (show,
  *   diff, export, revert, list; add and update through the two captures)
@@ -794,8 +793,6 @@ error_t content_capture_oid(
 /**
  * Release a capture's bytes, and nothing else
  *
- * Wiped before they are released — content's rule for every buffer it hands back,
- * asked of nothing, so a reader never has to know which captures held a secret.
  * The look, the mode and the verdict are values and stay readable afterwards,
  * which is what both callers do with them (content_capture_t). Safe on a cleared
  * capture, and safe twice.

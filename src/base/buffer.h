@@ -11,6 +11,11 @@
  * them answers anything. A size no memory could hold — a length that wraps the
  * content it would follow — is exhaustion too.
  *
+ * Every block a buffer lets go is wiped whole — the one it outgrows, and its
+ * last — whatever it held: a buffer cannot tell a secret from what is none, so
+ * no caller wipes one itself. What buffer_detach hands over is the caller's from
+ * there.
+ *
  * Sizing — a buffer is made room for in one of two ways, and they are not the
  * same operation:
  *   append / appendf          the size is discovered as you go, so room is found
@@ -31,10 +36,9 @@
  * has them dropped rather than released.
  *
  * On success the caller owns the bytes. On failure it owns whatever the callee
- * left there — usually nothing, but a callee may fail after writing, and what
- * it wrote reaches the caller's free: a secret written before a failure must
- * reach the caller's wiping free rather than a plain one. So freeing an out buffer
- * is correct and sufficient either way; reading one after a failure is neither.
+ * left there — usually nothing, but a callee may fail after writing. So freeing
+ * an out buffer is correct and sufficient either way; reading one after a failure
+ * is neither.
  *
  * Stack usage (common):
  *   buffer_t buf = BUFFER_INIT;
@@ -116,9 +120,8 @@ void buffer_reserve(buffer_t *buf, size_t alloc);
  * to write all of it.
  *
  * Shrinking is truncation: the content past the new size is dropped but not
- * cleared, exactly as buffer_clear drops all of it without clearing. A buffer
- * that held secrets is wiped by its owner (base/secure.h secure_wipe), never by
- * this call.
+ * cleared, exactly as buffer_clear drops all of it without clearing, until the
+ * block itself is let go.
  *
  * @param buf Buffer (must not be NULL)
  * @param size Content bytes the buffer is to hold
@@ -164,8 +167,9 @@ void buffer_clear(buffer_t *buf);
  * Transfer ownership of buffer data to caller
  *
  * Returns the internal data pointer (already null-terminated) and resets the
- * buffer to zero state. Caller must free() the returned pointer. Returns a fresh
- * "" for empty/uninitialized buffers.
+ * buffer to zero state. Caller must free() the returned pointer, wiped first
+ * where it holds a secret (base/secure.h). Returns a fresh "" for
+ * empty/uninitialized buffers.
  *
  * @param buf Buffer (reset to BUFFER_INIT after call)
  * @return Null-terminated string (caller must free); never NULL

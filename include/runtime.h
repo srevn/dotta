@@ -538,7 +538,8 @@ typedef struct dotta_run {
  *     statements, released by the library's own verb on every path.
  *
  *   - A secure mapping, for a secret that outlives a call (base/secure.h
- *     secure_alloc); a wipe for one that does not (secure_wipe).
+ *     secure_alloc); a wipe for one that does not (secure_wipe), a buffer's its
+ *     own (base/buffer.h).
  *
  * Every allocation dotta makes — its own code, and cJSON's and tomlc17's through
  * the hooks main installs — succeeds or the process dies (`base/heap.h`,

@@ -25,15 +25,13 @@
  * - A blob's two spellings and a link are the whole domain: a mode outside them
  *   is the caller's bug, which dies in both ladders before the disk is touched
  * - A look is the caller's to take: the module is handed one and takes none
- * - The disk copy is wiped before it is freed, by whichever ladder read it: for
- *   an encrypted row it is the plaintext, the twin of the buffer the content
- *   cache wipes on its side. A patch made from it borrows it, each line pointing
- *   into the two sides (lib/libgit2/src/libgit2/diff_file.c
- *   git_diff_file_content__init_from_src), and is freed before the wipe, so no
- *   text of either side outlives the print. The rule covers the copies read here
- *   and not what libgit2 makes of them: each hunk's header, which quotes the
- *   line enclosing the hunk, is libgit2's own and freed plainly, where nothing
- *   above libgit2 can reach
+ * - No text of the disk copy outlives the call, for an encrypted row the plaintext:
+ *   the copy goes wiped, as every buffer does (base/buffer.h), and a patch made
+ *   from it borrows it, each line pointing into the two sides
+ *   (lib/libgit2/src/libgit2/diff_file.c git_diff_file_content__init_from_src),
+ *   and is freed first. What libgit2 makes of its own is not covered: each hunk's
+ *   header, which quotes the line enclosing the hunk, is freed plainly, where
+ *   nothing above libgit2 can reach
  */
 
 #ifndef DOTTA_COMPARE_H

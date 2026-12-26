@@ -14,7 +14,6 @@
 #include "base/buffer.h"
 #include "base/error.h"
 #include "base/heap.h"
-#include "base/secure.h"
 #include "sys/filesystem.h"
 
 /**
@@ -182,8 +181,8 @@ static error_t read_copy(
  * and a patch printed off the renderer's cannot call one path two things.
  *
  * The look is the ladder's caller's, and bounds the read (read_copy). `copy` is
- * filled whole and is the caller's on every exit: wiped and freed by whichever
- * of the two ladders took it, whatever the verdict (compare.h).
+ * filled whole and is the caller's on every exit: released by whichever of the
+ * two ladders took it, whatever the verdict.
  */
 static error_t judge_copy(
     const reference_t *ref, const char *disk_path, git_filemode_t expected_mode,
@@ -252,14 +251,6 @@ static error_t compare_reference_to_disk(
 
     buffer_t copy = BUFFER_INIT;
     error_t err = judge_copy(ref, disk_path, expected_mode, st, &copy, result);
-
-    /* For an encrypted row the disk copy is the plaintext — the twin of the buffer
-     * the content cache wipes before it frees. Wiped like it, whatever the read
-     * left, and never left for the allocator: one tail for every exit past the
-     * read (buffer.h's rule — on failure the caller owns what the callee left).
-     * secure_wipe answers a NULL pointer and a zero length itself, so the tail
-     * is total without a guard. */
-    secure_wipe(copy.data, copy.size);
     buffer_deinit(&copy);
 
     return err;
@@ -362,11 +353,6 @@ error_t compare_generate_diff(
 
         err = compare_print_patch(old_side, new_side, path_label, print, payload);
     }
-
-    /* The disk copy, wiped before it is freed, as compare_reference_to_disk wipes
-     * its own: for an encrypted row it is the plaintext, and the patch that
-     * borrowed it is gone */
-    secure_wipe(copy.data, copy.size);
     buffer_deinit(&copy);
 
     return err;

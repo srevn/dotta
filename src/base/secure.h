@@ -11,12 +11,12 @@
  *                            freed.
  *
  * `secure_wipe` is the chokepoint for scrubbing secret-bearing memory across
- * non-crypto layers (base/, sys/, infra/, core/, cmds/). The crypto layer
- * (src/crypto/) calls monocypher's `crypto_wipe` directly — its primitives are
- * already in scope. Each layer cluster uses its native wipe, and the two are
- * one loop: volatile bytes through a plain pointer. Keeping `secure_wipe`
- * vendor-free is what lets non-crypto modules wipe secrets without dragging a
- * crypto dependency into layers below the crypto layer.
+ * the non-crypto layers. The crypto layer (src/crypto/) calls monocypher's
+ * `crypto_wipe` directly — its primitives are already in scope. Each layer cluster
+ * uses its native wipe, and the two are one loop: volatile bytes through a plain
+ * pointer. Keeping `secure_wipe` vendor-free is what lets non-crypto modules
+ * wipe secrets without dragging a crypto dependency into layers below the crypto
+ * layer.
  *
  * `secure_alloc` / `secure_free` are the one home of every secret that lives
  * longer than the function that made it: the key manager's slot, a passphrase
@@ -55,11 +55,12 @@
  * may copy it into each caller, so the binary need hold no `secure_wipe` of its
  * own; every copy is the same volatile stores.
  *
- * Use `secure_wipe` whenever a buffer that has held a secret (passphrase bytes,
- * derived keys, decrypted plaintext, credential helper output) is about to be
- * released to the allocator, reused, or otherwise stop being controlled. A plain
- * memset is forbidden for these buffers because the optimizer is permitted to
- * eliminate stores to memory that is freed or never read again.
+ * A `buffer_t` wipes every block it lets go (base/buffer.h). Use `secure_wipe`
+ * whenever any other memory that has held a secret (passphrase bytes, derived
+ * keys, credential helper output) is about to be released to the allocator, reused,
+ * or otherwise stop being controlled. A plain memset is forbidden there because
+ * the optimizer is permitted to eliminate stores to memory that is freed or never
+ * read again.
  */
 
 #ifndef DOTTA_SECURE_H

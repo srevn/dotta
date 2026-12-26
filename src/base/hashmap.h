@@ -17,7 +17,8 @@
  *   when an insert takes a slot for it — never on an update or a probe.
  * - Borrowing mode (hashmap_borrow): the map stores the caller's key pointer.
  * - Caller owns values (map only stores pointers); a value that holds something
- *   to release is torn down by hashmap_clear's callback
+ *   to release is released before the map goes, by a walk (hashmap_iter_next)
+ *   or by hashmap_clear's callback
  *
  * Performance:
  * - Average O(1) insert, lookup, delete with excellent cache locality
@@ -93,8 +94,8 @@ hashmap_t *hashmap_borrow(arena_t *arena, size_t expected);
 /**
  * Remove all entries; the map's room stays
  *
- * The way to release what the values hold: `free_fn` is handed each non-NULL
- * value as it leaves. The keys and the slots are the arena's.
+ * `free_fn` is handed each non-NULL value as it leaves, to release what it holds.
+ * The keys and the slots are the arena's.
  *
  * @param map Hash map (NULL is a no-op)
  * @param free_fn Optional callback to free each value, or NULL

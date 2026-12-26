@@ -187,9 +187,8 @@ error_t fs_read_file(const char *path, buffer_t *out);
  * file's alone — and its size within 256 MB (FS_MAX_READ_SIZE): each is refused
  * before a byte is read.
  *
- * A refusal leaves `out` cleared, whatever was read wiped first: a sealed row's
- * plaintext is among what passes here. Never closes the descriptor. Errors carry
- * no path (an fd has none): callers wrap them with the name they opened.
+ * A refusal leaves `out` cleared. Never closes the descriptor. Errors carry no
+ * path (an fd has none): callers wrap them with the name they opened.
  *
  * @param fd Readable file descriptor, at offset 0
  * @param st The look whose extent is read (must not be NULL)

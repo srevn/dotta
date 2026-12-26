@@ -21,7 +21,6 @@
 #include "base/output.h"
 #include "base/path.h"
 #include "base/refspec.h"
-#include "base/secure.h"
 #include "base/timeutil.h"
 #include "cmds/completion.h"
 #include "core/manifest.h"
@@ -755,15 +754,7 @@ static error_t revert_print_diff(
 
 cleanup:
     git_patch_free(patch);
-
-    /* The two plaintexts — a sealed file's decrypted bytes — wiped before they
-     * are freed, on every exit and whatever the reads left (base/buffer.h: on a
-     * failure the caller owns what the callee left), as the comparison wipes
-     * its copy (infra/compare.c); secure_wipe answers a NULL pointer and a zero
-     * length itself, so the tail is total without a guard */
-    secure_wipe(head_plaintext.data, head_plaintext.size);
     buffer_deinit(&head_plaintext);
-    secure_wipe(target_plaintext.data, target_plaintext.size);
     buffer_deinit(&target_plaintext);
 
     return err;

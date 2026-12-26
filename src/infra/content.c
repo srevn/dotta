@@ -19,7 +19,6 @@
 #include "base/error.h"
 #include "base/hashmap.h"
 #include "base/heap.h"
-#include "base/secure.h"
 #include "crypto/cipher.h"
 #include "crypto/keymgr.h"
 #include "sys/filesystem.h"
@@ -33,39 +32,6 @@ struct content_cache {
     keymgr *keymgr;           /* Borrowed reference (can be NULL) */
     hashmap_t *cache_map;     /* binding and mode (profile:path@oid:mode) -> buffer_t* (owned); the map and its keys the arena's */
 };
-
-/**
- * Securely free buffer (zero memory before release)
- *
- * SECURITY: This function zeros the buffer's memory before freeing it. Critical
- * for preventing memory disclosure of decrypted sensitive data (SSH keys, API
- * tokens, passwords, etc.) via:
- * - Swap files (if memory is paged to disk)
- * - Core dumps (crash analysis)
- * - Memory inspection tools
- * - Memory reuse by other processes
- *
- * Used by content cache to ensure plaintext doesn't linger in memory.
- *
- * The NULL-and-size test in front of the wipe is redundant — secure_wipe answers
- * a NULL pointer and a zero length itself (base/secure.h), so the wipe is total
- * without one — and is kept here and at this module's other wipes because one
- * module spells one thing one way. infra/compare states the same rule from the
- * other side and drops the test; the two are a style apart, not a disagreement
- * about what the primitive does.
- *
- * @param ptr Buffer to free (cast from void* for hashmap_clear compatibility)
- */
-static void content_secure_free(void *ptr) {
-    buffer_t *buf = ptr;
-
-    /* Zero sensitive plaintext data before freeing (defense in depth) */
-    if (buf->data && buf->size > 0) {
-        secure_wipe(buf->data, buf->size);
-    }
-
-    buffer_free(buf);
-}
 
 /**
  * Classify raw bytes by inspecting the cipher detection window.
@@ -307,9 +273,6 @@ static error_t content_encrypt(
     );
 
     /* The plaintext ends here whichever way the seal went: only the seal goes on */
-    if (bytes->data) {
-        secure_wipe(bytes->data, bytes->size);
-    }
     buffer_deinit(bytes);
 
     if (err) {
@@ -546,16 +509,6 @@ error_t content_compare_blob_to_disk(
             &plaintext, filesystem_path, expected_mode, st, out_result
         );
     }
-
-    /* The plaintext ends here whichever way the read and the verdict went — one
-     * tail for every exit past the read, because a failure leaves the caller
-     * whatever the callee built, and this module's free is the wiping one
-     * (base/buffer.h's out-parameter rule; infra/compare keeps the same tail
-     * over the disk copy it reads). The verdict is a value, and the bytes were
-     * only ever the reference it was reached against. */
-    if (plaintext.data) {
-        secure_wipe(plaintext.data, plaintext.size);
-    }
     buffer_deinit(&plaintext);
 
     return err;
@@ -564,11 +517,13 @@ error_t content_compare_blob_to_disk(
 void content_cache_free(content_cache_t *cache) {
     if (!cache) return;
 
-    /* Free all cached buffers with secure cleanup
-     * SECURITY: content_secure_free() zeroes plaintext memory before freeing.
-     * The cache contains decrypted sensitive data that must not linger in memory.
-     * The map and its keys are the arena's. */
-    hashmap_clear(cache->cache_map, content_secure_free);
+    /* The entries: the map and its keys are the arena's */
+    hashmap_iter_t iter;
+    hashmap_iter_init(&iter, cache->cache_map);
+    void *content;
+    while (hashmap_iter_next(&iter, NULL, &content)) {
+        buffer_free(content);
+    }
 
     free(cache);
 }
@@ -722,9 +677,6 @@ error_t content_capture_file(
         if (err) return err;
     } else if (content_classify_bytes((const uint8_t *) bytes.data, bytes.size)
         != CONTENT_PLAINTEXT) {
-        if (bytes.data) {
-            secure_wipe(bytes.data, bytes.size);
-        }
         buffer_deinit(&bytes);
         return error_create(
             ERR_VALIDATION,
@@ -846,11 +798,6 @@ error_t content_capture_oid(
 void content_capture_free(content_capture_t *capture) {
     if (!capture) return;
 
-    /* Content's rule for every buffer it releases, and nothing else: the look,
-     * the mode and the verdict are values, and both callers read them past this
-     * (the header). */
-    if (capture->bytes.data) {
-        secure_wipe(capture->bytes.data, capture->bytes.size);
-    }
+    /* The bytes alone: both callers read the look past this (the header) */
     buffer_deinit(&capture->bytes);
 }

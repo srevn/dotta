@@ -15,9 +15,10 @@
  * Wiping discipline:
  *   - `keystream_seed` and (the unseal) `siv_recomputed` are stack-local and
  *     wiped on every exit path.
- *   - The output `buffer_t` is wiped and freed on any error; on success ownership
- *     transfers and the local slot is zeroed. `cipher_opens` hands no plaintext
- *     out, so its candidate is wiped and freed on every path.
+ *   - The output `buffer_t` is released on any error, which wipes it
+ *     (base/buffer.h); on success ownership transfers and the local slot is zeroed.
+ *     `cipher_opens` hands no plaintext out, so its candidate is released on
+ *     every path.
  *   - Subkeys are caller-owned; never wiped here.
  *
  * Wipe primitive: this layer uses monocypher's `crypto_wipe` directly (already
@@ -263,14 +264,7 @@ error_t cipher_encrypt(
 
 cleanup:
     crypto_wipe(keystream_seed, sizeof(keystream_seed));
-    /* On error, wipe whatever was written into the output buffer before freeing.
-     * The bytes might include a freshly-written keystream which, paired with
-     * knowledge of the plaintext, would leak the keystream to a memory-disclosure
-     * attacker. */
-    if (output.data) {
-        crypto_wipe(output.data, output.size);
-        buffer_deinit(&output);
-    }
+    buffer_deinit(&output);
 
     return err;
 }
@@ -283,9 +277,8 @@ cleanup:
  * The framing is the caller's to have checked: an overhead's worth of bytes at
  * least, the cap at most, a path within its bound. `candidate` is claimed at
  * the body's size and every byte of it written; on a mismatch it is would-be
- * plaintext from an attacker-supplied SIV/ciphertext pair, and the caller wipes
- * it with whatever else it holds. The seed and the recomputed SIV are wiped here,
- * on the one way out.
+ * plaintext from an attacker-supplied SIV/ciphertext pair, and never the caller's
+ * to hand on. The seed and the recomputed SIV are wiped here, on the one way out.
  */
 static bool unseal(
     const uint8_t *ciphertext,
@@ -416,13 +409,7 @@ error_t cipher_decrypt(
     output = (buffer_t){ 0 };
 
 cleanup:
-    /* On error, wipe before free: after a MAC mismatch the candidate is would-be
-     * plaintext from an attacker-supplied SIV/ciphertext pair and must not survive
-     * to the caller. */
-    if (output.data) {
-        crypto_wipe(output.data, output.size);
-        buffer_deinit(&output);
-    }
+    buffer_deinit(&output);
 
     return err;
 }
@@ -454,12 +441,8 @@ bool cipher_opens(
         &candidate
     );
 
-    /* The verdict is all that leaves: the candidate is plaintext, or would-be
-     * plaintext from an attacker-supplied pair, and is wiped either way. */
-    if (candidate.data) {
-        crypto_wipe(candidate.data, candidate.size);
-        buffer_deinit(&candidate);
-    }
+    /* The verdict is all that leaves */
+    buffer_deinit(&candidate);
 
     return opens;
 }

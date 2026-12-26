@@ -60,7 +60,7 @@ Dotta uses [Monocypher](https://monocypher.org/), a small auditable C library im
 | Constant-time compare | `crypto_verify32`                            | —                                     |
 | Memory clearing       | `crypto_wipe`                                | Volatile byte stores                  |
 
-Inside `src/crypto/` the canonical wipe primitive is `crypto_wipe`. Other layers use `secure_wipe` from `base/secure.h` (the same loop, volatile bytes through a plain pointer; removes the vendor dependency from non-crypto layers).
+Inside `src/crypto/` the canonical wipe primitive is `crypto_wipe`. Other layers use `secure_wipe` from `base/secure.h` (the same loop, volatile bytes through a plain pointer; removes the vendor dependency from non-crypto layers). A `buffer_t` wipes every block it lets go with the latter (`base/buffer.h`), in every layer: a decrypted file is held in one, and so is the candidate below.
 
 ### `crypto/mac` chokepoint
 

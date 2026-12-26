@@ -420,10 +420,9 @@ error_t credential_init(
 
 /**
  * The credential written as a helper reads one, a part a line, in git's order
- * (lib/git/credential.c credential_write). Sized before it is written, so no
- * byte of it is left behind by a buffer that grew. A value holding a line break
- * would end its line and open another: refused in git's words, naming the part
- * (credential_write_item).
+ * (lib/git/credential.c credential_write). A value holding a line break would
+ * end its line and open another: refused in git's words, naming the part
+ * (credential_write_item), and nothing written.
  */
 static error_t credential_write(const credential_t *c, buffer_t *out) {
     char expiry[24] = "";
@@ -445,7 +444,6 @@ static error_t credential_write(const credential_t *c, buffer_t *out) {
     };
     const size_t count = sizeof(parts) / sizeof(parts[0]);
 
-    size_t room = 0;
     for (size_t i = 0; i < count; i++) {
         const char *value = parts[i].value;
         if (!value) continue;
@@ -461,10 +459,8 @@ static error_t credential_write(const credential_t *c, buffer_t *out) {
                 parts[i].key
             );
         }
-        room += strlen(parts[i].key) + strlen(value) + 2;
     }
 
-    buffer_reserve(out, room);
     for (size_t i = 0; i < count; i++) {
         if (parts[i].value) buffer_appendf(out, "%s=%s\n", parts[i].key, parts[i].value);
     }
@@ -634,7 +630,6 @@ static error_t credential_file_find(const char *path, credential_t *c) {
     }
 
     credential_deinit(&entry);
-    secure_wipe(content.data, content.size);
     buffer_deinit(&content);
 
     return NULL;
@@ -702,8 +697,8 @@ static error_t credential_file_rewrite(const char *path, const credential_t *c, 
         );
     }
 
-    /* The file as it stands under the lock, and what it becomes: sized before
-     * it is written, so no line is left behind by a buffer that grew */
+    /* The file as it stands under the lock, and what it becomes, its room made
+     * first: one left with no line is "", never a NULL the compare below reads */
     err = credential_file_read(target, &content);
     if (err) goto unlock;
 
@@ -748,9 +743,7 @@ unlock:
     (void) unlink(lock);
 
 done:
-    secure_wipe(rewritten.data, rewritten.size);
     buffer_deinit(&rewritten);
-    secure_wipe(content.data, content.size);
     buffer_deinit(&content);
     arena_free(frame);
 
@@ -907,7 +900,6 @@ static error_t credential_helper(
     process_result_deinit(&result);
     free(argv);
     free(line);
-    secure_wipe(request.data, request.size);
     buffer_deinit(&request);
 
     return err;

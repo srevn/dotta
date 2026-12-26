@@ -21,7 +21,6 @@
 #include "base/error.h"
 #include "base/heap.h"
 #include "base/path.h"
-#include "base/secure.h"
 #include "sys/entropy.h"
 #include "sys/identity.h"
 
@@ -292,23 +291,20 @@ error_t fs_read_fd(int fd, const struct stat *st, buffer_t *out) {
 
     /* Until the extent is filled, as fs_write_fd writes: a short read resumes
      * past what it read, and a read a signal interrupted before it read anything
-     * is asked again. Either refusal takes the room back, wiped first — a sealed
-     * row's plaintext is among what passes here — so the buffer comes back cleared,
-     * as every refusal above leaves it */
+     * is asked again. Either refusal takes the room back, so the buffer comes
+     * back cleared, as every refusal above leaves it */
     size_t filled = 0;
     while (filled < out->size) {
         ssize_t n = read(fd, out->data + filled, out->size - filled);
         if (n < 0) {
             if (errno == EINTR) continue;
             int saved_errno = errno;
-            secure_wipe(out->data, out->size);
             buffer_deinit(out);
             return error_errno(saved_errno, "Read error");
         }
         if (n == 0) {
             /* An end before the extent: the file shrank since the look, the bytes
              * it covered no longer there to read (index_core's short read) */
-            secure_wipe(out->data, out->size);
             buffer_deinit(out);
             return error_create(
                 ERR_CONFLICT, "Changed while it was read (%zu of %zu bytes)",

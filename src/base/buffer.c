@@ -15,16 +15,18 @@
 
 #include "base/error.h"
 #include "base/heap.h"
+#include "base/secure.h"
 
 #define MIN_CAPACITY 64
 
 /**
  * Make room for `len` more content bytes, geometrically.
  *
- * The append path's allocator, and only that: an append does not know the final
+ * The append path's sizing, and only that: an append does not know the final
  * size, so each growth has to buy headroom or N appends cost N reallocations. A
- * caller who does know the size wants buffer_reserve — no null check here because
- * both callers are append paths that have already made it.
+ * caller who does know the size wants buffer_reserve, which makes the block for
+ * both — no null check here because both callers are append paths that have already
+ * made it.
  */
 static void buffer_grow(buffer_t *buf, size_t len) {
     /* The content, the bytes after it and the terminator are one count, and one
@@ -46,9 +48,8 @@ static void buffer_grow(buffer_t *buf, size_t len) {
         cap = cap > SIZE_MAX / 2 ? needed : cap * 2;
     }
 
-    buf->data = heap_realloc(buf->data, cap);
-    buf->capacity = cap;
-    buf->data[buf->size] = '\0';
+    /* Less the terminator, which the reserve counts itself */
+    buffer_reserve(buf, cap - 1);
 }
 
 void buffer_reserve(buffer_t *buf, size_t alloc) {
@@ -65,13 +66,20 @@ void buffer_reserve(buffer_t *buf, size_t alloc) {
     size_t needed = alloc + 1;
     if (needed <= buf->capacity) return;
 
-    buf->data = heap_realloc(buf->data, needed);
-    buf->capacity = needed;
+    /* A block of its own, and the outgrown one ended as every block is: realloc(3)
+     * may move the bytes and give the old block back still holding them */
+    buffer_t grown = {
+        .data = heap_alloc(needed), .size = buf->size, .capacity = needed
+    };
+    if (buf->size > 0) memcpy(grown.data, buf->data, buf->size);
 
-    /* Restore the invariant at the new address. In bounds either way: a buffer
-     * that held nothing has size 0 and at least one byte now, and one that held
-     * something had size < old capacity < needed. */
-    buf->data[buf->size] = '\0';
+    /* The invariant at the new address. In bounds either way: a buffer that held
+     * nothing has size 0 and at least one byte now, and one that held something
+     * had size < old capacity < needed. */
+    grown.data[grown.size] = '\0';
+
+    buffer_deinit(buf);
+    *buf = grown;
 }
 
 void buffer_resize(buffer_t *buf, size_t size) {
@@ -86,6 +94,9 @@ void buffer_deinit(buffer_t *buf) {
     if (!buf) {
         return;
     }
+
+    /* By the capacity: a truncation leaves what it dropped past the size */
+    secure_wipe(buf->data, buf->capacity);
     free(buf->data);
     *buf = (buffer_t){ 0 };
 }
@@ -101,10 +112,7 @@ buffer_t *buffer_create(size_t capacity) {
 }
 
 void buffer_free(buffer_t *buf) {
-    if (!buf) {
-        return;
-    }
-    free(buf->data);
+    buffer_deinit(buf);
     free(buf);
 }
 

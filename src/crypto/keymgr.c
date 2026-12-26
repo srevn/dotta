@@ -29,16 +29,15 @@
  *     prf) and the master never reaches a stack.
  *
  * Wipe discipline: every slot eviction, every per-call key intermediate, every
- * fresh master that opened nothing, every witness's decrypt and every error return
- * path scrubs the relevant buffer via `crypto_wipe` (monocypher's primitive,
- * used directly inside the crypto layer; non-crypto layers use `secure_wipe`
- * from `base/secure.h`). The struct itself — the slot is the secret — is a
- * `secure_alloc` mapping, wiped and unmapped by `keymgr_free`. Public API symmetry:
- * every entry point either returns `error_t` with the cleanup-on-error contract,
- * runs idempotently with no error surface (free, clear), or is a getter reporting
- * what the slot holds (witness, cached, epoch) — the getters are NULL-safe except
- * `keymgr_epoch`, whose answer borrows from the key manager and so has none for
- * a NULL one.
+ * fresh master that opened nothing and every error return path scrubs the relevant
+ * buffer via `crypto_wipe` (monocypher's primitive, used directly inside the
+ * crypto layer; non-crypto layers use `secure_wipe` from `base/secure.h`). The
+ * struct itself — the slot is the secret — is a `secure_alloc` mapping, wiped
+ * and unmapped by `keymgr_free`. Public API symmetry: every entry point either
+ * returns `error_t` with the cleanup-on-error contract, runs idempotently with
+ * no error surface (free, clear), or is a getter reporting what the slot holds
+ * (witness, cached, epoch) — the getters are NULL-safe except `keymgr_epoch`,
+ * whose answer borrows from the key manager and so has none for a NULL one.
  */
 
 #include "crypto/keymgr.h"

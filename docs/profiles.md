@@ -36,7 +36,7 @@ Enabling a profile puts its files in play: dotta now expects them on disk, and a
 
 ## Layering and Precedence
 
-When multiple profiles deploy to the same pathname, the profile enabled later wins. `dotta profile list` shows this machine's order; another machine can use a different order.
+When multiple profiles deploy to the same pathname, the profile enabled later wins. `dotta profile list` shows this machine's order; another machine can use a different order. The winning file replaces the other whole: where only a few lines differ, see [Overriding Part of a File](workflows.md#overriding-part-of-a-file).
 
 A path is a subtree too. A later profile's file at a path stands over everything beneath it: an earlier profile's files there stand nowhere, `dotta status` lists their copies under Overridden copies, and the next `apply` clears them as it lands the file. A later profile's files beneath an earlier profile's file take that file's place, and `apply` replaces the file with the directory they need.
 

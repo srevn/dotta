@@ -578,7 +578,7 @@ static void status_partition(
                     case WORKSPACE_ROUTE_STALE:
                     case WORKSPACE_ROUTE_MERGE:
                         /* Apply's work, the same bucket as a path never deployed;
-                         * the [stale] tag says which */
+                         * its tags say which */
                         workspace_buckets_add(buckets, item, &partition->undeployed);
                         break;
 
@@ -917,11 +917,10 @@ static void status_print_workspace(
                 case WORKSPACE_STATE_DEPLOYED:
                     /* The capture route, whose every bit is a tag of its own
                      * (workspace_item_route, workspace_item_line): the claim
-                     * axes alone are [mode] and [ownership], a reassignment riding
-                     * beside them or not, which apply restores beside the header's
-                     * update — an owner a run under sudo left behind is what
-                     * the user usually means to undo, never to commit for every
-                     * machine */
+                     * axes alone are [mode] and [ownership], which apply restores
+                     * beside the header's update — an owner a run under sudo
+                     * left behind is what the user usually means to undo, never
+                     * to commit for every machine */
                     if ((item->divergence & ~(DIVERGENCE_MODE | DIVERGENCE_OWNERSHIP)) ==
                         DIVERGENCE_NONE) {
                         legend = "or run 'dotta apply' to restore it";
@@ -973,15 +972,16 @@ static void status_print_workspace(
 
     /* Section 8: Undeployed changes — apply's work, both kinds: what Git has
      * and disk does not, a path apply is to create or a move of Git's disk has
-     * not followed ([stale]). Named as its twin, Uncommitted changes, is. A legend
-     * beneath names the two rows a user meets after an act of their own. A copy
-     * removed where Git moved past what dotta last saw there: its absence deletes
-     * nothing the view holds (core/workspace.c classify_absent), so it is here
-     * and not among the deletions above, the [stale] its record gives it beside
+     * not followed. Named as its twin, Uncommitted changes, is. A legend beneath
+     * names the three rows a user meets after an act of their own. A copy removed
+     * where Git moved past what dotta last saw there: its absence deletes nothing
+     * the view holds (core/workspace.c classify_absent), so it is here and not
+     * among the deletions above, the [stale] its record gives it beside
      * [undeployed] saying why (workspace_item_line), and the line says that why
-     * alone, the act being the header's. And an edit beside a claim Git moved
-     * (the route's MERGE), which the header's apply, taken for the whole of the
-     * act, would seem to overwrite. Every other row is the header's. */
+     * alone, the act being the header's. An edit beside a claim Git moved (the
+     * route's MERGE), which the header's apply, taken for the whole of the act,
+     * would seem to overwrite. And a mode or an owner changed over another
+     * profile's copy, which that apply undoes. Every other row is the header's. */
     if (partition->undeployed.count > 0) {
         output_list_t *list = output_list_create(
             out, "Undeployed changes", "run 'dotta apply' to deploy them"
@@ -1009,10 +1009,14 @@ static void status_print_workspace(
                     break;
 
                 case WORKSPACE_STATE_DEPLOYED:
-                    /* The MERGE route, the one [modified] listed here; the STALE
-                     * route's rows are the header's, whatever claims ride them */
+                    /* The MERGE route, the one [modified] listed here; then the
+                     * claim over another profile's copy, the one row of the STALE
+                     * route's with no [stale]. The rest of that route's are the
+                     * header's, whatever claims ride them */
                     if (item->divergence & DIVERGENCE_CONTENT) {
                         legend = "apply keeps local changes and adds Git's";
+                    } else if (!(item->divergence & (DIVERGENCE_STALE | DIVERGENCE_CLAIM_MOVED))) {
+                        legend = "changed locally, and apply restores it";
                     }
                     break;
 

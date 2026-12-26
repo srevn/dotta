@@ -41,12 +41,12 @@
  * no line is said of a row no direction lists. Upstream previews apply at the
  * rows: every row it lands, restores, converges or acknowledges, and every one
  * it skips for --force or for a look that failed. Downstream previews update:
- * every row a local difference or a failed look stands on, which it commits or
- * refuses — a listing that left out a refusal would call "no local changes" over
- * a difference — and never a row only Git moved, nor one nothing looked at, neither
- * carrying a difference of disk's. Read off the row's state and, deployed, its
- * route (core/workspace.h workspace_item_route), each switch exhaustive, so an
- * arm either gains is a build error here.
+ * every row it commits, and every one it refuses that an edit or a failed look
+ * stands on — a listing that left out a refusal would call "no local changes"
+ * over an edit — and never a row that is apply's alone, the user's claims on it
+ * included, nor one nothing looked at. Read off the row's state and, deployed,
+ * its route (core/workspace.h workspace_item_route), each switch exhaustive, so
+ * an arm either gains is a build error here.
  *
  * @param item One of the diverged items, a row of the view's (must not be NULL)
  * @param direction The direction asking: one of the two
@@ -180,8 +180,8 @@ static const char *diff_status_line(
                    : "changed in Git and on disk (update skips it)";
 
         case WORKSPACE_ROUTE_STALE:
-            /* Git moved and disk did not follow: no local difference, the claims
-             * riding apply's — a claim is never an edit (core/deploy.h
+            /* Git moved and no edit stands: the row is apply's whole, the user's
+             * own claims on it included — a claim is never an edit (core/deploy.h
              * deploy_content_conflicts) */
             if (direction == DIFF_DOWNSTREAM) return NULL;
 
@@ -198,14 +198,28 @@ static const char *diff_status_line(
              * in what moved: one bit for both axes attributes neither, and beside
              * Git's owner the mode may be the user's, which apply restores all
              * the same */
+            if (item->divergence & DIVERGENCE_CLAIM_MOVED) {
+                if ((item->divergence & DIVERGENCE_MODE) &&
+                    (item->divergence & DIVERGENCE_OWNERSHIP)) {
+                    return "changed in Git (mode and ownership would change on apply)";
+                }
+                if (item->divergence & DIVERGENCE_MODE) {
+                    return "changed in Git (mode would change on apply)";
+                }
+                return "changed in Git (ownership would change on apply)";
+            }
+
+            /* The user's own claim, over another profile's copy: nothing in Git
+             * moved it, so the axes are what changed, in the CAPTURE arm's words
+             * for one apply restores */
             if ((item->divergence & DIVERGENCE_MODE) &&
                 (item->divergence & DIVERGENCE_OWNERSHIP)) {
-                return "changed in Git (mode and ownership would change on apply)";
+                return "mode and ownership changed locally (would be restored by apply)";
             }
             if (item->divergence & DIVERGENCE_MODE) {
-                return "changed in Git (mode would change on apply)";
+                return "mode changed locally (would be restored by apply)";
             }
-            return "changed in Git (ownership would change on apply)";
+            return "ownership changed locally (would be restored by apply)";
 
         case WORKSPACE_ROUTE_KIND:
             /* Another kind the user put there, Git having moved nothing past

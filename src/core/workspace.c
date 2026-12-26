@@ -1062,17 +1062,18 @@ static error_t workspace_compare_base(
  * who deployed the disk content, the row says who owns the path now, and the
  * two differing is a state — "disk holds what A deployed; B owns the path now"
  * — that apply acknowledges by rewriting the record (the adoption loop for a
- * clean row, the deployment itself for a stale one), and that makes an edit of
- * the content a conflict, one of A's file and none of B's (core/workspace.h
- * workspace_item_route). Only an owned record qualifies: an observed or confirmed
- * record that dotta never deployed names the row a load last learned its content
- * under, or first saw the path under, never a deployer — this analysis's notes
- * move it onto the row (core/workspace.h workspace_unlearned) — and apply adopts
- * such a path rather than acknowledging it. And across kinds only while the look
- * finds the record's own node standing — that is when disk holds what A deployed
- * (workspace_reassigned). No bit of this verdict says so: the route reads it
- * off the item's sources and look, and a clean reassignment is among the diverged
- * items by that reading alone (workspace_list).
+ * clean row, the deployment itself for a stale one), and until it has, a change
+ * of the content or of its claim is one of A's file and none of B's
+ * (core/workspace.h workspace_item_route). Only an owned record qualifies: an
+ * observed or confirmed record that dotta never deployed names the row a load
+ * last learned its content under, or first saw the path under, never a deployer
+ * — this analysis's notes move it onto the row (core/workspace.h
+ * workspace_unlearned) — and apply adopts such a path rather than acknowledging
+ * it. And across kinds only while the look finds the record's own node standing
+ * — that is when disk holds what A deployed (workspace_reassigned). No bit of
+ * this verdict says so: the route reads it off the item's sources and look, and
+ * a clean reassignment is among the diverged items by that reading alone
+ * (workspace_list).
  *
  * The blob bit, ENCRYPTION (workspace.h, divergence_type_t), is settled here
  * too, once per row, from the row and the config alone: row->encrypted is byte
@@ -4482,14 +4483,18 @@ workspace_route_t workspace_item_route(const workspace_item_t *item) {
                                               : WORKSPACE_ROUTE_KIND;
     }
 
-    /* The profile's move: the path is this one's now, and what was edited — the
-     * bytes, or a kind a capture commits, every other having answered above —
-     * is the copy dotta put there for another (workspace_reassigned). The edit
-     * is none of this profile's until an apply has brought the path, whether or
-     * not the two hold one text: where they do not, the content's move answered
-     * above. */
-    if (edit && workspace_reassigned(item->row, item->record, item->occupant)) {
-        return WORKSPACE_ROUTE_CONFLICT;
+    /* The profile's move: the path is this one's now, and disk holds the copy
+     * dotta put there for another (workspace_reassigned). No change of that copy
+     * is this profile's until an apply has brought the path, whether or not the
+     * two hold one text: where they do not, the content's move answered above.
+     * So beside an edit — the bytes, or a kind a capture commits, every other
+     * having answered above — both sides moved; a claim is apply's to converge;
+     * and where nothing differs the record alone has yet to follow. The blob's
+     * own bit is no change of that copy, and alone it waits for no apply. */
+    if (divergence != DIVERGENCE_ENCRYPTION &&
+        workspace_reassigned(item->row, item->record, item->occupant)) {
+        if (edit) return WORKSPACE_ROUTE_CONFLICT;
+        return divergence != DIVERGENCE_NONE ? WORKSPACE_ROUTE_STALE : WORKSPACE_ROUTE_REASSIGNED;
     }
 
     /* An edit over no base of this profile's. None for the bytes (workspace_base):
@@ -4512,11 +4517,7 @@ workspace_route_t workspace_item_route(const workspace_item_t *item) {
         return workspace_mergeable(item) ? WORKSPACE_ROUTE_MERGE : WORKSPACE_ROUTE_CONFLICT;
     }
 
-    if (divergence != DIVERGENCE_NONE) return WORKSPACE_ROUTE_CAPTURE;
-
-    return workspace_reassigned(item->row, item->record, item->occupant)
-           ? WORKSPACE_ROUTE_REASSIGNED
-           : WORKSPACE_ROUTE_CLEAN;
+    return divergence != DIVERGENCE_NONE ? WORKSPACE_ROUTE_CAPTURE : WORKSPACE_ROUTE_CLEAN;
 }
 
 /**
@@ -4741,9 +4742,9 @@ workspace_line_t workspace_item_line(const workspace_item_t *item) {
             } else if (route == WORKSPACE_ROUTE_STALE || route == WORKSPACE_ROUTE_MERGE ||
                 route == WORKSPACE_ROUTE_REASSIGNED) {
                 /* Apply's work at no cost to the user: Git's move disk has not
-                 * followed, its claims riding or not, or an edit staying beside
-                 * it — none of the user's bytes is overwritten, the same cyan
-                 * as [undeployed] — or a pending reassignment, which apply
+                 * followed, the user's claims riding or not, or an edit staying
+                 * beside it — none of the user's bytes is overwritten, the same
+                 * cyan as [undeployed] — or a pending reassignment, which apply
                  * acknowledges in the record alone */
                 line.color = OUTPUT_COLOR_CYAN;
             } else {

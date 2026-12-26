@@ -202,10 +202,12 @@ typedef enum {
  * profile, said so wherever no edit stands beside it (stated). The frame's other
  * side, a move of the user's said in a clause of its own, is "locally", never
  * "here": what a capture commits — "modified locally", "type changed locally",
- * "<axes> changed locally" (workspace_route_t) — a deletion's "deleted locally"
- * on diff's status line, and status's Undeployed legend, "gone locally"
- * (cmds/status.c status_print_workspace); "changed in Git and on disk" and "changed
- * on disk and reassigned" name both moves in one phrase, and keep it.
+ * "<axes> changed locally" (workspace_route_t), the last said too of a claim
+ * apply restores over another profile's copy — a deletion's "deleted locally"
+ * on diff's status line, and status's Undeployed legends, "gone locally" and
+ * "changed locally" (cmds/status.c status_print_workspace); "changed in Git and
+ * on disk" and "changed on disk and reassigned" name both moves in one phrase,
+ * and keep it.
  *
  * A path bit names its axis — CONTENT the bytes, MODE the mode, OWNERSHIP the
  * owner and group — so a mask of them can name axes where no difference is meant:
@@ -955,22 +957,21 @@ static inline compare_result_t workspace_compare_confirmed(
  * workspace_type_occupant above). Of the row's kind, the record is the row's
  * own node's history, and the reassignment stands whatever the look found: a
  * copy the user edited, replaced or deleted is still the one the record names,
- * and the write that answers the row re-stamps the record under it. Neither a
- * deletion of that copy nor an edit of it is one of the row's file: the absence
- * reads UNDEPLOYED, apply's to land (core/workspace.c classify_absent), and the
- * edit CONFLICT, --force's to settle either way (workspace_item_route). Of another
- * kind, it is another node's — a link where the row claims a file, a file where
- * it claims a directory — reassigned only while that node stands: the row's
- * deployment then replaces dotta's own node, and the replacement is the
- * acknowledgement, the line a same-kind reassignment reads. A look that found
- * anything else found that node gone — the row's own kind in its place, another
- * node, or nothing — and there is nothing to reassign: the path reads as one
- * the record does not name, and where the row's own kind stands the load's flush
- * observes it in the record's place where this host can name its owner and group
- * (workspace_load), a clean file adopted either way (cmds/apply.c cmd_apply).
- * No look — withheld beneath a squatter, or failed (FS_OCCUPANT_UNKNOWN) —
- * disproves nothing, and the reassignment stands: absence is never inferred from
- * a failure to look.
+ * and the write that answers the row re-stamps the record under it. Nothing done
+ * to that copy is done to the row's file, so no plain update commits it: a deletion
+ * (core/workspace.c classify_absent), an edit, a change of its claim
+ * (workspace_item_route). Of another kind, it is another node's — a link where
+ * the row claims a file, a file where it claims a directory — reassigned only
+ * while that node stands: the row's deployment then replaces dotta's own node,
+ * and the replacement is the acknowledgement, the line a same-kind reassignment
+ * reads. A look that found anything else found that node gone — the row's own
+ * kind in its place, another node, or nothing — and there is nothing to reassign:
+ * the path reads as one the record does not name, and where the row's own kind
+ * stands the load's flush observes it in the record's place where this host can
+ * name its owner and group (workspace_load), a clean file adopted either way
+ * (cmds/apply.c cmd_apply). No look — withheld beneath a squatter, or failed
+ * (FS_OCCUPANT_UNKNOWN) — disproves nothing, and the reassignment stands: absence
+ * is never inferred from a failure to look.
  *
  * Reads the LIVE record when handed the item's — after apply acknowledges
  * (workspace_anchor points the item at a record under the row's profile) the
@@ -998,22 +999,12 @@ static inline compare_result_t workspace_compare_confirmed(
  * Orphans: false by construction — an orphan item carries no row, so no reader
  * needs an orphan guard.
  *
- * Readers: the route table, with the item's — a conflict beside an edit, and
- * alone the reassignment, for which the diverged items list a clean row
- * (core/workspace.c workspace_list) — and the line's DEPLOYED and UNDEPLOYED
- * arms (workspace_item_line), with the item's; the words of that conflict, apply's
- * label and the rows that name both profiles (cmds/apply.c apply_route_label,
- * apply_print_deploy_skips) and diff's line, beside its "acknowledged by apply"
- * of one alone (cmds/diff.c diff_status_line), with the item's; apply's two
- * acknowledgement loops — the writers that move the record onto the row's profile
- * — with the item's, and its pending reassignments off the verdicts and its record
- * phase, with the verdict's (cmds/apply.c cmd_apply, apply_write_record). A
- * record's WRITER asks the whole binding — profile and storage path both — of
+ * The binding's profile half, the one the screens name and the receipts count:
+ * a record's WRITER asks the whole of it — profile and storage path both — of
  * the record dotta owns of the row's own node, which is workspace_unacknowledged
- * below; this is the half the screens name and the receipts count. Not
- * manifest_diff_stats_t's `reassigned`, which counts one transition's own delta
- * between two views; this is the record against the view, standing from whenever
- * it began.
+ * below. Not manifest_diff_stats_t's `reassigned`, which counts one transition's
+ * own delta between two views; this is the record against the view, standing
+ * from whenever it began.
  *
  * The record against the view has three words, and this is the binding's — the
  * one of the three that reads the look; workspace_stale below is the content's,
@@ -1380,9 +1371,9 @@ typedef struct {
  * multi-bit divergence routes under the reason the ladder meets first: of Git's
  * three moves the content's is asked first, then the profile's, then a claim's
  * — beside an edit each is CONFLICT, but a claim one version holds with the edit,
- * MERGE; and alone the content's and a claim's are STALE, the profile's REASSIGNED.
- * The values are listed where the ladder first meets them, CLEAN, the zero value,
- * first.
+ * MERGE; and with none each is STALE, but the profile's where nothing on disk
+ * differs, REASSIGNED. The values are listed where the ladder first meets them,
+ * CLEAN, the zero value, first.
  *
  * Deployed items only. Every other state routes trivially by the state itself
  * (DELETED → update's, UNDEPLOYED → apply's, UNTRACKED → update --include-new's,
@@ -1420,13 +1411,13 @@ typedef enum {
     WORKSPACE_ROUTE_DISPLACED_CONFLICT, /* … that copy, edited since or never confirmed (apply --force) */
     WORKSPACE_ROUTE_UNVERIFIABLE,       /* A fault — dotta could not look */
     WORKSPACE_ROUTE_CONFLICT,           /* STALE, a reassignment or CLAIM_MOVED, beside CONTENT ∨ TYPE — both moved */
-    WORKSPACE_ROUTE_STALE,              /* STALE ∨ CLAIM_MOVED alone — Git moved, disk did not */
+    WORKSPACE_ROUTE_STALE,              /* … beside neither, disk differing all the same — apply's to bring */
     WORKSPACE_ROUTE_KIND,               /* TYPE alone no capture commits, a row a plan can hold */
     WORKSPACE_ROUTE_KIND_DERIVED,       /* … on a rung dotta only passes through — never planned */
+    WORKSPACE_ROUTE_REASSIGNED,         /* No divergence; the record names another profile */
     WORKSPACE_ROUTE_UNCONFIRMED,        /* CONTENT ∨ TYPE over no base of its profile's — neither verb's by default */
     WORKSPACE_ROUTE_MERGE,              /* CLAIM_MOVED beside CONTENT, and one version holds both — apply's to land */
-    WORKSPACE_ROUTE_CAPTURE,            /* Any other divergence — update's to commit */
-    WORKSPACE_ROUTE_REASSIGNED          /* No divergence; the record names another profile */
+    WORKSPACE_ROUTE_CAPTURE             /* Any other divergence — update's to commit */
 } workspace_route_t;
 
 /**
@@ -1548,6 +1539,18 @@ typedef enum {
  *                            names is its own. A kind no capture commits has
  *                            answered at KIND, and the ways out are the conflict's,
  *                            above, either of which leaves the copy this profile's.
+ *   MODE ∨ OWNERSHIP over    STALE — the same move beside no edit: a claim the
+ *     that copy              user changed on that copy, or this profile holds
+ *                            otherwise, is apply's to converge, as beside a content
+ *                            Git moved. Never update's, forced or not: its capture
+ *                            would commit into this profile what was set on the
+ *                            other's copy, so one meant to stay is set again
+ *                            after the apply. On a copy dotta never put there
+ *                            the user's is a capture's (stated), the record
+ *                            following this row at the look that finds its content
+ *                            standing.
+ *   none, over that copy     REASSIGNED — a pending reassignment, which apply
+ *                            acknowledges in the record alone.
  *   CONTENT ∨ TYPE over      UNCONFIRMED — disk is not the row's, and dotta holds
  *     no base of this        no confirmation of this profile's file there. Where
  *     profile's              no base stands at all (workspace_base: no record,
@@ -1599,12 +1602,11 @@ typedef enum {
  *                            no run here brings it, and apply is the verb that
  *                            says why every time it is run.
  *   any other divergence     CAPTURE — the user's own, an edit a base of this
- *                            profile's proves or a claim Git did not move, over
- *                            another profile's copy too: update's to commit. A
- *                            file row's file ↔ symlink over a base Git did not
- *                            move stays here: the capture commits the new kind.
- *   none, record disagrees   REASSIGNED — a pending reassignment apply
- *                            acknowledges.
+ *                            profile's proves or a claim Git did not move: update's
+ *                            to commit. A file row's file ↔ symlink over a base
+ *                            Git did not move stays here: the capture commits
+ *                            the new kind. So does ENCRYPTION alone, whoever's
+ *                            copy stands: no apply resolves it (divergence_type_t).
  *   none                     CLEAN.
  *
  * @param item Deployed workspace item (must not be NULL)
@@ -2309,9 +2311,9 @@ typedef struct {
  *             plaintext, a cost the cyan of apply's work would hide — or a look
  *             that failed, its fault's word
  *   CYAN      apply's work at no cost to the user: the route STALE, Git's move
- *             disk has not followed, its claims riding or not; MERGE, one beside
- *             an edit apply keeps; and REASSIGNED, which apply acknowledges in
- *             the record alone (workspace_item_route)
+ *             disk has not followed, the user's claims riding or not; MERGE,
+ *             one beside an edit apply keeps; and REASSIGNED, which apply
+ *             acknowledges in the record alone (workspace_item_route)
  *   YELLOW    every other: an edit, the user's own claim, bytes no base proves,
  *             and [displaced], whose squatter's own row carries the path's severity
  * Each rung reads what the words beside it were written from, and none reads

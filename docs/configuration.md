@@ -54,7 +54,7 @@ See [Encryption](encryption.md) for the full encryption guide.
 [ignore]
 patterns = [                  # Personal ignore patterns (not shared)
     ".DS_Store",
-    "*.local",
+    "*.personal",
 ]
 respect_gitignore = true      # Read Git's ignore rules where a path stands
 ```

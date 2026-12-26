@@ -152,7 +152,6 @@ patterns = [
     # Personal IDE/editor files
     ".config/Code/Cache/",     # VSCode cache under ~/.config (the baseline drops .vscode/ already)
     "**/.idea/workspace.xml",  # IntelliJ workspace, in any project
-    "*.local",                 # Any .local files
 
     # Personal scripts/tools
     ".envrc.local",          # direnv local overrides

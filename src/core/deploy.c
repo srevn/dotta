@@ -1421,7 +1421,7 @@ error_t deploy_preflight(
                  * edit, none of the row's. Nothing but the node will do, so one
                  * the run may not hold is FOREIGN. */
                 if (holdable(path, &item->st)) {
-                    verdict.content = item->merge == CMP_MERGE_BOTH
+                    verdict.content = item->divergence & DIVERGENCE_STALE
                         ? DEPLOY_CONTENT_MERGE : DEPLOY_CONTENT_DISK;
                     verdict.claims &=
                         ~item->divergence | workspace_claims_moved(item->row, item->record);

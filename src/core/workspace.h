@@ -171,9 +171,9 @@ typedef enum {
  * cannot resolve, which no move of disk's can satisfy (core/workspace.c
  * workspace_compare_ownership); without it the difference is the user's. The
  * user's side of such an axis has no bit: alone, a claim is apply's to converge
- * whoever moved it, and beside an edit the route asks (core/workspace.c
- * workspace_mergeable). One bit for both claim axes, set only beside one it
- * attributes — by workspace_analyze_claim, and by workspace_compare_ownership
+ * whoever moved it, and beside an edit it is part of what the two come to
+ * (workspace_item_t's merge). One bit for both claim axes, set only beside one
+ * it attributes — by workspace_analyze_claim, and by workspace_compare_ownership
  * in the one return it makes of both — so no screen shows it alone.
  *
  * The words on screen: MODE is the mode and OWNERSHIP the ownership wherever a
@@ -673,11 +673,16 @@ workspace_fault_t workspace_code_fault(error_code_t code);
  * the walk could not look beneath one, a file otherwise.
  *
  * `merge` is what disk and the row come to where they differ, over the node dotta
- * last saw there (infra/compare.h compare_merge_t; ours is disk's): the content's
- * verdict, whose bits are read off it (core/workspace.c workspace_analyze_content).
- * It adds to them what no bit says, whether one text holds both sides where each
- * holds what the other lacks, and what settles them where none does. NONE on
- * every item the question was not put to.
+ * last saw there (infra/compare.h compare_merge_t; ours is disk's): their contents
+ * (core/workspace.c workspace_analyze_content), and beside an edit each claim
+ * Git's to bring with them (core/workspace.c workspace_analyze_claim). The bits
+ * say which side holds what the other lacks, and this what settles the two: BOTH,
+ * apply, one version holding both sides, which is the route MERGE; CONFLICT, a
+ * side, standing at each place both changed, a line or a claim; and NONE, one
+ * of the two whole and nothing finer — a version with no lines, a claim no run
+ * here can set, an edit made from no version of this profile's file. OURS leaves
+ * nothing of Git's to settle, and THEIRS is no edit. NONE too on every item the
+ * question was not put to.
  *
  * `base_oid`, `disk_oid`, `head` and `stat` are what the verdict found disk to
  * be and how far each side was read for it, in the record's own columns for them
@@ -1373,19 +1378,17 @@ typedef enum {
  * Decide which verb's work a deployed item is, from the item alone
  *
  * Pure in what the item holds: the class of the squatter it keeps above it, the
- * fault, divergence, merge, kind, occupant and look the load wrote once, and
- * the record at its path — its base for the bytes, the profile it names and,
- * beside an edit, its claim — as the item holds it, which an ownership event
- * replaces (workspace_reassigned says what reading the live record means). The
- * route is asked over two records — the load's list before its flush
- * (core/workspace.c workspace_list), every screen after it — and answers alike
- * over both: the flush gives a base to no item carrying CONTENT or TYPE, nor
- * takes one from it, moves no binding a rung reads — never an owned record's,
- * nor, beside either bit, that of a record holding a base — and no claim on an
- * axis that differs (core/workspace.c workspace_flush, workspace_learning). No
- * look, no options, and nothing of the host but the accounts a claim names, read
- * beside an edit alone; the first rung that answers wins, Git's three moves asked
- * in turn, the content's, the profile's, a claim's:
+ * fault, divergence, merge, kind and occupant the load wrote once, and the record
+ * at its path — its base for the bytes and the profile it names — as the item
+ * holds it, which an ownership event replaces (workspace_reassigned says what
+ * reading the live record means). The route is asked over two records — the load's
+ * list before its flush (core/workspace.c workspace_list), every screen after
+ * it — and answers alike over both: the flush gives a base to no item carrying
+ * CONTENT or TYPE, nor takes one from it, and moves no binding a rung reads —
+ * never an owned record's, nor, beside either bit, that of a record holding a
+ * base (core/workspace.c workspace_flush, workspace_learning). No look, no options
+ * and nothing of the host; the first rung that answers wins, Git's three moves
+ * asked in turn, the content's, the profile's, a claim's:
  *
  *   displaced, TRACKED       DISPLACED_TRACKED — the user's squatter a tracked
  *                            row claims stands above the path, so nothing there
@@ -1427,11 +1430,11 @@ typedef enum {
  *   STALE beside CONTENT,    MERGE — Git moved past the bytes a base confirmed,
  *     one version holding    and disk left them too, neither holding the other's
  *     both                   change, and one version holds the two, claims and
- *                            all (core/workspace.c workspace_mergeable): apply's,
- *                            which puts that text in the file's place, the edit
- *                            a capture's once it has. Before that a capture takes
- *                            the item whole, bytes and claims, over the move
- *                            Git made: update's under --force alone.
+ *                            all (workspace_item_t's merge): apply's, which puts
+ *                            that text in the file's place, the edit a capture's
+ *                            once it has. Before that a capture takes the item
+ *                            whole, bytes and claims, over the move Git made:
+ *                            update's under --force alone.
  *   STALE beside             CONFLICT — the same, or of the kind, which every record
  *     CONTENT ∨ TYPE,        names (TYPE beside STALE, the frame across kinds),
  *     none holding both      and no version holds the two: update will not commit
@@ -1571,9 +1574,9 @@ workspace_route_t workspace_item_route(const workspace_item_t *item);
  * now, and its row's blob, over the base its record holds
  *
  * Which two blobs, and under whose name they open, for whoever needs the text:
- * the item keeps what the two come to (workspace_item_t's merge), never the text
- * itself. The file is read when this is called, so past the load what the two
- * come to is asked again and never assumed.
+ * the item keeps what the two come to, their claims with them (workspace_item_t's
+ * merge), and never the text. The file is read when this is called, so past the
+ * load what the texts come to is asked again and never assumed.
  *
  * @param cache The run's content cache (must not be NULL)
  * @param item The item of a file both sides changed, the three versions each a

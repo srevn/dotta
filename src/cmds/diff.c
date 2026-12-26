@@ -269,7 +269,7 @@ static const char *diff_status_line(
 
             /* Git's text, with any claim it moved beside it, unnamed as beside
              * any text apply brings (STALE, above) */
-            if (item->merge == CMP_MERGE_BOTH) {
+            if (item->divergence & DIVERGENCE_STALE) {
                 return "changed in Git and on disk (would be merged by apply)";
             }
 
@@ -562,7 +562,7 @@ static void diff_print_item(
      * no byte of an edit, and a hunk here would show the edit being removed */
     const workspace_route_t route = workspace_item_route(item);
     if (direction == DIFF_UPSTREAM && route == WORKSPACE_ROUTE_MERGE &&
-        item->merge != CMP_MERGE_BOTH) {
+        !(item->divergence & DIVERGENCE_STALE)) {
         return;
     }
 
@@ -604,7 +604,7 @@ static void diff_print_item(
     } else if (occupant == FS_OCCUPANT_NONE) {
         /* Gone since the load: the look says what compare's read would */
         result = CMP_MISSING;
-    } else if (route == WORKSPACE_ROUTE_MERGE && item->merge == CMP_MERGE_BOTH) {
+    } else if (route == WORKSPACE_ROUTE_MERGE && (item->divergence & DIVERGENCE_STALE)) {
         /* Drawn from the merge's own texts, never the row against disk */
         result = CMP_DIFFERENT;
         err = diff_merge_patch(item, cache, direction, diff_print_patch_cb, out);
@@ -871,7 +871,7 @@ static int diff_write_item(
 
     const workspace_route_t route = workspace_item_route(item);
     if (direction == DIFF_UPSTREAM && route == WORKSPACE_ROUTE_MERGE &&
-        item->merge != CMP_MERGE_BOTH) {
+        !(item->divergence & DIVERGENCE_STALE)) {
         return 0;
     }
     if (item->occupant != workspace_type_occupant(row->type)) return 0;
@@ -885,7 +885,7 @@ static int diff_write_item(
         err = error_errno(errno, "Failed to stat '%s'", item->filesystem_path);
     } else if (occupant == FS_OCCUPANT_NONE) {
         return 0;
-    } else if (route == WORKSPACE_ROUTE_MERGE && item->merge == CMP_MERGE_BOTH) {
+    } else if (route == WORKSPACE_ROUTE_MERGE && (item->divergence & DIVERGENCE_STALE)) {
         err = diff_merge_patch(item, cache, direction, diff_write_line_cb, &failed);
     } else {
         return diff_write_patch(

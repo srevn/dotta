@@ -229,8 +229,14 @@ static inline bool deploy_occupant_present(fs_occupant_t occ) {
  * How a verdict converges its row — the word a screen says of it, and no more:
  * whether a new entry lands, and so whose creation a directory is, is the content's
  * to say (deploy_content_t)
+ *
+ * NONE is a row whose one difference is an owner this host cannot resolve: the
+ * landing sets nothing, at every run, and preflight's warning is the whole account
+ * of it. A verdict all the same, since what stands there is still the record's
+ * to take (cmds/apply.c apply_write_record).
  */
 typedef enum {
+    DEPLOY_CONVERGE_NONE,     /* What stood there stays, and nothing of it is set */
     DEPLOY_CONVERGE_CREATE,   /* Nothing stood at the path */
     DEPLOY_CONVERGE_FIX,      /* What stood there stays, its claim set in place */
     DEPLOY_CONVERGE_REPLACE   /* What stood there gave way to the row's own node */
@@ -240,8 +246,11 @@ static inline deploy_convergence_t deploy_convergence(const deploy_verdict_t *v)
     if (v->occupant == FS_OCCUPANT_NONE) return DEPLOY_CONVERGE_CREATE;
 
     switch (v->content) {
-        case DEPLOY_CONTENT_ROW:  return DEPLOY_CONVERGE_REPLACE;
-        case DEPLOY_CONTENT_DISK: return DEPLOY_CONVERGE_FIX;
+        case DEPLOY_CONTENT_ROW:
+            return DEPLOY_CONVERGE_REPLACE;
+        case DEPLOY_CONTENT_DISK:
+            return v->item->divergence & deploy_claims_landed(v)
+                   ? DEPLOY_CONVERGE_FIX : DEPLOY_CONVERGE_NONE;
     }
 
     CHECK_ARG(false, "a content no enumerator names");

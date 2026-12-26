@@ -954,7 +954,9 @@ static void apply_print_claims(output_t *out, const deploy_verdict_t *v) {
  * a caveat on the promise, not a skip, so it prints under the promise and ahead
  * of the skips. Only a row the run touches contributes one (deploy.h's warnings),
  * and an ancestor is decided only above a deployable row, so the loop sits past
- * the early return and an empty preview never has a warning to lose.
+ * the early return and an empty preview never has a warning to lose. Of a row
+ * the run can set nothing of (DEPLOY_CONVERGE_NONE) it is the one line: no count
+ * holds the row, and no section opens where the verdicts hold such rows alone.
  *
  * Empty verdicts have nothing to say, and say nothing.
  */
@@ -971,6 +973,7 @@ static void apply_print_deploy_preview(
 
     for (size_t i = 0; i < files->count; i++) {
         switch (deploy_convergence(&files->entries[i])) {
+            case DEPLOY_CONVERGE_NONE:    break;
             case DEPLOY_CONVERGE_CREATE:
             case DEPLOY_CONVERGE_REPLACE: deployed_files++; break;
             case DEPLOY_CONVERGE_FIX:     fixed_files++; break;
@@ -981,6 +984,7 @@ static void apply_print_deploy_preview(
 
     for (size_t i = 0; i < dirs->count; i++) {
         switch (deploy_convergence(&dirs->entries[i])) {
+            case DEPLOY_CONVERGE_NONE:    break;
             case DEPLOY_CONVERGE_CREATE:  created_dirs++; break;
             case DEPLOY_CONVERGE_FIX:     fixed_dirs++; break;
             case DEPLOY_CONVERGE_REPLACE: replaced_dirs++; break;
@@ -989,7 +993,12 @@ static void apply_print_deploy_preview(
 
     if (files->count + dirs->count == 0) return;
 
-    output_section(out, OUTPUT_NORMAL, "Deployment");
+    if (deployed_files + fixed_files + created_dirs + fixed_dirs + replaced_dirs > 0) {
+        output_section(out, OUTPUT_NORMAL, "Deployment");
+    } else {
+        /* No row the run changes, so no section: the caveats below stand alone */
+        output_gap(out, OUTPUT_NORMAL);
+    }
 
     if (deployed_files > 0) {
         output_print(
@@ -1764,17 +1773,19 @@ static void apply_print_deploy_receipt(
 
 /**
  * Print deploy's lines of the run's summary: each act the run carried out, counted
- * — or, where preflight skipped every row the plan held, that nothing was deployed
+ * — or, where it changed no row the plan held and failed at none, that nothing
+ * was deployed
  *
  * A line per category of the receipt (apply_print_deploy_receipt) that holds
  * any, in the order its sections print, each an act the run did, in the summary's
  * one block whichever prints first. At every level: the verbose sections, and
  * the failures at every level, stand above it, so the run ends on its counts
- * however much it listed. A run whose verdicts are none beside a skip is one
- * whose every pending row was skipped (core/deploy.h deploy_preflight_t: the
- * verdicts and the skips partition the plan's pending rows), decided off the
- * verdicts, never off what printed; the skip block above it names each, and its
- * remedy. A plan that held no row — a run of cleanup's alone — says nothing here.
+ * however much it listed. The rows the plan held are the verdicts and the skips
+ * (core/deploy.h deploy_preflight_t), so nothing was deployed where each was
+ * skipped or had nothing of it to set (DEPLOY_CONVERGE_NONE), and what printed
+ * above names it, the skip block or its warning. A plan that held no row — a
+ * run of cleanup's alone — says nothing here, and neither does one whose rows
+ * failed, which the receipt names.
  *
  * @param out Output context (must not be NULL)
  * @param verdicts Preflight's decisions (must not be NULL)
@@ -1786,18 +1797,13 @@ static void apply_print_deploy_summary(
     const deploy_preflight_t *verdicts,
     const deploy_receipt_t *receipt
 ) {
-    if (verdicts->files.count + verdicts->directories.count == 0 &&
-        verdicts->skipped.count > 0) {
-        output_summary(out, OUTPUT_NORMAL, "Nothing was deployed");
-        return;
-    }
-
     /* The verbs, folded off the carried-out fates as the preview folds them off
      * the verdicts (apply_print_deploy_preview) */
     size_t deployed_files = 0; size_t fixed_files = 0;
 
     for (size_t i = 0; i < receipt->deployed.count; i++) {
         switch (deploy_convergence(receipt->deployed.entries[i].verdict)) {
+            case DEPLOY_CONVERGE_NONE:    break;
             case DEPLOY_CONVERGE_CREATE:
             case DEPLOY_CONVERGE_REPLACE: deployed_files++; break;
             case DEPLOY_CONVERGE_FIX:     fixed_files++; break;
@@ -1808,10 +1814,18 @@ static void apply_print_deploy_summary(
 
     for (size_t i = 0; i < receipt->converged.count; i++) {
         switch (deploy_convergence(receipt->converged.entries[i].verdict)) {
+            case DEPLOY_CONVERGE_NONE:    break;
             case DEPLOY_CONVERGE_CREATE:  created_dirs++; break;
             case DEPLOY_CONVERGE_FIX:     fixed_dirs++; break;
             case DEPLOY_CONVERGE_REPLACE: replaced_dirs++; break;
         }
+    }
+
+    if (verdicts->files.count + verdicts->directories.count + verdicts->skipped.count > 0 &&
+        deployed_files + fixed_files + created_dirs + fixed_dirs + replaced_dirs == 0 &&
+        receipt->failed.count == 0) {
+        output_summary(out, OUTPUT_NORMAL, "Nothing was deployed");
+        return;
     }
 
     if (deployed_files > 0) {
@@ -2619,8 +2633,9 @@ static void apply_print_cleanup_refused(
  * that fails part-way hands paths it did not change.
  *
  * A copy a clearance's walk met twice, its directory changing under it, is handed
- * twice (core/deploy.h deploy_preflight_t). And on no list is what the run changes
- * and no verdict names: a parent no row claims, created on the way (core/deploy.c
+ * twice (core/deploy.h deploy_preflight_t). A row the run can set nothing of is
+ * not handed (DEPLOY_CONVERGE_NONE). And on no list is what the run changes and
+ * no verdict names: a parent no row claims, created on the way (core/deploy.c
  * create_ancestor), the OS metadata a removed directory held (sys/filesystem.h
  * fs_remove_empty_dir), and a claimed directory the run opened for a write beneath
  * it and the release could not narrow back (core/deploy.h deploy_receipt_t's held).
@@ -2651,6 +2666,8 @@ static string_array_t apply_hook_paths(
     };
     for (size_t b = 0; b < sizeof(rows) / sizeof(rows[0]); b++) {
         for (size_t i = 0; i < rows[b]->count; i++) {
+            if (deploy_convergence(&rows[b]->entries[i]) == DEPLOY_CONVERGE_NONE) continue;
+
             string_array_push(&paths, rows[b]->entries[i].item->filesystem_path);
         }
     }
@@ -2698,6 +2715,7 @@ static output_answer_t apply_ask(
 
     for (size_t i = 0; i < files->count; i++) {
         switch (deploy_convergence(&files->entries[i])) {
+            case DEPLOY_CONVERGE_NONE:    break;
             case DEPLOY_CONVERGE_CREATE:
             case DEPLOY_CONVERGE_REPLACE: deploy_count++; break;
             case DEPLOY_CONVERGE_FIX:     fix_count++; break;
@@ -2712,6 +2730,7 @@ static output_answer_t apply_ask(
 
     for (size_t i = 0; i < dirs->count; i++) {
         switch (deploy_convergence(&dirs->entries[i])) {
+            case DEPLOY_CONVERGE_NONE:    break;
             case DEPLOY_CONVERGE_CREATE:
             case DEPLOY_CONVERGE_FIX:     converge_count++; break;
             case DEPLOY_CONVERGE_REPLACE: replace_dir_count++; break;

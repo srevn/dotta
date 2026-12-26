@@ -2380,7 +2380,15 @@ static error_t deploy_directory(deploy_run_t *run, const deploy_verdict_t *v) {
     /* The directory stands: its claim alone, through its own descriptor. No new
      * entry lands, so there is no landing to open — and refused, the directory
      * still stands, so the acts beneath it land in it or fail on their own */
-    if (v->content == DEPLOY_CONTENT_DISK) return set_claims(run, v);
+    if (v->content == DEPLOY_CONTENT_DISK) {
+        error_t err = set_claims(run, v);
+        if (!err || error_code(err) != ERR_NOT_FOUND) return err;
+
+        /* Gone since the load, it is created below at its claim, as at a path
+         * nothing stood at: left to a file landing beneath it, a private one
+         * would come back as a parent no row claims, open to all
+         * (create_ancestor) */
+    }
 
     /* A new entry lands through the parent, a squatter's place cleared first,
      * so the landing is opened before either, the one check_landing predicted,
@@ -2396,7 +2404,9 @@ static error_t deploy_directory(deploy_run_t *run, const deploy_verdict_t *v) {
     /* A squatter, cleared before the mkdir through the landing just opened —
      * the single node the verdict named. It is never a directory (that is the
      * row's own content standing), and --force was preflight's question. */
-    if (!err && v->occupant != FS_OCCUPANT_NONE) err = clear_occupant(path, v->occupant);
+    if (!err && v->content == DEPLOY_CONTENT_ROW && v->occupant != FS_OCCUPANT_NONE) {
+        err = clear_occupant(path, v->occupant);
+    }
 
     /* Then the directory, at its working mode and held for the release. One the
      * world put there since preflight is converged, a link refused */

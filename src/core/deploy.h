@@ -866,11 +866,12 @@ static inline mode_t deploy_working_mode(mode_t mode) {
  * A hold carries a directory at deploy_working_mode while the acts land beneath
  * it, and the release narrows it back to `mode` once they are done, the caller's
  * other acts included, deepest first (deploy_release). The run takes one for a
- * directory it creates or converges — a planned row, or a claimed ancestor created
- * on the way — owing its row's mode, and one for a claimed directory a write
- * must land in whose bits deny the run, owing the mode it had; and only where
- * the working mode would widen what is owed. Each is a directory row of the view,
- * either class, so each has its item. In this module "hold" means only this.
+ * directory it creates or sets the mode of — a planned row, or a claimed ancestor
+ * created on the way — owing its row's mode, and one for a claimed directory a
+ * write must land in whose bits deny the run, owing the mode it had; and only
+ * where the working mode would widen what is owed. Each is a directory row of
+ * the view, either class, so each has its item. In this module "hold" means only
+ * this.
  *
  * On the receipt a hold sits in one of two arrays, the array its tag, as the
  * failed bucket is deploy_outcome_t's: `taken`, every hold the run took, `error`

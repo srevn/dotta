@@ -77,7 +77,7 @@ auto_encrypt = [
 - Patterns without `/` match basename at any depth (`*.key` matches `dir/api.key`).
 - Patterns with `/` match the full path from the directory the file deploys under (`.ssh/id_*` matches `~/.ssh/id_rsa`, but not `~/backup/.ssh/id_rsa`).
 - Wildcards: `*` (any characters), `?` (single character), `[abc]` (character class), `**` (recursive directories).
-- `!` negates a prior match, and stands wherever you put it: the list is a *selector*, so the last rule that reaches a file decides. A rule reaches a file when it matches the file itself or any directory above it (`.gnupg/*` covers the keyring; `secrets/` covers everything under it), and nothing is final — `[".ssh/", "!.ssh/*.pub"]` leaves the public keys plaintext, while `["!.ssh/*.pub", ".ssh/"]` encrypts them, because the directory rule came last. This is not `.dottaignore`'s reading, where an excluded directory is final and a `!` beneath one has no effect.
+- `!` negates a prior match, and stands wherever it is put: the list is a *selector*, so the last rule that reaches a file decides. A rule reaches a file when it matches the file itself or any directory above it (`.gnupg/*` covers the keyring; `secrets/` covers everything under it), and nothing is final — `[".ssh/", "!.ssh/*.pub"]` leaves the public keys plaintext, while `["!.ssh/*.pub", ".ssh/"]` encrypts them, because the directory rule came last. This is not `.dottaignore`'s reading, where an excluded directory is final and a `!` beneath one has no effect.
 
 Patterns match against the path as seen from the directory the file deploys under (see [Ignore Patterns](configuration.md#ignore-patterns)): write `.ssh/id_*` rather than `home/.ssh/id_*`.
 
@@ -149,7 +149,7 @@ Enabled profiles
 
 Unverifiable paths (1 item) (dotta could not verify them; apply and update skip them)
 
-  [locked] /home/you/.ssh/id_ed25519 (from global)
+  [locked] /home/user/.ssh/id_ed25519 (from global)
 
   [locked] - run 'dotta key set' to unlock it
 
@@ -217,7 +217,7 @@ $ dotta init --strength paranoid
 Error: Repository epoch 'refs/dotta/epoch' is missing and encrypted files may be sealed under it; a fetch of '+refs/dotta/epoch:refs/dotta/epoch' from a remote that holds this repository's epoch restores it
 ```
 
-That refusal is the safety net for the accident this procedure resembles — a deleted, lost or unreadable epoch ref, where the remedy is to restore it, not to mint. `dotta sync` meets that state against a divergent remote too: a ref that is gone it replaces with the remote's epoch, which restores it where the remote holds this repository's; over one that cannot be read it prints the same finding and the same remedy, and refuses to replace the ref for you. The refspec is forced (`+`) because an epoch commit is an orphan: over a ref that is present but damaged, a plain fetch is rejected as non-fast-forward and restores nothing. A ref that names no commit at all — the null id, a symbolic ref to nothing, a file Git cannot parse — no fetch restores: git's own dies over it, so `dotta init` refuses it and `dotta sync` leaves it alone, each naming what is broken, and it is removed by hand before anything else. `dotta remove` needs no key and works either way. Naming a `--strength` that an existing epoch does not match is refused rather than silently ignored, and an existing valid epoch is always preserved.
+That refusal is the safety net for the accident this procedure resembles — a deleted, lost or unreadable epoch ref, where the remedy is to restore it, not to mint. `dotta sync` meets that state against a divergent remote too: a ref that is gone it replaces with the remote's epoch, which restores it where the remote holds this repository's; over one that cannot be read it prints the same finding and the same remedy, and refuses to replace the ref. The refspec is forced (`+`) because an epoch commit is an orphan: over a ref that is present but damaged, a plain fetch is rejected as non-fast-forward and restores nothing. A ref that names no commit at all — the null id, a symbolic ref to nothing, a file Git cannot parse — no fetch restores: git's own dies over it, so `dotta init` refuses it and `dotta sync` leaves it alone, each naming what is broken, and it is removed by hand before anything else. `dotta remove` needs no key and works either way. Naming a `--strength` that an existing epoch does not match is refused rather than silently ignored, and an existing valid epoch is always preserved.
 
 ### Moving a Repository an Earlier Version Encrypted
 

@@ -21,7 +21,7 @@
 
 set -euo pipefail
 
-# What you should read on success goes to the terminal: dotta prints a hook's
+# Anything worth reading on success goes to the terminal: dotta prints a hook's
 # output only beside its failure, unless run with -v (README, "Output is
 # captured, or live under -v").
 # No terminal, no warning — and no failure.

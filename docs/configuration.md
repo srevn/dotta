@@ -44,7 +44,7 @@ auto_encrypt = [              # Patterns for automatic encryption
 ]
 ```
 
-The list is a *selector*: the last rule that reaches a file decides, where a rule reaches a file when it matches the file itself or any directory above it. A `!` rule stands wherever you put it — nothing here is final, unlike `.dottaignore`.
+The list is a *selector*: the last rule that reaches a file decides, where a rule reaches a file when it matches the file itself or any directory above it. A `!` rule stands wherever it is put — nothing here is final, unlike `.dottaignore`.
 
 See [Encryption](encryption.md) for the full encryption guide.
 

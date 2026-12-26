@@ -42,11 +42,11 @@ custom/etc/nginx.conf         → deploys to <this profile's target>/etc/nginx.c
 
 These names travel with the profile. Each machine supplies its home directory and each profile's [target](profiles.md#targets); `root/` paths stay absolute. A profile needs a target to deploy its `custom/` paths.
 
-The word on its own is a name too — the namespace's own directory. `home` and `home/` both mean your home directory, `root` means `/`, and `custom` means the profile's target, so `dotta add p home/` tracks your home the way `dotta add p ~` does and `dotta remove p custom` takes every `custom/` path the profile holds. Because these are names, commands read them as paths wherever a path is expected: a directory of your own called `home` or `root` beside you is `./home`, and a profile called `home` is named with `-p`.
+The word on its own is a name too — the namespace's own directory. `home` and `home/` both mean the home directory, `root` means `/`, and `custom` means the profile's target, so `dotta add p home/` tracks the home directory the way `dotta add p ~` does and `dotta remove p custom` takes every `custom/` path the profile holds. Because these are names, commands read them as paths wherever a path is expected: a directory called `home` or `root` in the working directory is `./home` or `./root`, and a profile called `home` is named with `-p`.
 
 ### Where a File Goes
 
-**An added pathname keeps its stored name.** Later captures update that entry; setting a target does not rename it. By default, new files are named relative to the closest root: your home, the profile's target, or `/`.
+**An added pathname keeps its stored name.** Later captures update that entry; setting a target does not rename it. By default, new files are named relative to the closest root: the home directory, the profile's target, or `/`.
 
 ```bash
 dotta add web ~/jail/etc/x                    # no target yet → home/jail/etc/x
@@ -62,7 +62,7 @@ dotta add web ~/jail/etc/z                    # saved target → custom/etc/z
 dotta add web --force home/jail/etc   # new children use home/jail/etc/...
 ```
 
-Existing children keep their names. A nested home or target starts fresh, unless you've explicitly named its directory. `update --include-new` uses the same naming rules for files it discovers.
+Existing children keep their names. A nested home or target starts fresh, unless its directory was explicitly named. `update --include-new` uses the same naming rules for files it discovers.
 
 **The home directory, a target and `/` are directories that can be added.** Each has a name of its own — `home`, `custom`, `root` — so both spellings work:
 
@@ -80,7 +80,7 @@ Ignore patterns cannot exclude a root. A pattern is matched against the stored n
 
 Each profile chooses its own names. For example, `web` can store `~/jail/etc/x` as `custom/etc/x` while `global` stores it as `home/jail/etc/x`. Because both deploy to the same pathname, [profile precedence](profiles.md#layering-and-precedence) decides which one wins.
 
-Each profile also maintains a `.dotta/metadata.json` file recording the permissions of every path it manages, and the owner of every path owned by someone other than the user running `dotta`. A path with no owner recorded belongs to whoever runs `dotta`, on every machine, so that user's own files record none — except under a root login, where the paths outside the home directory record root as their owner, since the next machine's user is not root. `dotta status` reports a path whose owner isn't the recorded one (or isn't you, where none is recorded). Once dotta has seen the path with its recorded owner, it's your call: `dotta apply` sets the owner back, `dotta update` records the one it has now. Before that — on a fresh machine, say — the recorded owner wins: `dotta status` lists the path with the changes in Git, and `dotta apply` sets it. An owner this machine has no account for stays the profile's too: `dotta apply` names the account it couldn't find (or stops, under `strict_ownership`), and a plain `dotta update` never swaps it for you; `dotta update --force` does where you also changed the file, keeping it just as it is on disk, owner and all. Metadata is captured during `add`/`update` and restored during `apply`.
+Each profile also maintains a `.dotta/metadata.json` file recording the permissions of every path it manages, and the owner of every path owned by someone other than the user running `dotta`. A path with no owner recorded belongs to whoever runs `dotta`, on every machine, so that user's own files record none — except under a root login, where the paths outside the home directory record root as their owner, since the next machine's user is not root. `dotta status` reports a path whose owner isn't the recorded one (or isn't the user running `dotta`, where none is recorded). Once dotta has seen the path with its recorded owner, either command settles the difference: `dotta apply` sets the owner back, `dotta update` records the one it has now. Before that — on a fresh machine, say — the recorded owner wins: `dotta status` lists the path with the changes in Git, and `dotta apply` sets it. An owner this machine has no account for stays the profile's too: `dotta apply` names the account it couldn't find (or stops, under `strict_ownership`), and a plain `dotta update` never replaces it; `dotta update --force` does where the file was edited too, keeping it just as it is on disk, owner and all. Metadata is captured during `add`/`update` and restored during `apply`.
 
 ### Spellings and Symlinks
 
@@ -95,7 +95,7 @@ dotta add web ~/jail/etc                 # tracks the directory it points at
 
 Use the home or target spelling dotta knows, or a stored name such as `home/.config/app.conf`. Another spelling of the same file is a different path to dotta, even within one profile. Directory walks keep the pathnames they encounter, and profiles layer only where their destination pathnames match or nest.
 
-Relative paths start at your working directory. `..` removes the preceding path component: `~/link/../x` means `~/x`.
+Relative paths start at the working directory. `..` removes the preceding path component: `~/link/../x` means `~/x`.
 
 ## Directories
 
@@ -105,7 +105,7 @@ Dotta remembers two kinds of directory, and treats them very differently.
 
 **A directory dotta passed through** on its way to an added file is just a recipe for re-creating it. When dotta has to create that directory to put a file in it, it uses the permissions the directory had when a file beneath it was first added, and the owner too where that was not the user running `dotta`; a directory that already exists is never touched, never checked and never searched. And if part of the path was a symlink when the file was added, dotta records nothing for that component, on that machine or any other — a symlinked config directory is left alone, and dotta writes straight through it. A link dotta manages is another matter: once no profile claims it but paths beneath it still need a directory, `apply` replaces the link with one, and nothing is read, recorded or captured through it until then.
 
-Dotta only revisits any of this when asked. Updating a file never changes the permissions recorded for the directories above it; pointing `dotta update` at a directory — `dotta update ~/.config` — records the current permissions of that directory and of the directories in it that hold your files. That is also the fix when things move. Swap a passed-through directory for a symlink and `apply` refuses to write through it (`~/.config/nvim is not a directory`); `dotta update <dir>` drops the stale expectation, and the next `apply` trusts the arrangement on disk.
+Dotta only revisits any of this when asked. Updating a file never changes the permissions recorded for the directories above it; pointing `dotta update` at a directory — `dotta update ~/.config` — records the current permissions of that directory and of the directories in it that hold a profile's files. That is also the fix when things move. Swap a passed-through directory for a symlink and `apply` refuses to write through it (`~/.config/nvim is not a directory`); `dotta update <dir>` drops the stale expectation, and the next `apply` trusts the arrangement on disk.
 
 ## Repository Structure
 
@@ -148,7 +148,7 @@ Filesystem (Live System)
 
 **The record** -- for each managed path, what dotta last confirmed was on disk, whether dotta put it there, and when it first saw it. A path dotta deployed or captured is *owned*; one it merely found on disk is *observed*. When a path stops being managed, dotta prunes an unchanged owned copy where the file was deleted from its profile, its profile disabled or its target moved, and leaves every other copy alone.
 
-**Workspace** -- what dotta finds when it compares the view against the actual filesystem, with the record saying what it last confirmed. This is what `dotta status` reports, and it is worked out when the command runs, so nothing it decides is out of date. A file whose contents the profile has never had, and which dotta has not confirmed — a machine's own file when it first meets the profile — is one neither `dotta apply` nor `dotta update` decides for you: see [A Machine That Already Has Its Own Files](workflows.md#a-machine-that-already-has-its-own-files).
+**Workspace** -- what dotta finds when it compares the view against the actual filesystem, with the record saying what it last confirmed. This is what `dotta status` reports, and it is worked out when the command runs, so nothing it decides is out of date. A file whose contents the profile has never had, and which dotta has not confirmed — a machine's own file when it first meets the profile — is one neither `dotta apply` nor `dotta update` settles on its own: see [A Machine That Already Has Its Own Files](workflows.md#a-machine-that-already-has-its-own-files).
 
 **Apply** -- walks the view and compares each path against disk, deploying only what actually changed: contents, permissions, owner, encryption. A path it lands takes its place whole: dotta's own file or link in its way is replaced, and dotta's own copies beneath a file it lands are cleared — or the path waits, and says why. It then prunes or releases the leftovers according to the record, and writes the record for what it did.
 

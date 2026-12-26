@@ -4,7 +4,7 @@ Declarative, Git-based configuration management for heterogeneous Unix estates.
 
 ## Overview
 
-Manage a single repository with independent, versioned profiles across laptops, servers, workstations and containers. Deploy actual files with correct ownership and atomic rollbacks, optional transparent encryption, and a bidirectional workflow that lets you edit in place.
+Manage a single repository with independent, versioned profiles across laptops, servers, workstations and containers. Deploy actual files with correct ownership and atomic rollbacks, optional transparent encryption, and a bidirectional workflow where files are edited in place.
 
 Profiles layer by scope (global, OS-specific, host-specific) so shared settings propagate naturally while machine-specific overrides stay isolated. Every file is stored under `home/`, `root/` or `custom/` — that first part says which directory on the machine it belongs to — and deploys there on demand.
 

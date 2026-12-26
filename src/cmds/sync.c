@@ -1595,7 +1595,7 @@ static void sync_print_epoch_conflict(output_t *out) {
     output_hint(
         out, OUTPUT_NORMAL,
         "Or delete the profiles whose encrypted content (including history) "
-        "you no longer need ('dotta remove <name> --delete-profile'); the "
+        "is no longer needed ('dotta remove <name> --delete-profile'); the "
         "next sync then adopts the remote epoch"
     );
 }

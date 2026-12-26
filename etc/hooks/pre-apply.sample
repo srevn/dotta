@@ -2,7 +2,7 @@
 #
 # pre-apply hook - Runs before applying profiles
 #
-# This script runs before dotta applies profiles to your system.
+# This script runs before dotta applies profiles to this machine.
 # Use it to backup current configurations, validate environment, etc.
 #
 # Exit with non-zero status to abort the apply operation.
@@ -28,8 +28,8 @@ if [[ "${DOTTA_DRY_RUN:-0}" == "1" ]]; then
 fi
 
 # Example: Back up each file and link the run will overwrite or remove, as it
-# stands now, under its own path — one you cannot read (a run under sudo) is
-# left out. A directory on the list changes alone — created, its permissions
+# stands now, under its own path — one the hook cannot read (a run under sudo)
+# is left out. A directory on the list changes alone — created, its permissions
 # set, or removed once empty — and every file in it the run touches is on the
 # list too.
 backup_dir="$HOME/.dotta-backups/apply-$(date +%Y%m%d-%H%M%S)"

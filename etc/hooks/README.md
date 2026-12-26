@@ -1,6 +1,6 @@
 # Dotta Hook Scripts
 
-Hooks allow you to run custom scripts before and after dotta operations.
+Hooks run custom scripts before and after dotta operations.
 
 ## Installation
 
@@ -25,8 +25,8 @@ Hooks allow you to run custom scripts before and after dotta operations.
    chmod +x ~/.config/dotta/hooks/*
    ```
 
-4. **Customize for your needs:**
-   Edit the scripts to match your workflow.
+4. **Customize them:**
+   Edit each script to do what this machine needs.
 
 ## Available Hooks
 
@@ -291,8 +291,8 @@ fetch that failed among them, fires none
 - Exit 0 or non-zero: a non-zero exit is warned, with the hook's output; the sync has already completed
 
 **Note:** post-sync fires once sync's report is printed, so individual
-profiles may still have failed, or been kept as they stand for you to decide —
-run `dotta status` inside the hook if per-profile detail is needed.
+profiles may still have failed, or been kept as they stand, awaiting a
+decision — run `dotta status` inside the hook if per-profile detail is needed.
 
 ### `pre-revert`
 
@@ -399,9 +399,8 @@ Dotta sends a hook's stdout and stderr into a temporary file — in
 `$TMPDIR`, else `/tmp`, unlinked as soon as it is made — reads it once
 the hook exits, and prints it only when the hook reports a failure
 (non-zero exit, timeout, signal), up to its first mebibyte. On the
-happy path the output is discarded silently, so anything your hook
-prints during normal operation is invisible in the terminal running
-dotta.
+happy path the output is discarded silently, so anything a hook prints
+during normal operation is invisible in the terminal running dotta.
 
 A hook therefore needs a temporary directory where a file can be
 created: where none can be, dotta refuses to run it. What a hook prints
@@ -415,20 +414,20 @@ reaches the terminal as it prints it, beneath a line naming the hook
 output stands where it wrote it.
 
 This matters for long-running `post-*` scripts (webhook callouts,
-desktop notifications, notification daemons). If you want visible
-progress while the hook runs, do not rely on plain `echo`. Instead,
-direct the output to a destination dotta does not capture:
+desktop notifications, notification daemons). For visible progress
+while the hook runs, do not rely on plain `echo`. Instead, direct the
+output to a destination dotta does not capture:
 
 - `>/dev/tty`  — write straight to the controlling terminal
 - `logger -t dotta`  — append to syslog/journald
 - `>> "$HOME/.local/state/dotta/hook.log"`  — append to a file
 - `notify-send` / `osascript`  — surface a desktop notification
 
-### The run's identity is your environment
+### The run's identity is the hook's environment
 
 A hook runs as the run's invoker — the user who typed the command. A run
 that obtained root through `sudo` drops back to that user before the fork,
-so your script has exactly the reach the invoker has and nothing more.
+so the script has exactly the reach the invoker has and nothing more.
 
 `HOME`, `USER` and `LOGNAME` name that same user, on every run and not only
 a `sudo`'d one. `HOME` is the directory dotta itself resolved and classified
@@ -447,10 +446,10 @@ the hook as they received them. Make a path absolute before comparing it.
 Sudo's own variables (`SUDO_USER`, `SUDO_UID`, ...) are left as they were, so
 a hook that wants to know how the run was started can still tell.
 
-### A dotta your hook runs is the run's own
+### A dotta the hook runs is the run's own
 
 `DOTTA_REPO_DIR` and `DOTTA_CONFIG_FILE` name the store and the configuration
-file the run read, absolute, so a `dotta` your hook runs acts on the same store
+file the run read, absolute, so a `dotta` the hook runs acts on the same store
 under the same configuration from any directory. Every other `DOTTA_*` variable
 the run was started with is left out of the hook's environment, an outer hook's
 among them.
@@ -487,8 +486,8 @@ answer, not this preview's.
    - Non-zero for errors (aborts pre-hooks only)
 5. **Be idempotent:** Hooks may run multiple times
 6. **Handle missing commands gracefully:** Use `command -v` checks
-7. **Log what you're doing:** Help users understand what happened
-8. **Name your interpreter** on a `#!` line: a hook without one is run by
+7. **Log what the hook does:** Help users understand what happened
+8. **Name the interpreter** on a `#!` line: a hook without one is run by
    `/bin/sh`, as git runs one
 
 ### Script Template
@@ -503,7 +502,7 @@ if [[ -z "${DOTTA_REPO_DIR:-}" ]]; then
     exit 1
 fi
 
-# Your logic here
+# The hook's logic here
 echo "Running hook: $(basename "$0")"
 
 # Exit appropriately

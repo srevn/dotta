@@ -266,8 +266,9 @@ static error_t list_profiles(
         list_size_t size = { 0 };
         if (!err && verbose) {
             int rc = git_repository_odb(&size.odb, repo);
-            err = rc < 0 ? error_git(rc, "Cannot open the object database")
-                         : profile_walk(profile, PROFILE_READ_STRICT, list_size_claim, &size);
+            err = rc < 0
+                ? error_git(rc, "Cannot open the object database")
+                : profile_walk(profile, PROFILE_READ_STRICT, list_size_claim, &size);
         }
         git_odb_free(size.odb);
         profile_free(profile);

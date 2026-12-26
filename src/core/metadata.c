@@ -221,7 +221,10 @@ bool metadata_write_item(metadata_t *metadata, const metadata_item_t *item) {
     /* A mode is claimed bits or absence — nothing in between — and each flag is
      * its own kind's: every producer masks a stat's bits or parses a mode that
      * refuses more, and builds the flag of the kind it builds */
-    CHECK_ARG(item->mode == MODE_UNCLAIMED || item->mode <= 0777, "mode past 0777");
+    CHECK_ARG(
+        item->mode == MODE_UNCLAIMED || item->mode <= 0777,
+        "mode past 0777"
+    );
     CHECK_ARG(
         item->kind == PATH_KIND_DIRECTORY ? !item->encrypted : !item->tracked,
         "a flag the item's kind cannot carry"

@@ -2,7 +2,7 @@
 # =======================
 #
 # This is an example configuration file for dotta, a dotfile manager.
-# Copy this file to ~/.config/dotta/config.toml and customize it for your needs.
+# Copy this file to ~/.config/dotta/config.toml and customize it.
 #
 # Configuration Priority:
 #   1. Environment variables (DOTTA_REPO_DIR, DOTTA_CONFIG_FILE)
@@ -32,8 +32,9 @@ repo_dir = "~/.local/share/dotta/repo"
 # What apply does with an ownership claim this system cannot resolve — a root/
 # or custom/ file captured as a user or group this machine does not have:
 #   - When true, the deploy aborts before anything is written
-#   - When false, a warning names the path, and its owner stays as it is: yours
-#     where dotta creates the file
+#   - When false, a warning names the path, and its owner stays as it is; a file
+#     dotta creates belongs to the user running dotta, or to root where only
+#     root can create it
 # Default: false
 strict_ownership = false
 
@@ -49,7 +50,7 @@ auto_detect_new_files = true
 # [hooks] - Hook Scripts
 # ============================================================================
 #
-# Hooks allow you to run custom scripts before/after certain operations.
+# Hooks run custom scripts before/after certain operations.
 # Place executable scripts in the hooks directory with these names:
 #   - pre-apply    - Runs before applying profiles
 #   - post-apply   - Runs after applying profiles
@@ -131,13 +132,13 @@ confirm_new_files = true
 [ignore]
 
 # Personal Ignore Patterns
-# Patterns that are specific to your machine and workflow
+# Patterns specific to this machine and workflow
 # Uses full .gitignore syntax: wildcards (*, ?, [abc]), negation (!), etc.
 #
 # Common use cases:
 #   - Local IDE settings that differ per developer
 #   - Machine-specific temporary files
-#   - Personal scripts or notes you don't want to track
+#   - Personal scripts or notes to leave untracked
 #
 # Note: These patterns complement (don't replace) the repository's .dottaignore
 #
@@ -234,8 +235,8 @@ color = "auto"
 # with its newline, so the default body's Target line shows on a revert alone.
 # The title always stands.
 #
-# Default Templates (you can customize these):
-# --------------------------------------------
+# Default Templates (customize as needed):
+# ----------------------------------------
 
 [commit]
 
@@ -317,8 +318,8 @@ Target: {target_commit}
 #   - Passphrase-based key derivation (no key files to manage)
 #
 #   ⚠ WARNING: ENCRYPTION KEY LOSS MEANS DATA LOSS
-#     If you forget your passphrase, encrypted files CANNOT be recovered.
-#     Store your passphrase securely (password manager recommended).
+#     If the passphrase is forgotten, encrypted files CANNOT be recovered.
+#     Store it securely (password manager recommended).
 #
 # ============================================================================
 
@@ -344,7 +345,7 @@ enabled = false
 # The list is a selector, and the last rule that reaches a file wins. A rule
 # reaches a file when it matches the file itself or any directory above it, so
 # ".gnupg/*" covers the whole keyring and "secrets/" covers everything under it.
-# A "!" rule un-selects what it reaches and stands wherever you put it — unlike
+# A "!" rule un-selects what it reaches and stands wherever it is put — unlike
 # .dottaignore, nothing here is final, so order is what decides:
 #
 #   [".ssh/", "!.ssh/*.pub"]   the public keys stay plaintext
@@ -378,7 +379,7 @@ auto_encrypt = [
 
 # Session Timeout
 # How long (in seconds) to cache the encryption key
-# After this time, you'll be prompted for your passphrase again
+# After this time, the passphrase is asked for again
 #
 # Cache behavior:
 #   - In-memory: Key cached for the lifetime of a single command

@@ -2934,7 +2934,7 @@ const args_command_t spec_add = {
         "   or: %s add [options] --profile <name> <file|dir>...",
     .description =
         "Import files or directories into a profile branch. Each path is\n"
-        "stored under a prefix for where it lives: home/ under your home\n"
+        "stored under a prefix for where it lives: home/ under the home\n"
         "directory, root/ anywhere else, custom/ under the profile's target.\n"
         "\n"
         "A path the profile already has is left as the profile holds it, and\n"
@@ -2942,7 +2942,7 @@ const args_command_t spec_add = {
         "inside a directory the profile tracks is stored under that directory.\n"
         "So names stay put as targets come and go.\n"
         "\n"
-        "You can write the prefix yourself (home/..., root/..., custom/...).\n"
+        "A path can be given with its prefix (home/..., root/..., custom/...).\n"
         "Under --target, root/etc/foo still means /etc/foo. A second name for\n"
         "a path the profile already has is refused.\n"
         "\n"
@@ -2950,7 +2950,7 @@ const args_command_t spec_add = {
         "A profile has one target; 'dotta profile enable --target' moves it.\n"
         "Filesystem paths are then read as the jail reads them: etc/foo and\n"
         "/etc/foo both mean <target>/etc/foo. A path spelled from here (./x,\n"
-        "../x) is read where you stand.\n"
+        "../x) is read from the working directory.\n"
         "\n"
         "Modes are captured for every file and directory, and ownership for\n"
         "any path owned by someone other than the user running dotta, and\n"

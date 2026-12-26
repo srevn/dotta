@@ -1505,7 +1505,7 @@ const args_command_t spec_profile = {
         "Enabling a profile is a persistent choice that marks it for deployment.\n"
         "Run 'dotta apply' to bring the workspace in line with the enabled profiles.\n",
     .notes              =
-        "Manage which profiles are used in your current workspace.\n"
+        "Manage which profiles are used on this machine.\n"
         "Profile States:\n"
         "  • Available  - Profiles that exist locally but are not enabled\n"
         "  • Enabled    - Profiles that will be deployed by 'dotta apply'\n"

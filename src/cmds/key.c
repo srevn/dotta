@@ -48,14 +48,14 @@ static error_t key_set(const dotta_ctx_t *ctx) {
         if (expires_at == 0) {
             output_info(
                 out, OUTPUT_NORMAL,
-                "A passphrase is already cached (no expiration); the one you "
-                "enter replaces it"
+                "A passphrase is already cached (no expiration); the one "
+                "entered replaces it"
             );
         } else {
             output_info(
                 out, OUTPUT_NORMAL,
                 "A passphrase is already cached (expires in %lld seconds); the "
-                "one you enter replaces it",
+                "one entered replaces it",
                 (long long) (expires_at - time(NULL))
             );
         }
@@ -134,8 +134,8 @@ static error_t key_clear(const dotta_ctx_t *ctx) {
     output_print(
         out, OUTPUT_VERBOSE,
         "Cache location: ~/.cache/dotta/session-<epoch>\n"
-        "You will be prompted for your passphrase on the next "
-        "operation that requires encryption or decryption\n"
+        "The next operation that requires encryption or decryption asks "
+        "for the passphrase\n"
     );
 
     return NULL;

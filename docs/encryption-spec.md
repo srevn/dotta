@@ -442,7 +442,7 @@ The MAC covers bytes `[0..81)` under domain `CRYPTO_DOMAIN_SESSION_MAC`. It dete
 
 ## Auto-encryption policy
 
-Implemented in `src/core/policy.c`. It decides from your configuration, the command's flags, and whether the profile already holds the file encrypted — no cryptography involved.
+Implemented in `src/core/policy.c`. It decides from the configuration, the command's flags, and whether the profile already holds the file encrypted — no cryptography involved.
 
 ### Configuration
 

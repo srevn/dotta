@@ -514,7 +514,9 @@ static void diff_print_item(
 
     /* And upstream only one apply would bring: an edit it keeps differs from
      * the row, and a hunk here would show it being removed */
-    if (direction == DIFF_UPSTREAM && workspace_item_route(item) == WORKSPACE_ROUTE_MERGE) return;
+    if (direction == DIFF_UPSTREAM && workspace_item_route(item) == WORKSPACE_ROUTE_MERGE) {
+        return;
+    }
 
     git_filemode_t mode = gitops_type_filemode(row->type);
 
@@ -814,7 +816,9 @@ static int diff_write_item(
     if (!(item->divergence & (DIVERGENCE_CONTENT | DIVERGENCE_STALE | DIVERGENCE_TYPE))) {
         return 0;
     }
-    if (direction == DIFF_UPSTREAM && workspace_item_route(item) == WORKSPACE_ROUTE_MERGE) return 0;
+    if (direction == DIFF_UPSTREAM && workspace_item_route(item) == WORKSPACE_ROUTE_MERGE) {
+        return 0;
+    }
     if (item->occupant != workspace_type_occupant(row->type)) return 0;
 
     struct stat st;

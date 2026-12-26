@@ -1186,8 +1186,8 @@ static error_t resolve_deployment_ownership(
  *         is not)
  */
 static error_t check_ownership(
-    const deploy_options_t *opts, string_array_t *warnings,
-    deploy_verdict_t *verdict, deploy_skip_t *skip
+    const deploy_options_t *opts, string_array_t *warnings, deploy_verdict_t *verdict,
+    deploy_skip_t *skip
 ) {
     /* Nothing to set: the node that stands has the pair already, or an edit keeps
      * its own, and a run that could not give either needs no root to leave it
@@ -2158,8 +2158,8 @@ static error_t deploy_file(
      * content, which neither call moves */
     if (v->content == DEPLOY_CONTENT_DISK) {
         error_t err = fs_set_file_ownership(
-            file->filesystem_path, v->claims & DIVERGENCE_MODE ? file->mode : (mode_t) -1,
-            v->uid, v->gid
+            file->filesystem_path,
+            v->claims & DIVERGENCE_MODE ? file->mode : (mode_t) -1, v->uid, v->gid
         );
         if (!err) *out_stat = v->item->stat;
         return err;

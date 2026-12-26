@@ -2100,13 +2100,13 @@ const args_command_t spec_update = {
         "  Updating a file never changes the permissions recorded for the\n"
         "  directories above it. To record a directory's current\n"
         "  permissions, name it: 'dotta update ~/.config' records those of\n"
-        "  ~/.config and of the directories in it that hold your files.\n"
+        "  ~/.config and of the directories in it that hold a profile's files.\n"
         "\n"
         "Conflicts and Unconfirmed Paths:\n"
         "  A plain update skips the files 'dotta status' lists under these\n"
         "  headings. --force commits them as they are on disk, the way\n"
         "  'apply --force' takes the profile's version instead. With no path\n"
-        "  it takes all of them, so name the files you mean.\n",
+        "  it takes all of them, so name the files to commit.\n",
     .examples     =
         "  %s update                             # Every modified path\n"
         "  %s update ~/.bashrc                   # Specific file\n"
@@ -2114,7 +2114,7 @@ const args_command_t spec_update = {
         "  %s update -p global                   # Filter to 'global'\n"
         "  %s update --include-new               # Modified + new files\n"
         "  %s update --only-new                  # New files only\n"
-        "  %s update --force ~/.bashrc           # Keep your version over the profile's\n"
+        "  %s update --force ~/.bashrc           # Keep the local version\n"
         "  %s update -n                          # Preview without committing\n"
         "  %s update --exclude '*.log'           # Skip log files\n"
         "  %s update -m \"Update shell config\"    # Custom commit message\n",

@@ -60,7 +60,7 @@ A profile, or one profile's path, ending in `@<commit>` deploys its files as tha
 
 ### A Machine That Already Has Its Own Files
 
-When you clone onto a machine or enable a profile, a file already there that matches the profile is simply taken over, and one holding an older version of the profile's is brought up to date by `dotta apply`. A file whose contents the profile has never had is yours to decide: `dotta status` lists it under Unconfirmed paths, and `dotta apply` leaves it alone until you choose.
+After a clone or a `dotta profile enable`, a file already on the machine that matches the profile is simply taken over, and one holding an older version of the profile's is brought up to date by `dotta apply`. A file whose contents the profile has never had waits for a decision: `dotta status` lists it under Unconfirmed paths, and `dotta apply` leaves it alone until then.
 
 ```bash
 dotta diff ~/.bashrc                     # Compare the two versions
@@ -69,7 +69,7 @@ dotta update --force ~/.bashrc           # Make this machine's version the profi
 dotta add hosts/$(hostname) ~/.bashrc    # Keep this machine's version on this machine only
 ```
 
-The last creates a profile of this machine's own, [layered](profiles.md#layering-and-precedence) above the others, the first time you use it. Only this machine uses it, but `dotta sync` sends it to your remote like any other profile. Name the files you mean: with no path, `dotta update --force` takes every file `dotta status` lists this way — on a machine you have just cloned onto, all of its own — and commits each into the profile `dotta status` shows it from, which every machine using that profile then gets. To stop managing the file instead, `dotta remove <profile> <path>` stops tracking it on every machine and leaves it on disk.
+The last creates a profile of this machine's own, [layered](profiles.md#layering-and-precedence) above the others, the first time it runs. Only this machine uses it, but `dotta sync` sends it to the remote like any other profile. Name the files to commit: with no path, `dotta update --force` takes every file `dotta status` lists this way — right after a clone, all of the machine's own — and commits each into the profile `dotta status` shows it from, which every machine using that profile then gets. To stop managing the file instead, `dotta remove <profile> <path>` stops tracking it on every machine and leaves it on disk.
 
 ### Updating (Filesystem to Repo)
 
@@ -88,14 +88,14 @@ dotta update --dry-run
 # Also pick up new files in tracked directories
 dotta update --include-new
 
-# Keep your version of a file status lists under Conflicts or Unconfirmed paths
+# Keep the local version of a file status lists under Conflicts or Unconfirmed paths
 dotta update --force ~/.bashrc
 
 # Custom commit message
 dotta update -m "Update shell config"
 ```
 
-A plain `update` leaves alone a file you edited whose profile changed too -- a pull brought another version, or another profile took the file over, since your last `dotta apply` -- and one dotta has not confirmed, such as a file this machine already had: `dotta status` lists them under Conflicts and Unconfirmed paths. `dotta apply --force <path>` takes the profile's version; `dotta update --force <path>` keeps yours, its permissions and owner with it, in the profile `dotta status` names. It never commits a file only the profile changed -- `dotta apply` brings that one to you -- nor one that became a directory or the other way round. A file you edited whose profile changed only its permissions or owner is no conflict, unless you changed the same one: `dotta apply` sets them and keeps your edit, which the next `dotta update` commits.
+A plain `update` leaves alone an edited file whose profile changed too -- a pull brought another version, or another profile took the file over, since the last `dotta apply` -- and one dotta has not confirmed, such as a file this machine already had: `dotta status` lists them under Conflicts and Unconfirmed paths. `dotta apply --force <path>` takes the profile's version; `dotta update --force <path>` keeps the local one, its permissions and owner with it, in the profile `dotta status` names. It never commits a file only the profile changed -- `dotta apply` brings that one to disk -- nor one that became a directory or the other way round. An edited file whose profile changed only its permissions or owner is no conflict, unless the same one was changed locally too: `dotta apply` sets them and keeps the edit, which the next `dotta update` commits.
 
 To delete a file everywhere, delete it and run `dotta update`: see [Removing Files](#removing-files).
 
@@ -128,7 +128,7 @@ dotta status -v
 
 `dotta status` groups paths by what to do about them and tags each one -- `[undeployed]`, `[clean]`, `[modified]`, `[deleted]`, `[orphaned]` and more. A path can carry several tags at once (`[orphaned] [relocated]`), and where a tag needs explaining, status prints a short legend under the group. `dotta status --full` lists every managed path with its state and the profile it comes from.
 
-`dotta status --raw` prints the same items for a program. Each item is eight fields a TAB apart, and ends in a NUL rather than a newline, since a file name can hold a newline; a field with nothing to say holds `-`. To read it yourself, `dotta status --raw | tr '\0' '\n'`.
+`dotta status --raw` prints the same items for a program. Each item is eight fields a TAB apart, and ends in a NUL rather than a newline, since a file name can hold a newline; a field with nothing to say holds `-`. To read it in a terminal, run `dotta status --raw | tr '\0' '\n'`.
 
 | # | Field | What it holds |
 |---|-------|---------------|
@@ -141,7 +141,7 @@ dotta status -v
 | 7 | reason | the reason status gives beside an orphan: `deleted`, `removed`, `not-in-history`, `no-branch`, `never-deployed` |
 | 8 | path | the full path, byte for byte, a directory's without a trailing `/` |
 
-Items come in the order status lists them, group by group, with the unchanged paths last. One path can be listed twice, under two values of field 3 -- a tracked directory you cannot read, for one -- so a script tells items apart by field 3 and the path together. The remote's state is not included, and a program that stops reading early (`head`, `fzf`) is no failure.
+Items come in the order status lists them, group by group, with the unchanged paths last. One path can be listed twice, under two values of field 3 -- a tracked directory that cannot be read, for one -- so a script tells items apart by field 3 and the path together. The remote's state is not included, and a program that stops reading early (`head`, `fzf`) is no failure.
 
 A script hands a path back escaped as [Naming Paths](#naming-paths) says:
 
@@ -189,7 +189,7 @@ dotta diff --name-only
 dotta diff --raw --downstream | delta
 ```
 
-Each listed path opens with a status line: what differs, then what the previewed verb does about it, the `--force` that does it where the verb leaves the choice to you, or why it skips the path -- `modified locally (would be committed by update)`, `changed in Git (would be deployed by apply)`, `changed in Git and on disk (update --force <path> keeps disk's)`, `a different kind stands on disk (update skips it)`. A directory is listed as a file is, for its mode, its ownership or its kind. Beneath the line, differing bytes draw a hunk, except where `apply` would keep your edit, and a differing kind names both kinds. `dotta diff` compares the paths your enabled profiles claim: new files in tracked directories are listed by `dotta update --dry-run`, and the copies apply would remove by `dotta apply --dry-run`.
+Each listed path opens with a status line: what differs, then what the previewed verb does about it, the `--force` that does it where the verb leaves the choice open, or why it skips the path -- `modified locally (would be committed by update)`, `changed in Git (would be deployed by apply)`, `changed in Git and on disk (update --force <path> keeps disk's)`, `a different kind stands on disk (update skips it)`. A directory is listed as a file is, for its mode, its ownership or its kind. Beneath the line, differing bytes draw a hunk, except where `apply` would keep the local edit, and a differing kind names both kinds. `dotta diff` compares the paths the enabled profiles claim: new files in tracked directories are listed by `dotta update --dry-run`, and the copies apply would remove by `dotta apply --dry-run`.
 
 `dotta diff --raw` prints the patch alone; anything else dotta says goes to stderr, a path it has no patch for among it. Compared with the file on disk, a patch shows an encrypted file's plaintext, names each file mode `100644`, and names an encrypted one by its plaintext's hash; between two commits, an encrypted file reads as binary.
 
@@ -292,7 +292,7 @@ dotta update    # Commit local changes
 dotta sync      # Push/pull with remote
 ```
 
-`sync` moves commits and nothing else: it neither reads nor changes the files on this machine, so an edit not yet committed with `dotta update` stays here. A file you edited that a pull also changed then reads as changed in Git and on disk, for you to decide: `dotta apply --force <path>` keeps the pulled version, `dotta update --force <path>` keeps yours. Where the pull changed only its permissions or owner, `dotta apply` sets them and keeps your edit. Committed first, the two edits are merged by the sync instead.
+`sync` moves commits and nothing else: it neither reads nor changes the files on this machine, so an edit not yet committed with `dotta update` stays here. An edited file that a pull also changed then reads as changed in Git and on disk: `dotta apply --force <path>` keeps the pulled version, `dotta update --force <path>` the local one. Where the pull changed only its permissions or owner, `dotta apply` sets them and keeps the edit. Committed first, the two edits are merged by the sync instead.
 
 Where both machines committed to a profile, `dotta sync` merges the two and pushes the merge: it combines what each changed wherever they changed different files, lines or permissions. Where both changed the same thing differently, the profile is not merged: the sync lists each conflict beneath it -- `home/.config/f (mode: 0640 ours, 0600 theirs)`, `home/.config/r (content)`, or `home/.config/r (content: file ours, none theirs)` where the remote deleted a file this machine changed -- until a flag names the side to keep:
 
@@ -303,9 +303,9 @@ Where both machines committed to a profile, `dotta sync` merges the two and push
 | `--ours <path>` | the file as this machine has it, whole |
 | `--theirs <path>` | the file as the remote has it, whole |
 
-`<path>` is a file, a directory or a quoted pattern, and can be repeated. Beside `--conflicts`, a path is its exception: `dotta sync --conflicts theirs --ours ~/.zshrc` keeps your whole `.zshrc` and the remote's side of the rest. Where there is nothing to combine, any of them keeps one side's file whole: an encrypted or a binary file, a link, a file one side deleted, or one each machine added on its own. A permission only one machine changed stays either way, and the side not kept stays in the profile's history.
+`<path>` is a file, a directory or a quoted pattern, and can be repeated. Beside `--conflicts`, a path is its exception: `dotta sync --conflicts theirs --ours ~/.zshrc` keeps this machine's `.zshrc` whole and the remote's side of the rest. Where there is nothing to combine, any of them keeps one side's file whole: an encrypted or a binary file, a link, a file one side deleted, or one each machine added on its own. A permission only one machine changed stays either way, and the side not kept stays in the profile's history.
 
-To settle a file by hand, edit it until it is what you want and run `dotta update`, then `dotta sync --ours <path>`: `--conflicts ours` would bring back the remote's other changes, the ones you left out among them.
+To settle a file by hand, edit it until it reads as it should and run `dotta update`, then `dotta sync --ours <path>`: `--conflicts ours` would bring back the remote's other changes, the ones the edit left out among them.
 
 A profile another machine deleted is deleted locally too, and one it recreated replaces the local one — unless this machine holds commits the remote never had: then the profile is kept as it stands, and the sync says how to keep those commits or let them go. An enabled profile with no local branch gets it back from the remote at the next sync; where the remote has none either, the sync says so until `dotta profile disable` drops it.
 
@@ -335,7 +335,7 @@ dotta remove global ~/.bashrc --dry-run
 
 `dotta remove` stops tracking a path: it stays on disk, on every machine. To delete a file instead, delete it and run `dotta update`: every machine's next `dotta apply` deletes its unchanged copy, or lands another enabled profile's file where one claims the path. A machine where the file was changed keeps it until `dotta apply --force <path>`.
 
-That works when the copy you deleted was the profile's latest version. If the profile has moved on since you last applied, or dotta never saw your copy match it, the deletion doesn't count: `update` leaves the profile as it is, and `dotta apply` brings the file back.
+That works when the deleted copy was the profile's latest version. If the profile has moved on since this machine's last `dotta apply`, or dotta never saw the copy match it, the deletion doesn't count: `update` leaves the profile as it is, and `dotta apply` brings the file back.
 
 A file removed from a directory the profile tracks shows up again as a new file; `dotta ignore <profile> --add <pattern>` keeps it out.
 

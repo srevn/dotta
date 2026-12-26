@@ -145,7 +145,7 @@ static const char *const PROFILE_DOTTAIGNORE =
     "#   - Use / at start to anchor at the top of that directory (`/.cache/`\n"
     "#     is ~/.cache alone; `.cache/` is every .cache directory)\n"
     "\n"
-    "# Add your profile-specific patterns below:\n";
+    "# Add profile-specific patterns below:\n";
 
 /* One entry in the per-profile memo (ignore_ruleset) */
 typedef struct {

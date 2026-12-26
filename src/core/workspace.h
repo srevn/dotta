@@ -661,12 +661,11 @@ workspace_fault_t workspace_code_fault(error_code_t code);
  * (workspace.c workspace_look). The whole struct stat, because state_stat_matches,
  * content_compare_blob_to_disk and workspace_compare_ownership, which the analyses
  * hand it to, each take one, the entries index and the scan's roots read its
- * identity, deploy reads its owner where it would converge a directory in place
- * (core/deploy.c deploy_preflight's fix arm, through holdable), apply's FOREIGN
- * sentence says whose it is (cmds/apply.c apply_print_deploy_skips), and diff's
- * kind line what stands, off its type bits (cmds/diff.c diff_print_item) — where
- * a narrowed look would have to synthesize one back for each. A scan item's is
- * the scan's own lstat, where it answered.
+ * identity, deploy reads its owner where it would set a claim in place
+ * (core/deploy.c holdable), apply's FOREIGN sentence says whose it is (cmds/apply.c
+ * apply_print_deploy_skips), and diff's kind line what stands, off its type bits
+ * (cmds/diff.c diff_print_item) — where a narrowed look would have to synthesize
+ * one back for each. A scan item's is the scan's own lstat, where it answered.
  *
  * The identity is the source's strings, lent read-only: the row's for an active
  * item, the record's for an orphan, a scan item's own copies (profile: the view's
@@ -694,10 +693,11 @@ workspace_fault_t workspace_code_fault(error_code_t code);
  * carry them into the record: the flush (workspace.c workspace_flush), by a
  * learning of the content, which writes all four whole (workspace.c
  * workspace_learning), or an orphan's head alone; and apply's ownership events
- * over the clean rows (cmds/apply.c cmd_apply), which write the stat beside the
- * row's blob, the item's own on a clean row, and so also reach a record the load
- * could confirm nothing onto — one dotta owns, bound to another row. The content
- * is named beside the stat, so the stat means one thing, what stands behind the
+ * over a row whose content stands, clean (cmds/apply.c cmd_apply) or its claim
+ * alone set (core/deploy.h deploy_outcome_t), which write the stat beside the
+ * row's blob, the item's own there, and so also reach a record the load could
+ * confirm nothing onto — one dotta owns, bound to another row. The content is
+ * named beside the stat, so the stat means one thing, what stands behind the
  * content beside it, and never which content that is.
  *
  * The confirmation is the load's own: what the analyses established that the
@@ -2465,7 +2465,7 @@ static inline state_record_t workspace_observation(
  * deploy_claims_landed) — and none on an ownership it did not land: the claim
  * the run's own creation stands on, save in a run that holds root, wherever the
  * node is not one its write gave an owner — a creation a refused syscall raised,
- * or another's directory a fix moved an owned record onto (stated). Built before
+ * or another's node whose claim was set where it stood (stated). Built before
  * the statement, written over whatever stood (core/state.h state_write), and
  * pointed at by the item once the statement landed, so item->record reads the
  * post-write record. The record the item held before the event is never written:
@@ -2475,21 +2475,8 @@ static inline state_record_t workspace_observation(
  * The workspace-scope writer for ownership events — add and update build theirs
  * from their captures, what each committed, and write it through state_write
  * directly (the header's exception: add loads no workspace, and nothing reads
- * update's after its record write). Its callers, in cmds/apply.c, each holding
- * the item:
- *   - cmd_apply's adoption and acknowledgement loops, over the clean items (an
- *     ownership event on a file's first claim, and the acknowledgement of a clean
- *     row the record has yet to follow, a file's or a tracked directory's — the
- *     record's binding becomes the row's, whichever half of it moved: another
- *     profile's row, or another name of the same profile that the view gave the
- *     path to)
- *   - apply_write_record, the record phase (an ownership event after a write: a
- *     file deployed, a directory created — where nothing stood, in a squatter's
- *     place, or as the parent of a planned path — and a directory fixed in place
- *     whose owned record of its node names another row (workspace_unacknowledged),
- *     which follows the row as a clean one's does)
- * Learnings are not ownership events and do not come through here: they are the
- * load's (workspace_load), and workspace_learn's for a directory apply fixed.
+ * update's after its record write). Learnings are not ownership events and do
+ * not come through here (workspace_load, workspace_learn).
  *
  * @param ws Workspace (must not be NULL, state must be open)
  * @param item The active item whose path is anchored (must not be NULL; a row's,
@@ -2497,15 +2484,14 @@ static inline state_record_t workspace_observation(
  *             the record is this item's from the write on, its strings borrowed
  *             from the item's row, the view's own, for the workspace's lifetime
  * @param stat The stat of the moment the row's content was established on disk,
- *             taken by the code that established it: the analysis's own for an
- *             adoption or acknowledgement, the one its comparison stood on
- *             (workspace_item_t's stat); the deploy receipt's triple for a file
- *             deployment — the executor's fstat of the bytes it wrote, distilled
- *             at the write (state_stat_from_write: authorship vouches for it,
- *             no closed second needed), UNSET for a symlink (created by path,
- *             no descriptor exists to describe it); UNSET for a directory, which
- *             confirms no content. Never a fresh lstat: a look taken here binds
- *             whatever stands at the path now to a verdict from earlier.
+ *             taken by the code that established it: the analysis's, the one
+ *             its comparison stood on (workspace_item_t's stat), where the content
+ *             was found standing; the write's own where the run wrote it
+ *             (state_stat_from_write: authorship vouches for it, no closed second
+ *             needed); UNSET for a link the run created, which no descriptor
+ *             describes, and for a directory, which confirms no content. Never
+ *             a fresh lstat: a look taken here binds whatever stands at the path
+ *             now to a verdict from earlier.
  * @param axes The claim axes the event established, by their divergence bits:
  *             deploy_claims_landed's for a write; the whole claim for an adoption
  *             or an acknowledgement, which stands on a clean look (an owner this

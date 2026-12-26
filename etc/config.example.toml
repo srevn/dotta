@@ -32,7 +32,8 @@ repo_dir = "~/.local/share/dotta/repo"
 # What apply does with an ownership claim this system cannot resolve — a root/
 # or custom/ file captured as a user or group this machine does not have:
 #   - When true, the deploy aborts before anything is written
-#   - When false, a warning names the path and the file lands with default ownership
+#   - When false, a warning names the path, and its owner stays as it is: yours
+#     where dotta creates the file
 # Default: false
 strict_ownership = false
 

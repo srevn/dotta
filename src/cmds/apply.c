@@ -912,26 +912,27 @@ static void apply_print_claims(output_t *out, const deploy_verdict_t *v) {
  * "Deployed" — differing only in tense. In a dry run this is the whole of deploy's
  * output: the verdicts are the run's decisions, and nothing else is asked or done.
  *
- * A directory's verb is its verdict's occupant (deploy_convergence): created
- * where nothing stood, fixed where a directory did, replaced where a squatter
- * did — the replace is the one destructive deploy verb, counted on its own line
- * and coloured the way cleanup colours a removal, the squatters whose bytes Git
- * may lack counted beneath it: the user's node, or dotta's own off its base, by
- * the item's conflict bits (deploy_content_conflicts) — reachable only under
- * --force, dotta's copy as it confirmed it being replaced unasked. The files'
- * destructive half is counted the same way: a file verdict overwrites local content
- * iff something stands at its path (deploy_occupant_present — a row planned absent
- * beneath a replaced squatter is a write into an empty tree, its item a look
- * nobody took) and its item carries the conflict bits (deploy_content_conflicts,
- * CONTENT | TYPE) — reachable in a verdict only under --force, so the yellow
- * line is the counterweight of a run that asks nothing. At verbose the paths
- * are listed under their count, capped the way every preview list is — one list,
- * the glyph carrying the overwrite split: a yellow bullet on exactly the rows
- * the yellow line counted, cyan on the rest (apply_print_paths's idiom — the
- * glyph says which count the path belongs to), and the replaced directories'
- * list the discard split alike. The ancestors the run may create on the way are
- * not here: they are the mechanics of landing a planned path, and the receipt
- * names the ones it created.
+ * Each row's verb is its verdict's (deploy_convergence): created where nothing
+ * stood, fixed where what stood stays and its claim alone is set, replaced where
+ * it gave way — a file's created and replaced said as one, deployed: the content
+ * is written. A directory's replace is the one destructive deploy verb, counted
+ * on its own line and coloured the way cleanup colours a removal, the squatters
+ * whose bytes Git may lack counted beneath it: the user's node, or dotta's own
+ * off its base, by the item's conflict bits (deploy_content_conflicts) — reachable
+ * only under --force, dotta's copy as it confirmed it being replaced unasked.
+ * The files' destructive half is counted the same way: a file verdict overwrites
+ * local content iff something stands at its path (deploy_occupant_present — a
+ * row planned absent beneath a replaced squatter is a write into an empty tree,
+ * its item a look nobody took) and its item carries the conflict bits
+ * (deploy_content_conflicts, CONTENT | TYPE) — reachable in a verdict only under
+ * --force, so the yellow line is the counterweight of a run that asks nothing.
+ * At verbose the paths are listed under their count, capped the way every preview
+ * list is — one list, the glyph carrying the overwrite split: a yellow bullet
+ * on exactly the rows the yellow line counted, cyan on the rest
+ * (apply_print_paths's idiom — the glyph says which count the path belongs to),
+ * and the replaced directories' list the discard split alike. The ancestors the
+ * run may create on the way are not here: they are the mechanics of landing a
+ * planned path, and the receipt names the ones it created.
  *
  * Dotta's nodes the run replaces (deploy_preflight_t's replaces) are the third
  * destructive count, after the directories', named by their state's word as status
@@ -966,13 +967,23 @@ static void apply_print_deploy_preview(
     const workspace_items_t *nodes = &verdicts->replaces;
     const workspace_items_t *copies = &verdicts->clears;
 
-    size_t created = 0; size_t fixed = 0; size_t replaced = 0;
+    size_t deployed_files = 0; size_t fixed_files = 0;
+
+    for (size_t i = 0; i < files->count; i++) {
+        switch (deploy_convergence(&files->entries[i])) {
+            case DEPLOY_CONVERGE_CREATE:
+            case DEPLOY_CONVERGE_REPLACE: deployed_files++; break;
+            case DEPLOY_CONVERGE_FIX:     fixed_files++; break;
+        }
+    }
+
+    size_t created_dirs = 0; size_t fixed_dirs = 0; size_t replaced_dirs = 0;
 
     for (size_t i = 0; i < dirs->count; i++) {
-        switch (deploy_convergence(dirs->entries[i].occupant)) {
-            case DEPLOY_CONVERGE_CREATE:  created++; break;
-            case DEPLOY_CONVERGE_FIX:     fixed++; break;
-            case DEPLOY_CONVERGE_REPLACE: replaced++; break;
+        switch (deploy_convergence(&dirs->entries[i])) {
+            case DEPLOY_CONVERGE_CREATE:  created_dirs++; break;
+            case DEPLOY_CONVERGE_FIX:     fixed_dirs++; break;
+            case DEPLOY_CONVERGE_REPLACE: replaced_dirs++; break;
         }
     }
 
@@ -980,15 +991,17 @@ static void apply_print_deploy_preview(
 
     output_section(out, OUTPUT_NORMAL, "Deployment");
 
-    if (files->count > 0) {
+    if (deployed_files > 0) {
         output_print(
             out, OUTPUT_NORMAL, "  {green}%zu{reset} file%s will be deployed\n",
-            files->count, files->count == 1 ? "" : "s"
+            deployed_files, deployed_files == 1 ? "" : "s"
         );
 
         size_t overwrites = 0; size_t changes = 0;
         for (size_t i = 0; i < files->count; i++) {
             const deploy_verdict_t *v = &files->entries[i];
+
+            if (v->content != DEPLOY_CONTENT_ROW) continue;
 
             if (deploy_occupant_present(v->occupant) && deploy_content_conflicts(v->item)) {
                 overwrites++;
@@ -1011,9 +1024,13 @@ static void apply_print_deploy_preview(
             );
         }
 
-        for (size_t i = 0; i < files->count && i < LIST_LIMIT; i++) {
+        size_t shown = 0;
+        for (size_t i = 0; i < files->count && shown < LIST_LIMIT; i++) {
             const deploy_verdict_t *v = &files->entries[i];
 
+            if (v->content != DEPLOY_CONTENT_ROW) continue;
+
+            shown++;
             /* The glyph carries the overwrite split: yellow on exactly the rows
              * the yellow line counted, cyan on the rest. */
             output_print(
@@ -1025,23 +1042,51 @@ static void apply_print_deploy_preview(
             apply_print_claims(out, v);
             output_endline(out, OUTPUT_VERBOSE);
         }
-        if (files->count > LIST_LIMIT) {
+        if (deployed_files > LIST_LIMIT) {
             output_print(
-                out, OUTPUT_VERBOSE, "    ... and %zu more\n", files->count - LIST_LIMIT
+                out, OUTPUT_VERBOSE, "    ... and %zu more\n", deployed_files - LIST_LIMIT
             );
         }
     }
 
-    if (created > 0) {
+    if (fixed_files > 0) {
+        output_print(
+            out, OUTPUT_NORMAL, "  {green}%zu{reset} file%s will be fixed\n",
+            fixed_files, fixed_files == 1 ? "" : "s"
+        );
+
+        size_t shown = 0;
+        for (size_t i = 0; i < files->count && shown < LIST_LIMIT; i++) {
+
+            if (deploy_convergence(&files->entries[i]) != DEPLOY_CONVERGE_FIX) {
+                continue;
+            }
+
+            shown++;
+            output_print(
+                out, OUTPUT_VERBOSE, "    {cyan}•{reset} %s",
+                files->entries[i].item->filesystem_path
+            );
+            apply_print_claims(out, &files->entries[i]);
+            output_endline(out, OUTPUT_VERBOSE);
+        }
+        if (fixed_files > LIST_LIMIT) {
+            output_print(
+                out, OUTPUT_VERBOSE, "    ... and %zu more\n", fixed_files - LIST_LIMIT
+            );
+        }
+    }
+
+    if (created_dirs > 0) {
         output_print(
             out, OUTPUT_NORMAL, "  {green}%zu{reset} tracked director%s will be created\n",
-            created, created == 1 ? "y" : "ies"
+            created_dirs, created_dirs == 1 ? "y" : "ies"
         );
 
         size_t shown = 0;
         for (size_t i = 0; i < dirs->count && shown < LIST_LIMIT; i++) {
 
-            if (deploy_convergence(dirs->entries[i].occupant) != DEPLOY_CONVERGE_CREATE) {
+            if (deploy_convergence(&dirs->entries[i]) != DEPLOY_CONVERGE_CREATE) {
                 continue;
             }
 
@@ -1051,21 +1096,23 @@ static void apply_print_deploy_preview(
                 dirs->entries[i].item->filesystem_path
             );
         }
-        if (created > LIST_LIMIT) {
-            output_print(out, OUTPUT_VERBOSE, "    ... and %zu more\n", created - LIST_LIMIT);
+        if (created_dirs > LIST_LIMIT) {
+            output_print(
+                out, OUTPUT_VERBOSE, "    ... and %zu more\n", created_dirs - LIST_LIMIT
+            );
         }
     }
 
-    if (fixed > 0) {
+    if (fixed_dirs > 0) {
         output_print(
             out, OUTPUT_NORMAL, "  {green}%zu{reset} tracked director%s will be fixed\n",
-            fixed, fixed == 1 ? "y" : "ies"
+            fixed_dirs, fixed_dirs == 1 ? "y" : "ies"
         );
 
         size_t shown = 0;
         for (size_t i = 0; i < dirs->count && shown < LIST_LIMIT; i++) {
 
-            if (deploy_convergence(dirs->entries[i].occupant) != DEPLOY_CONVERGE_FIX) {
+            if (deploy_convergence(&dirs->entries[i]) != DEPLOY_CONVERGE_FIX) {
                 continue;
             }
 
@@ -1077,20 +1124,22 @@ static void apply_print_deploy_preview(
             apply_print_claims(out, &dirs->entries[i]);
             output_endline(out, OUTPUT_VERBOSE);
         }
-        if (fixed > LIST_LIMIT) {
-            output_print(out, OUTPUT_VERBOSE, "    ... and %zu more\n", fixed - LIST_LIMIT);
+        if (fixed_dirs > LIST_LIMIT) {
+            output_print(
+                out, OUTPUT_VERBOSE, "    ... and %zu more\n", fixed_dirs - LIST_LIMIT
+            );
         }
     }
 
-    if (replaced > 0) {
+    if (replaced_dirs > 0) {
         output_print(
             out, OUTPUT_NORMAL, "  {yellow}%zu{reset} director%s will be replaced\n",
-            replaced, replaced == 1 ? "y" : "ies"
+            replaced_dirs, replaced_dirs == 1 ? "y" : "ies"
         );
 
         size_t discards = 0;
         for (size_t i = 0; i < dirs->count; i++) {
-            if (deploy_convergence(dirs->entries[i].occupant) == DEPLOY_CONVERGE_REPLACE &&
+            if (deploy_convergence(&dirs->entries[i]) == DEPLOY_CONVERGE_REPLACE &&
                 deploy_content_conflicts(dirs->entries[i].item)) {
                 discards++;
             }
@@ -1105,7 +1154,7 @@ static void apply_print_deploy_preview(
         size_t shown = 0;
         for (size_t i = 0; i < dirs->count && shown < LIST_LIMIT; i++) {
 
-            if (deploy_convergence(dirs->entries[i].occupant) != DEPLOY_CONVERGE_REPLACE) {
+            if (deploy_convergence(&dirs->entries[i]) != DEPLOY_CONVERGE_REPLACE) {
                 continue;
             }
 
@@ -1118,8 +1167,10 @@ static void apply_print_deploy_preview(
                 dirs->entries[i].item->filesystem_path
             );
         }
-        if (replaced > LIST_LIMIT) {
-            output_print(out, OUTPUT_VERBOSE, "    ... and %zu more\n", replaced - LIST_LIMIT);
+        if (replaced_dirs > LIST_LIMIT) {
+            output_print(
+                out, OUTPUT_VERBOSE, "    ... and %zu more\n", replaced_dirs - LIST_LIMIT
+            );
         }
     }
 
@@ -1432,13 +1483,14 @@ static size_t apply_print_withheld(
  * construction, adding nothing of its own.
  *
  * Categories (each semantically distinct), the sections' and the counts' alike:
- * - deployed: Files written to disk (green)
- * - created / fixed / replaced: the plan's directories, by what the verdict said
- *   stood at the path — one line each, so the squatter a replace cleared is named
- *   at every verbosity (green; the replaced count yellow, as cleanup colours a
- *   removal). Created and fixed count tracked rows alone, and say so; a replace
- *   can count a rung promoted over dotta's own copy (core/deploy.h
- *   deploy_plan_build), and says "directories"
+ * - deployed / fixed: the plan's files, written whole, or their claim alone set
+ *   on the file that stood (green)
+ * - created / fixed / replaced: the plan's directories, by the same verdict —
+ *   one line each, so the squatter a replace cleared is named at every verbosity
+ *   (green; the replaced count yellow, as cleanup colours a removal). Created
+ *   and fixed count tracked rows alone, and say so; a replace can count a rung
+ *   promoted over dotta's own copy (core/deploy.h deploy_plan_build), and says
+ *   "directories"
  * - replaced obstructing files and cleared overridden copies, in their states'
  *   words as status lists them: the receipt's replaced and cleared, each read
  *   off its own list as the preview reads the preflight's — dotta's nodes the
@@ -1483,42 +1535,32 @@ static void apply_print_deploy_receipt(
     output_t *out,
     const deploy_receipt_t *receipt
 ) {
-    /* Verbose mode: show individual items per outcome */
-    if (receipt->deployed.count > 0) {
-        output_section(out, OUTPUT_VERBOSE, "Deployed files");
-        for (size_t i = 0; i < receipt->deployed.count; i++) {
-            const deploy_verdict_t *v = receipt->deployed.entries[i].verdict;
-            const manifest_row_t *file = v->item->row;
+    /* Verbose mode: show individual items per outcome, a section a verb, each
+     * opened by its first row */
+    size_t deployed_files = 0;
+    for (size_t i = 0; i < receipt->deployed.count; i++) {
+        const deploy_verdict_t *v = receipt->deployed.entries[i].verdict;
+        const manifest_row_t *file = v->item->row;
 
-            if (v->item->divergence & deploy_claims_landed(v)) {
-                output_print(
-                    out, OUTPUT_VERBOSE, "  {green}✓{reset} %s",
-                    file->filesystem_path
-                );
-                apply_print_claims(out, v);
-                output_endline(out, OUTPUT_VERBOSE);
-                continue;
-            }
+        if (v->content != DEPLOY_CONTENT_ROW) continue;
+        if (deployed_files++ == 0) {
+            output_section(out, OUTPUT_VERBOSE, "Deployed files");
+        }
 
-            if (file->type == PATH_TYPE_SYMLINK) {
-                output_print(
-                    out, OUTPUT_VERBOSE, "  {green}✓{reset} %s (symlink",
-                    file->filesystem_path
-                );
-                if (v->uid != (uid_t) -1 && (file->owner || file->group)) {
-                    output_print(
-                        out, OUTPUT_VERBOSE, ", owner: %s%s%s",
-                        file->owner ? file->owner : "", file->group ? ":" : "",
-                        file->group ? file->group : ""
-                    );
-                }
-                output_print(out, OUTPUT_VERBOSE, ")\n");
-                continue;
-            }
-
+        if (v->item->divergence & deploy_claims_landed(v)) {
             output_print(
-                out, OUTPUT_VERBOSE, "  {green}✓{reset} %s (mode: %04o",
-                file->filesystem_path, file->mode
+                out, OUTPUT_VERBOSE, "  {green}✓{reset} %s",
+                file->filesystem_path
+            );
+            apply_print_claims(out, v);
+            output_endline(out, OUTPUT_VERBOSE);
+            continue;
+        }
+
+        if (file->type == PATH_TYPE_SYMLINK) {
+            output_print(
+                out, OUTPUT_VERBOSE, "  {green}✓{reset} %s (symlink",
+                file->filesystem_path
             );
             if (v->uid != (uid_t) -1 && (file->owner || file->group)) {
                 output_print(
@@ -1528,17 +1570,49 @@ static void apply_print_deploy_receipt(
                 );
             }
             output_print(out, OUTPUT_VERBOSE, ")\n");
+            continue;
         }
+
+        output_print(
+            out, OUTPUT_VERBOSE, "  {green}✓{reset} %s (mode: %04o",
+            file->filesystem_path, file->mode
+        );
+        if (v->uid != (uid_t) -1 && (file->owner || file->group)) {
+            output_print(
+                out, OUTPUT_VERBOSE, ", owner: %s%s%s",
+                file->owner ? file->owner : "", file->group ? ":" : "",
+                file->group ? file->group : ""
+            );
+        }
+        output_print(out, OUTPUT_VERBOSE, ")\n");
     }
 
-    /* The directories, a section a verb, each opened by its first row */
-    size_t created = 0;
+    size_t fixed_files = 0;
+    for (size_t i = 0; i < receipt->deployed.count; i++) {
+        const deploy_verdict_t *v = receipt->deployed.entries[i].verdict;
+
+        if (deploy_convergence(v) != DEPLOY_CONVERGE_FIX) continue;
+        if (fixed_files++ == 0) {
+            output_section(out, OUTPUT_VERBOSE, "Fixed files");
+        }
+
+        output_print(
+            out, OUTPUT_VERBOSE, "  {green}✓{reset} %s",
+            v->item->filesystem_path
+        );
+        apply_print_claims(out, v);
+        output_endline(out, OUTPUT_VERBOSE);
+    }
+
+    size_t created_dirs = 0;
     for (size_t i = 0; i < receipt->converged.count; i++) {
         const deploy_verdict_t *v = receipt->converged.entries[i].verdict;
         const manifest_row_t *dir = v->item->row;
 
-        if (deploy_convergence(v->occupant) != DEPLOY_CONVERGE_CREATE) continue;
-        if (created++ == 0) output_section(out, OUTPUT_VERBOSE, "Created tracked directories");
+        if (deploy_convergence(v) != DEPLOY_CONVERGE_CREATE) continue;
+        if (created_dirs++ == 0) {
+            output_section(out, OUTPUT_VERBOSE, "Created tracked directories");
+        }
 
         output_print(
             out, OUTPUT_VERBOSE, "  {green}✓{reset} %s (mode: %04o",
@@ -1554,12 +1628,14 @@ static void apply_print_deploy_receipt(
         output_print(out, OUTPUT_VERBOSE, ")\n");
     }
 
-    size_t fixed = 0;
+    size_t fixed_dirs = 0;
     for (size_t i = 0; i < receipt->converged.count; i++) {
         const deploy_verdict_t *v = receipt->converged.entries[i].verdict;
 
-        if (deploy_convergence(v->occupant) != DEPLOY_CONVERGE_FIX) continue;
-        if (fixed++ == 0) output_section(out, OUTPUT_VERBOSE, "Fixed tracked directories");
+        if (deploy_convergence(v) != DEPLOY_CONVERGE_FIX) continue;
+        if (fixed_dirs++ == 0) {
+            output_section(out, OUTPUT_VERBOSE, "Fixed tracked directories");
+        }
 
         output_print(
             out, OUTPUT_VERBOSE, "  {green}✓{reset} %s",
@@ -1569,13 +1645,15 @@ static void apply_print_deploy_receipt(
         output_endline(out, OUTPUT_VERBOSE);
     }
 
-    size_t replaced = 0;
+    size_t replaced_dirs = 0;
     for (size_t i = 0; i < receipt->converged.count; i++) {
         const deploy_verdict_t *v = receipt->converged.entries[i].verdict;
         const manifest_row_t *dir = v->item->row;
 
-        if (deploy_convergence(v->occupant) != DEPLOY_CONVERGE_REPLACE) continue;
-        if (replaced++ == 0) output_section(out, OUTPUT_VERBOSE, "Replaced directories");
+        if (deploy_convergence(v) != DEPLOY_CONVERGE_REPLACE) continue;
+        if (replaced_dirs++ == 0) {
+            output_section(out, OUTPUT_VERBOSE, "Replaced directories");
+        }
 
         output_print(
             out, OUTPUT_VERBOSE, "  {green}✓{reset} %s (mode: %04o",
@@ -1716,41 +1794,58 @@ static void apply_print_deploy_summary(
 
     /* The verbs, folded off the carried-out fates as the preview folds them off
      * the verdicts (apply_print_deploy_preview) */
-    size_t created = 0; size_t fixed = 0; size_t replaced = 0;
+    size_t deployed_files = 0; size_t fixed_files = 0;
 
-    for (size_t i = 0; i < receipt->converged.count; i++) {
-        switch (deploy_convergence(receipt->converged.entries[i].verdict->occupant)) {
-            case DEPLOY_CONVERGE_CREATE:  created++; break;
-            case DEPLOY_CONVERGE_FIX:     fixed++; break;
-            case DEPLOY_CONVERGE_REPLACE: replaced++; break;
+    for (size_t i = 0; i < receipt->deployed.count; i++) {
+        switch (deploy_convergence(receipt->deployed.entries[i].verdict)) {
+            case DEPLOY_CONVERGE_CREATE:
+            case DEPLOY_CONVERGE_REPLACE: deployed_files++; break;
+            case DEPLOY_CONVERGE_FIX:     fixed_files++; break;
         }
     }
 
-    if (receipt->deployed.count > 0) {
+    size_t created_dirs = 0; size_t fixed_dirs = 0; size_t replaced_dirs = 0;
+
+    for (size_t i = 0; i < receipt->converged.count; i++) {
+        switch (deploy_convergence(receipt->converged.entries[i].verdict)) {
+            case DEPLOY_CONVERGE_CREATE:  created_dirs++; break;
+            case DEPLOY_CONVERGE_FIX:     fixed_dirs++; break;
+            case DEPLOY_CONVERGE_REPLACE: replaced_dirs++; break;
+        }
+    }
+
+    if (deployed_files > 0) {
         output_success(
             out, OUTPUT_NORMAL, "Deployed {green}%zu{reset} file%s",
-            receipt->deployed.count, receipt->deployed.count == 1 ? "" : "s"
+            deployed_files, deployed_files == 1 ? "" : "s"
         );
     }
 
-    if (created > 0) {
+    if (fixed_files > 0) {
+        output_success(
+            out, OUTPUT_NORMAL, "Fixed {green}%zu{reset} file%s",
+            fixed_files, fixed_files == 1 ? "" : "s"
+        );
+    }
+
+    if (created_dirs > 0) {
         output_success(
             out, OUTPUT_NORMAL, "Created {green}%zu{reset} tracked director%s",
-            created, created == 1 ? "y" : "ies"
+            created_dirs, created_dirs == 1 ? "y" : "ies"
         );
     }
 
-    if (fixed > 0) {
+    if (fixed_dirs > 0) {
         output_success(
             out, OUTPUT_NORMAL, "Fixed {green}%zu{reset} tracked director%s",
-            fixed, fixed == 1 ? "y" : "ies"
+            fixed_dirs, fixed_dirs == 1 ? "y" : "ies"
         );
     }
 
-    if (replaced > 0) {
+    if (replaced_dirs > 0) {
         output_success(
             out, OUTPUT_NORMAL, "Replaced {yellow}%zu{reset} director%s",
-            replaced, replaced == 1 ? "y" : "ies"
+            replaced_dirs, replaced_dirs == 1 ? "y" : "ies"
         );
     }
 
@@ -2516,12 +2611,12 @@ static void apply_print_cleanup_refused(
  * What apply hands its hooks: every path the decided run changes on disk, once
  *
  * Every row the run lands — a directory it creates, converges or puts where a
- * squatter stood, a file or a link it writes — and the claimed directories it
- * creates on their way; every orphan it removes — dotta's node above rows, replaced
- * by their directory, its copies beneath a blob row, cleared, and the prunes.
- * Built before the pre-hook and handed unchanged to the post-hook, as remove's
- * is (cmds/remove.c remove_hook_paths), so a run that fails part-way hands paths
- * it did not change.
+ * squatter stood, a file or a link it writes, a file whose claim alone it sets
+ * — and the claimed directories it creates on their way; every orphan it removes
+ * — dotta's node above rows, replaced by their directory, its copies beneath a
+ * blob row, cleared, and the prunes. Built before the pre-hook and handed unchanged
+ * to the post-hook, as remove's is (cmds/remove.c remove_hook_paths), so a run
+ * that fails part-way hands paths it did not change.
  *
  * A copy a clearance's walk met twice, its directory changing under it, is handed
  * twice (core/deploy.h deploy_preflight_t). And on no list is what the run changes
@@ -2598,21 +2693,31 @@ static output_answer_t apply_ask(
         return OUTPUT_ANSWER_YES;
     }
 
-    /* A fix sets a directory's mode and owner; a replace takes the file or link
-     * that stood in its place, as the replace of dotta's node above rows does.
-     * Which of the two it is turns on a claim no screen shows, so both ask */
+    const deploy_verdicts_t *files = &deploy_verdicts->files;
+    size_t deploy_count = 0; size_t fix_count = 0;
+
+    for (size_t i = 0; i < files->count; i++) {
+        switch (deploy_convergence(&files->entries[i])) {
+            case DEPLOY_CONVERGE_CREATE:
+            case DEPLOY_CONVERGE_REPLACE: deploy_count++; break;
+            case DEPLOY_CONVERGE_FIX:     fix_count++; break;
+        }
+    }
+
+    /* A directory's replace takes the file or link that stood in its place, as
+     * the replace of dotta's node above rows does. Which of the two it is turns
+     * on a claim no screen shows, so both ask */
     const deploy_verdicts_t *dirs = &deploy_verdicts->directories;
     size_t converge_count = 0; size_t replace_dir_count = 0;
 
     for (size_t i = 0; i < dirs->count; i++) {
-        switch (deploy_convergence(dirs->entries[i].occupant)) {
+        switch (deploy_convergence(&dirs->entries[i])) {
             case DEPLOY_CONVERGE_CREATE:
             case DEPLOY_CONVERGE_FIX:     converge_count++; break;
             case DEPLOY_CONVERGE_REPLACE: replace_dir_count++; break;
         }
     }
 
-    const size_t deploy_count = deploy_verdicts->files.count;
     const size_t replace_file_count = deploy_verdicts->replaces.count;
     const size_t clear_count = deploy_verdicts->clears.count;
     const size_t prune_file_count = cleanup_verdicts->prunable_files.count;
@@ -2632,6 +2737,12 @@ static output_answer_t apply_ask(
         string_array_pushf(
             &parts, "deploy %zu file%s",
             deploy_count, deploy_count == 1 ? "" : "s"
+        );
+    }
+    if (fix_count > 0) {
+        string_array_pushf(
+            &parts, "fix %zu file%s",
+            fix_count, fix_count == 1 ? "" : "s"
         );
     }
     if (converge_count > 0) {
@@ -2849,22 +2960,24 @@ static error_t apply_write_record(
      * The receipt is the whole of it, and the ownership rule is read off each
      * carried-out fate, never off a bucket topology — each event's claim what
      * its write landed (core/deploy.h deploy_claims_landed):
-     *   deployed                  files written or linked — an ownership event
-     *                             carrying the write's own stat: the receipt's
-     *                             triple, distilled by the executor from the
-     *                             fstat of the bytes it put there
-     *                             (state_stat_from_write — authorship needs no
-     *                             closed second). A symlink's is UNSET: a link
-     *                             is created by path, no descriptor exists to
-     *                             describe it, and readlink is its whole
-     *                             re-verification
-     *   converged, created        a directory whose convergence is not a fix
-     *   (a create or a replace)   (deploy_convergence) — dotta created it, where
-     *                             nothing stood or in a squatter's place — an
-     *                             ownership event; a directory has no blob and
-     *                             no stat
+     *   deployed                  files and links — an ownership event carrying
+     *                             the stat behind the content the act left, the
+     *                             receipt's triple: a write's own, distilled by
+     *                             the executor from the fstat of the bytes it
+     *                             put there (state_stat_from_write — authorship
+     *                             needs no closed second), or, where the claim
+     *                             alone was set, the load's, which makes the
+     *                             event the adoption of the file that stood. A
+     *                             symlink's is UNSET: a link is created by path,
+     *                             no descriptor exists to describe it, and readlink
+     *                             is its whole re-verification
+     *   converged, created        a directory whose content is the row's
+     *   (a create or a replace)   (core/deploy.h deploy_content_t) — dotta created
+     *                             it, where nothing stood or in a squatter's
+     *                             place — an ownership event; a directory has
+     *                             no blob and no stat
      *   converged in place        dotta did not create it, and it was present at
-     *   (a fix)                   load, so the flush has already observed any
+     *   (what stood stays)        load, so the flush has already observed any
      *                             that had no record, or one of another kind of
      *                             node, in that record's place, and learned each
      *                             claim disk already stood on — save where this
@@ -2937,7 +3050,7 @@ static error_t apply_write_record(
          * below moves onto it, by the acknowledgement loops' own test
          * (core/workspace.h workspace_unacknowledged). The count above is the
          * binding's profile half, the one the screens name. */
-        if (deploy_convergence(v->occupant) == DEPLOY_CONVERGE_FIX &&
+        if (v->content == DEPLOY_CONTENT_DISK &&
             !workspace_unacknowledged(item->row, item->record)) {
             /* A fix: the claims it set that the record still lacks (the flush
              * has learned each axis disk already stood on). No owner where the

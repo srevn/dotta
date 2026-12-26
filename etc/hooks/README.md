@@ -47,7 +47,7 @@ question, where one is owed
 - `DOTTA_COMMAND` - Always "apply"
 - `DOTTA_PROFILE` - Space-separated list of profiles being applied
 - `DOTTA_PATH_COUNT` - Number of paths: every path the run changes on disk — a
-  file or link it writes or removes, a directory it creates, changes or
+  file or link it writes, changes or removes, a directory it creates, changes or
   removes — each once, another profile's too where a `-p` run reaches it; 0
   where the run changes nothing on disk
 - `DOTTA_PATH_0`, `DOTTA_PATH_1`, ... - Each path (0-indexed)

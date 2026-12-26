@@ -741,23 +741,20 @@ static bool nearest_ancestor(
 }
 
 /**
- * May the run hold this directory where it stands?
+ * May the run hold this directory or regular file where it stands?
  *
  * A hold sets a standing directory's mode through the directory's own descriptor,
- * opened for reading (sys/filesystem.h fs_set_dir_mode), and a fix converges
- * one through the same open (fs_create_dir_with_ownership). So the run may hold
- * it only where it may change the node — its owner, or a run that holds root
- * (identity_may_chmod) — and the node's bits grant it the read (fs_denied): a
- * directory the run owns and may not read is no more its to hold than another's.
- * A run that holds root passes both, save where the bits deny root as well.
+ * opened for reading (sys/filesystem.h fs_set_dir_mode), and a claim is set in
+ * place through the same open, either kind's (fs_create_dir_with_ownership,
+ * fs_set_file_ownership). So the run may hold a node only where it may change
+ * it — its owner, or a run that holds root (identity_may_chmod) — and the node's
+ * bits grant it the read (fs_denied): one the run owns and may not read is no
+ * more its to hold than another's. A run that holds root passes both, save where
+ * the bits deny root as well.
  *
- * Asked wherever the run would hold a directory: a landing whose bits deny the
- * run (holdable_directory) and a planned directory converged in place
- * (deploy_preflight's fix arm, FOREIGN where it may not).
- *
- * @param path The directory (must not be NULL)
+ * @param path The node's (must not be NULL)
  * @param st The look that found it there (must not be NULL): the climb's lstat
- *        at a landing, the load's at a fix
+ *        at a landing, the load's at a planned row
  */
 static bool holdable(const char *path, const struct stat *st) {
     return identity_may_chmod(identity(), st->st_uid) && !fs_denied(path, R_OK);
@@ -976,9 +973,9 @@ static void check_ancestry(
 /**
  * Can this planned path's write land?
  *
- * One question per planned row, present or absent alike, and never about the
- * path itself: nothing deploy writes needs permission on the path. A file's or
- * a link's node is created beside it and renamed over it (sys/filesystem.h
+ * One question per row that is written, present or absent alike, and never about
+ * the path itself: nothing deploy writes needs permission on the path. A file's
+ * or a link's node is created beside it and renamed over it (sys/filesystem.h
  * fs_temp_t), what stands in its way is removed from its directory, and
  * deploy_directory mkdirs it — every one of those is an operation on the *parent*.
  * A read-only file, or a symlink pointing into a read-only store, is no obstacle
@@ -1079,7 +1076,7 @@ cleanup:
 }
 
 /**
- * The ownership a row's write applies
+ * The ownership a row's landing applies
  *
  * The sheet's word, resolved on this host (core/metadata.h metadata_ownership):
  * the claim's names where it names them, the invoker's own owner where it names
@@ -1120,9 +1117,9 @@ static error_t resolve_deployment_ownership(
     CHECK_NULL(out_uid);
     CHECK_NULL(out_gid);
 
-    /* The word as this host's ids, the pair the write applies whatever the run
-     * holds — or a name this system does not know: which half, by the name the
-     * claim gave it */
+    /* The word as this host's ids, the pair the landing applies whatever the
+     * run holds — or a name this system does not know: which half, by the name
+     * the claim gave it */
     const char *half = NULL;
     const char *name = NULL;
     switch (metadata_ownership(row->owner, row->group, out_uid, out_gid)) {
@@ -1166,31 +1163,30 @@ static error_t resolve_deployment_ownership(
 }
 
 /**
- * The ownership rung: the pair the write applies, and whether this run may set it
+ * The ownership rung: the pair the landing applies, and whether this run may set it
  *
  * The last rung, asked of a row every other rung passed. The ownership is resolved
  * for deployable rows alone — a skipped row can neither warn nor fail
  * strict_ownership (deploy_preflight's invariant) — so this is what is left once
  * the path's rungs had nothing to say, and the one rung a row planned absent
  * takes at all. The pair is resolve_deployment_ownership's, decided ahead of
- * the write so the write applies it atomically through the descriptor (fchown
- * on the file or directory fd, lchown on a link): there is never a moment when
- * the path exists with the wrong owner. Whether it is this run's to set is the
+ * every act, so each sets it on the node in hand (fchown on the file or directory
+ * fd, lchown on a link's temporary). Whether it is this run's to set is the
  * identity's (identity_may_chown): a run that holds root sets anything, one that
  * does not may neither give a file away nor set a group it does not hold — an
  * OWNERSHIP skip, an incapacity whose remedy is sudo. The pair a claimless row
  * resolves to — the invoker's own owner, no group — is always the run's to set,
  * and so is no change at all, an unknown owner under a warning.
  *
- * The mode is not decided here: the write reads it off the row, verbatim — total
- * for every kind that carries one (the claim, or the floor manifest_build resolved
- * absence into); a symlink row is never asked (symlink(2) takes no mode). The
- * verdict carries exactly the facts not on the row.
+ * The mode is not decided here: the landing reads it off the row, verbatim —
+ * total for every kind that carries one (the claim, or the floor manifest_build
+ * resolved absence into); a symlink row is never asked (symlink(2) takes no mode).
+ * The verdict carries exactly the facts not on the row.
  *
  * @param opts Deployment options (must not be NULL)
  * @param warnings Preflight warnings (must not be NULL)
  * @param row The row (must not be NULL)
- * @param out_uid Ownership the write applies; -1 = no change (must not be NULL)
+ * @param out_uid Ownership the landing applies; -1 = no change (must not be NULL)
  * @param out_gid Same for the group (must not be NULL)
  * @param out_reason OWNERSHIP on a refusal, untouched otherwise (must not be NULL)
  * @return Error or NULL on success (a strict_ownership failure is one; a skip
@@ -1253,9 +1249,9 @@ static bool above_deployable_row(
  *
  * Workspace = analysis layer, preflight = decision layer, execute = execution
  * layer. Divergence verdicts and occupants are read off the item each pending
- * bucket holds; the filesystem-level questions are the landing, the read a fix
- * opens its directory with (holdable), and, for a directory standing where a
- * file belongs, the clearance's walk beneath it (check_clearance).
+ * bucket holds; the filesystem-level questions are the landing, whether the run
+ * may hold a node whose claim alone is set (holdable), and, for a directory
+ * standing where a file belongs, the clearance's walk beneath it (check_clearance).
  *
  * Every pending row gets exactly one fate — a verdict or a skip, the totality
  * equation — so the verdict arrays hold deployable rows alone and the executors
@@ -1404,29 +1400,41 @@ error_t deploy_preflight(
          * is asked none of them: the path is empty once the directory pass has
          * converged the ancestor — no type, no content, nothing in the way, and
          * the landing is that ancestor's. So its verdict's occupant is that
-         * absence, where its item says only that nothing was looked at. */
+         * absence, where its item says only that nothing was looked at, and it
+         * is written whole. */
         fs_occupant_t occupant = FS_OCCUPANT_NONE;
+        deploy_content_t content = DEPLOY_CONTENT_ROW;
 
         if (skip.reason == DEPLOY_SKIP_NONE && !absent) {
             occupant = item->occupant;
+
+            /* The row's content stands there already — its own kind, a look that
+             * answered, no bit of the content's axis — so its claim alone is
+             * set, on that node, where the run may hold it (holdable). One it
+             * may not is FOREIGN at a directory, which is nothing but the node;
+             * a file is written whole instead, a rename needing nothing of the
+             * node it replaces, and so is a link, which no descriptor opens. */
+            if (occupant == workspace_type_occupant(item->row->type) &&
+                item->fault == WORKSPACE_FAULT_NONE &&
+                !(item->divergence & (DIVERGENCE_CONTENT | DIVERGENCE_STALE))) {
+                if (occupant != FS_OCCUPANT_SYMLINK && holdable(path, &item->st)) {
+                    content = DEPLOY_CONTENT_DISK;
+                } else if (item->item_kind == PATH_KIND_DIRECTORY) {
+                    skip.reason = DEPLOY_SKIP_FOREIGN;
+                }
+            }
 
             /* The rungs, first match wins — the enum's own order. Every write
              * lands a new entry through the parent — a temp file or a link renamed
              * over the path, a directory created or put where a squatter stood
              * — whether or not something is already at the path, so one question
-             * covers them all, and it is never about the path itself (the landing).
-             * A directory already standing at a directory row is converged in
-             * place instead, through its own descriptor: the run's to do only
-             * where it may hold the directory (holdable — the owner the load's
-             * look found, and the read the open needs), FOREIGN where it may
-             * not. A row the workspace could not settle is asked too, and skipped
-             * on its own account only when the landing had nothing to say (the
-             * leftover, below). */
-            if (item->item_kind != PATH_KIND_DIRECTORY ||
-                deploy_convergence(occupant) != DEPLOY_CONVERGE_FIX) {
+             * covers them all, and it is never about the path itself (the landing);
+             * a claim set in place lands none, and is asked none. A row the
+             * workspace could not settle is asked too, and skipped on its own
+             * account only when the landing had nothing to say (the leftover,
+             * below). */
+            if (skip.reason == DEPLOY_SKIP_NONE && content == DEPLOY_CONTENT_ROW) {
                 check_landing(ws, verdicts, path, &skip);
-            } else if (!holdable(path, &item->st)) {
-                skip.reason = DEPLOY_SKIP_FOREIGN;
             }
 
             if (skip.reason == DEPLOY_SKIP_NONE) {
@@ -1504,7 +1512,7 @@ error_t deploy_preflight(
             }
         }
 
-        /* The row's rung, last: the ownership the write applies, and whether
+        /* The row's rung, last: the ownership the landing applies, and whether
          * this run may set it (check_ownership). */
         uid_t uid;
         gid_t gid;
@@ -1537,7 +1545,8 @@ error_t deploy_preflight(
             ? &verdicts->directories : &verdicts->files;
 
         kind->entries[kind->count++] = (deploy_verdict_t){
-            .item = item, .occupant = occupant, .uid = uid, .gid = gid,
+            .item = item, .occupant = occupant, .content = content,
+            .uid = uid, .gid = gid,
         };
 
         for (size_t i = 0; i < walk.clear_count; i++) {
@@ -1625,7 +1634,8 @@ error_t deploy_preflight(
         if (err) return err;
 
         verdicts->ancestors.entries[verdicts->ancestors.count++] = (deploy_verdict_t){
-            .item = item, .occupant = FS_OCCUPANT_NONE, .uid = uid, .gid = gid,
+            .item = item, .occupant = FS_OCCUPANT_NONE, .content = DEPLOY_CONTENT_ROW,
+            .uid = uid, .gid = gid,
         };
     }
 
@@ -2084,15 +2094,16 @@ static error_t clear_copies(deploy_run_t *run, const char *path) {
 /**
  * Deploy a single view row to its filesystem path.
  *
- * Mechanism only: the verdict says what stands at the path and what the write
- * applies, and this lands it — its content first, then the way to it (the missing
- * parents created, the landing held where it refuses), then its node created
- * whole beside the path, then the directory in its way cleared, the copies its
- * clearance vouched for before it (clear_copies), then the node published over
- * the path (sys/filesystem.h fs_temp_t). Nothing here looks at the disk to decide
- * anything; a path the world has moved under since preflight meets the mechanism's
- * refusal (rename over a directory is EISDIR, rmdir of a directory that filled
- * up is ENOTEMPTY) and the refusal is the row's outcome.
+ * Mechanism only: the verdict says what stands at the path, what stands there
+ * once this is done and what the landing applies. Where the content stands, its
+ * claim alone is set. Else the row is written — its content first, then the way
+ * to it (the missing parents created, the landing held where it refuses), then
+ * its node created whole beside the path, then the directory in its way cleared,
+ * the copies its clearance vouched for before it (clear_copies), then the node
+ * published over the path (sys/filesystem.h fs_temp_t). Nothing here looks at
+ * the disk to decide anything; a path the world has moved under since preflight
+ * meets the mechanism's refusal (rename over a directory is EISDIR, rmdir of a
+ * directory that filled up is ENOTEMPTY) and the refusal is the row's outcome.
  *
  * A sealed row at a terminal, its key cold, is asked for the key before the way
  * to it is created, so a parent the run then cannot create costs a prompt answered
@@ -2108,23 +2119,34 @@ static error_t clear_copies(deploy_run_t *run, const char *path) {
  * @param run Run context (must not be NULL)
  * @param v Verdict for the row (must not be NULL; the row is borrowed from the
  *          workspace's view, read-only for deploy)
- * @param out_stat The stat the write authored, in the record's vocabulary (must
- *          not be NULL): the regular arm distills the written descriptor's fstat
- *          (state_stat_from_write — taken before the rename that publishes it,
- *          so it describes exactly the bytes this run wrote); the symlink arm
- *          leaves the entry default standing. UNSET on every error return
+ * @param out_stat The stat behind the content this leaves at the path, in the
+ *          record's vocabulary (must not be NULL): the load's, where the content
+ *          stood; the written descriptor's fstat (state_stat_from_write — taken
+ *          before the rename that publishes it, so it describes exactly the bytes
+ *          this run wrote); the entry default at a link. UNSET on every error
+ *          return
  * @return Error or NULL on success
  */
 static error_t deploy_file(
     deploy_run_t *run, const deploy_verdict_t *v, state_stat_t *out_stat
 ) {
-    /* The stat's resting state: UNSET unless the regular arm's write lands and
-     * binds its own fstat below. The symlink arm never does — a link is created
-     * by path (symlink(2) opens no descriptor to describe), and readlink is its
-     * whole re-verification. */
+    /* The stat's resting state: UNSET unless an arm below binds one. The symlink
+     * arm never does — a link is created by path (symlink(2) opens no descriptor
+     * to describe), and readlink is its whole re-verification. */
     *out_stat = STATE_STAT_UNSET;
 
     const manifest_row_t *file = v->item->row;
+
+    /* The row's content stands there: its claim alone, on that node. Nothing is
+     * read, so no key is asked, and no entry lands, so no way is made to it;
+     * the load's stat still stands behind the content, which neither call moves */
+    if (v->content == DEPLOY_CONTENT_DISK) {
+        error_t err = fs_set_file_ownership(
+            file->filesystem_path, file->mode, v->uid, v->gid
+        );
+        if (!err) *out_stat = v->item->stat;
+        return err;
+    }
 
     /* Its content first, whichever kind it is: a row whose content cannot be
      * read creates nothing on its way and removes nothing in it. Read as the
@@ -2148,8 +2170,7 @@ static error_t deploy_file(
      * SECURITY: the ownership the verdict resolved lands as the node is created,
      * and a file's mode with it, through the temporary's descriptor before its
      * first byte, so no moment has the wrong pair — a link, the one node without
-     * a descriptor, takes it by lchown on the temporary. This is the ONLY place
-     * where ownership is applied; the verdict only resolves. */
+     * a descriptor, takes it by lchown on the temporary. */
     fs_temp_t temp = FS_TEMP_INIT;
     struct stat written;
     if (file->type == PATH_TYPE_SYMLINK) {
@@ -2197,9 +2218,9 @@ cleanup:
 /**
  * Materialize one planned tracked directory to its expected state.
  *
- * Mechanism only, by the verdict's convergence (deploy_convergence): a fix
- * converges the directory standing there in place; a create or a replace lands
- * a new entry — its landing opened, a replace's squatter cleared (one node, the
+ * Mechanism only, by what the verdict says stands there once this is done
+ * (deploy_content_t): a directory that stands is converged in place; any other
+ * row lands a new entry — its landing opened, a squatter cleared (one node, the
  * one the verdict named) — and then the create-or-fix, which is idempotent: a
  * planned directory whose reality healed meanwhile is simply confirmed, and one
  * that became a symlink since is refused by O_NOFOLLOW rather than chmod'd through.
@@ -2208,9 +2229,9 @@ cleanup:
  * mode by the caller's release (deploy_working_mode, deploy_release), so a recorded
  * mode without owner-write never refuses the tracked children written after it.
  *
- * A create or a replace that fails leaves no directory of the run's at the path,
- * so the path is noted (note_uncreated) and every act beneath it fails unattempted;
- * a fix that fails leaves the directory standing, and notes nothing.
+ * A new entry that fails leaves no directory of the run's at the path, so the
+ * path is noted (note_uncreated) and every act beneath it fails unattempted; a
+ * claim that is refused leaves the directory standing, and notes nothing.
  *
  * @param run Run context (must not be NULL)
  * @param v Verdict for the row (must not be NULL; the row is borrowed, read-only)
@@ -2218,30 +2239,27 @@ cleanup:
  */
 static error_t deploy_directory(deploy_run_t *run, const deploy_verdict_t *v) {
     const char *path = v->item->filesystem_path;
-    const deploy_convergence_t convergence = deploy_convergence(v->occupant);
 
-    /* A fix converges in place, through the directory's own descriptor: no new
+    /* The directory stands: its claim alone, through its own descriptor. No new
      * entry lands, so there is no landing to open — and refused, the directory
      * still stands, so the acts beneath it land in it or fail on their own */
-    if (convergence == DEPLOY_CONVERGE_FIX) return materialize_directory(run, v);
+    if (v->content == DEPLOY_CONTENT_DISK) return materialize_directory(run, v);
 
-    /* A create or a replace lands a new entry through the parent — the replace's
-     * after its clear — so the landing is opened first, the one check_landing
-     * predicted, as deploy_file opens its own (ensure_parents): the missing parents
-     * created, the nearest present one held where it refuses and the run may
-     * hold it. A squatter's parent stands, the squatter being in it, and nothing
-     * is created — the final component is the path itself. An absent path beneath
-     * a non-directory is one preflight blocked when unplanned and the directory
+    /* A new entry lands through the parent, a squatter's place cleared first,
+     * so the landing is opened before either, the one check_landing predicted,
+     * as deploy_file opens its own (ensure_parents): the missing parents created,
+     * the nearest present one held where it refuses and the run may hold it. A
+     * squatter's parent stands, the squatter being in it, and nothing is created
+     * — the final component is the path itself. An absent path beneath a
+     * non-directory is one preflight blocked when unplanned and the directory
      * pass replaces when planned (prefix order); one still there is ensure_parents'
      * named error. */
     error_t err = ensure_parents(run, path);
 
-    /* A replace's squatter, cleared before the mkdir through the landing just
-     * opened — the single node the verdict named. It is never a directory (that
-     * is a fix), and --force was preflight's question. */
-    if (!err && convergence == DEPLOY_CONVERGE_REPLACE) {
-        err = clear_occupant(path, v->occupant);
-    }
+    /* A squatter, cleared before the mkdir through the landing just opened —
+     * the single node the verdict named. It is never a directory (that is the
+     * row's own content standing), and --force was preflight's question. */
+    if (!err && v->occupant != FS_OCCUPANT_NONE) err = clear_occupant(path, v->occupant);
 
     /* Create-or-fix with atomic ownership and permissions (fchown/fchmod on the
      * directory fd — no window with wrong metadata). Idempotent. */
@@ -2312,8 +2330,7 @@ deploy_receipt_t *deploy_execute(
      * each outcome whole (a member it leaves out is zero, and a zeroed stat IS
      * the UNSET triple), the failed bucket to both kinds together — every promised
      * row could fail. count gates what a consumer reads, so an untaken slot is
-     * invisible and the receipt holds exactly what happened — for a landed file,
-     * with its own write's stat. */
+     * invisible and the receipt holds exactly what happened. */
     deploy_receipt_t *receipt = arena_calloc(arena, 1, sizeof(*receipt));
     receipt->deployed.entries = arena_calloc(
         arena, verdicts->files.count, sizeof(*receipt->deployed.entries)
@@ -2352,7 +2369,7 @@ deploy_receipt_t *deploy_execute(
             continue;
         }
 
-        /* Record success; the verb is the verdict's occupant */
+        /* Record success */
         receipt->converged.entries[receipt->converged.count++] = (deploy_outcome_t){
             .verdict = v,
         };
@@ -2377,7 +2394,7 @@ deploy_receipt_t *deploy_execute(
             continue;
         }
 
-        /* Record success, with the write's own stat */
+        /* Record success, with the stat behind the content it left */
         receipt->deployed.entries[receipt->deployed.count++] = (deploy_outcome_t){
             .verdict = v, .stat = stat,
         };

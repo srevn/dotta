@@ -965,6 +965,44 @@ error_t fs_set_dir_mode(const char *path, mode_t mode) {
     return err;
 }
 
+error_t fs_set_file_ownership(const char *path, mode_t mode, uid_t uid, gid_t gid) {
+    CHECK_NULL(path);
+
+    /* A mode is at most 0777 by every producer's rule (the sheet's parse, the
+     * factories, a stat's permission bits): a caller that hands more is broken. */
+    CHECK_ARG(mode <= 0777, "a mode past 0777");
+
+    /* The node that stands: a link refused rather than followed, a FIFO never
+     * waited on */
+    int fd = fs_open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0);
+    if (fd < 0) return error_errno(errno, "Failed to open '%s'", path);
+
+    /* A regular file's or nothing's: no flag of open(2) refuses a directory opened
+     * for reading, and a file's mode would shut one.
+     *
+     * SECURITY: the bits both modes grant first, then the pair, then the mode.
+     * The file is not empty, as a write's temporary is: the pair set first would
+     * give the new group what the old mode granted, and the mode first the old
+     * group what the new one grants. Each refusal is worded before the close
+     * can move errno. */
+    struct stat st;
+    error_t err = NULL;
+    if (fstat(fd, &st) < 0) {
+        err = error_errno(errno, "Failed to stat '%s'", path);
+    } else if (!S_ISREG(st.st_mode)) {
+        err = error_create(ERR_FS, "'%s' is not a regular file", path);
+    } else if (fs_fchmod(fd, st.st_mode & mode) < 0) {
+        err = error_errno(errno, "Failed to set mode on '%s'", path);
+    } else if ((uid != (uid_t) -1 || gid != (gid_t) -1) && fs_fchown(fd, uid, gid) < 0) {
+        err = error_errno(errno, "Failed to set ownership on '%s'", path);
+    } else if (fs_fchmod(fd, mode) < 0) {
+        err = error_errno(errno, "Failed to set mode on '%s'", path);
+    }
+
+    close(fd);
+    return err;
+}
+
 /**
  * A directory and everything beneath it, in one walk of fs_remove_dir
  *

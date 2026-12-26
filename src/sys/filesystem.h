@@ -600,6 +600,26 @@ error_t fs_create_dir_exclusive(
 error_t fs_set_dir_mode(const char *path, mode_t mode);
 
 /**
+ * Set the mode and ownership of the regular file that stands at a path, in place
+ * — never created, never through a link
+ *
+ * Through the file's own descriptor, and nothing else of the node moves: its
+ * bytes, its inode and its mtime stay, and every name hard-linked to it takes
+ * both. The open needs the read (core/deploy.c holdable predicts it). Nothing
+ * at the path is a failure, where fs_set_dir_mode finds nothing to set.
+ *
+ * No moment lets in a user that neither the standing mode and pair nor the new
+ * ones do, and a refusal part-way leaves fewer bits than stood, never more.
+ *
+ * @param path File path (must not be NULL)
+ * @param mode Permission mode, at most 0777
+ * @param uid Owner to set, or (uid_t) -1 to leave it
+ * @param gid Group to set, or (gid_t) -1 to leave it
+ * @return Error or NULL on success — ERR_FS where another kind of node stands
+ */
+error_t fs_set_file_ownership(const char *path, mode_t mode, uid_t uid, gid_t gid);
+
+/**
  * Remove a directory and its whole subtree
  *
  * Every path beneath `path` goes, tracked or not, entered by lstat so a link
@@ -1111,11 +1131,6 @@ fs_occupant_t fs_lstat_occupant(const char *path, struct stat *st);
  * it" — asked of the directory a write lands in, or a removal is made from —
  * and its R_OK "may it be opened", as the descriptor that sets a standing
  * directory's mode is (fs_set_dir_mode).
- *
- * Readers: core/deploy.c check_landing and open_landing_directory (the landing),
- * holdable (the read a hold or a fix opens its directory with), check_clearance
- * (a directory a clearance would empty) and stop_clearance (the read an UNREADABLE
- * stop failed for), core/cleanup.c cleanup_refused (the parent).
  *
  * @param path Path (must not be NULL)
  * @param amode R_OK, W_OK, X_OK, or'd

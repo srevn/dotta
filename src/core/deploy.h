@@ -81,9 +81,13 @@
  *   it where the run may hold it — its owner's or root's to change, and its read
  *   granted, since a hold reaches the directory through a descriptor opened for
  *   reading — and preflight predicts no modes
- * - Metadata is reproduced, not negotiated: every write applies the row's mode
- *   and resolved ownership atomically through its own descriptor, so there is
- *   never a moment when a path stands with the wrong owner
+ * - Metadata is reproduced, not negotiated: every landing applies the row's mode
+ *   and resolved ownership through the node's own descriptor, a write's before
+ *   its first byte, so no byte ever stands with the wrong owner. A claim that
+ *   differs alone is set on the node that stands, and nothing is written for it
+ *   (deploy_content_t). On a mount that keeps no owner or mode of its own the
+ *   kernel answers success and changes nothing, so the difference reads again
+ *   at every load (stated)
  * - Silent: outcomes travel in the receipt — a row's failure among them, its
  *   cause on the outcome; the nodes and copies the run removed; the holds the
  *   run took, and each the release could not let go — verdicts and skips in the
@@ -118,16 +122,32 @@ typedef struct {
 } deploy_options_t;
 
 /**
+ * What stands at the path once the row has landed — decided once, at preflight
+ *
+ * The content, and never the claim, which every landing sets: the row's, written
+ * whole through the parent, or what stands there already, the row's too, on the
+ * node that stays. A directory's whole content is its kind, so one standing at
+ * its row is DISK and anything else there ROW.
+ *
+ * A node holds one claim under however many names a hard link gives it. Two rows
+ * on one node whose claims differ are therefore set by turns, each run undoing
+ * the last, until the claims agree or the link is broken (stated).
+ */
+typedef enum {
+    DEPLOY_CONTENT_ROW,   /* The row's, written whole: a new entry lands */
+    DEPLOY_CONTENT_DISK   /* What stands there: its claim alone is set, in place */
+} deploy_content_t;
+
+/**
  * How one planned row is materialized — decided once, at preflight
  *
  * Everything a consumer needs of the row's own path and nothing it has to go
  * and get: the row's item — the row, with its analysis — what stands at its path,
- * and the metadata the write applies. The occupant is the workspace's lstat,
- * never a fresh one — or FS_OCCUPANT_NONE for a row preflight planned absent
- * beneath a squatter this run replaces first (check_ancestry), whose own path
- * the workspace never looked at and which the run empties before anything lands
- * there. The occupant is also the receipt's verb for a directory: NONE → created,
- * DIRECTORY → fixed, anything else → replaced (deploy_convergence).
+ * what stands there once it has landed, and the ownership the landing applies.
+ * The occupant is the workspace's lstat, never a fresh one — or FS_OCCUPANT_NONE
+ * for a row preflight planned absent beneath a squatter this run replaces first
+ * (check_ancestry), whose own path the workspace never looked at and which the
+ * run empties before anything lands there.
  *
  * The item is the one the fate is taken for, filled verbatim on every arm — the
  * planned-absent arms and the skip's included (deploy_skip_t). Its row is the
@@ -145,21 +165,22 @@ typedef struct {
  * (core/workspace.h workspace_active): a pending row's is the item its bucket
  * holds, an ancestor's the directory item the pass walks (workspace_directories).
  *
- * The decided facts are exactly the ones not on the row: the occupant, and the
- * ownership the write applies (resolve_deployment_ownership: the claim resolved
- * on this host, half by half — the invoker where it names no owner, no change
- * where it names no group — on every run; (uid_t) -1 is no change, and an owner
- * is left unchanged only where the claim named one this host cannot resolve).
- * The mode the write applies is the row's, read there — total for every kind
- * that carries one (check_ownership carries the rationale). What the row's way
- * needs beyond its path is the run's, never a verdict's (deploy_preflight_t):
- * the ancestors it may create, dotta's node above it, the copies beneath it —
- * each found again by the act whose way meets it.
+ * The decided facts are exactly the ones not on the row: the occupant, the content,
+ * and the ownership the landing applies (resolve_deployment_ownership: the claim
+ * resolved on this host, half by half — the invoker where it names no owner, no
+ * change where it names no group — on every run; (uid_t) -1 is no change, and
+ * an owner is left unchanged only where the claim named one this host cannot
+ * resolve). The mode the landing applies is the row's, read there — total for
+ * every kind that carries one (check_ownership carries the rationale). What the
+ * row's way needs beyond its path is the run's, never a verdict's
+ * (deploy_preflight_t): the ancestors it may create, dotta's node above it, the
+ * copies beneath it — each found again by the act whose way meets it.
  */
 typedef struct {
     const workspace_item_t *item;    /* Borrowed (workspace lifetime), never NULL; the row is item->row */
     fs_occupant_t occupant;          /* What the run will find at the path */
-    uid_t uid;                       /* Ownership the write applies; -1 = no change */
+    deploy_content_t content;        /* What stands there once the row has landed */
+    uid_t uid;                       /* Ownership the landing applies; -1 = no change */
     gid_t gid;
 } deploy_verdict_t;
 
@@ -172,17 +193,17 @@ typedef struct {
 } deploy_verdicts_t;
 
 /**
- * The claim axes a verdict's write lands — what its ownership event records
+ * The claim axes a verdict's landing sets — what its ownership event records
  *
- * The mode on every write: the executor applies the row's, total for every kind
- * that carries one, and a link's none, which its record binds NULL. The ownership
- * where the verdict applies a pair, on every row but one naming someone this
- * host cannot resolve: resolve_deployment_ownership writes both halves or neither,
- * so the uid's -1 is the verdict's one sentinel for no pair, and two -1s leave
- * the owner as the load found it, the row's claim unlanded; a pair the run may
- * not set is a skip, never a verdict (check_ownership). An axis left out is one
- * the record does not take the row's word on (core/workspace.h workspace_anchor,
- * workspace_learn), so it stays Git's to bring.
+ * The mode on every landing: the executor applies the row's, total for every
+ * kind that carries one, and a link's none, which its record binds NULL. The
+ * ownership where the verdict applies a pair, on every row but one naming someone
+ * this host cannot resolve: resolve_deployment_ownership writes both halves or
+ * neither, so the uid's -1 is the verdict's one sentinel for no pair, and two
+ * -1s leave the owner as the load found it, the row's claim unlanded; a pair
+ * the run may not set is a skip, never a verdict (check_ownership). An axis left
+ * out is one the record does not take the row's word on (core/workspace.h
+ * workspace_anchor, workspace_learn), so it stays Git's to bring.
  */
 static inline divergence_type_t deploy_claims_landed(const deploy_verdict_t *v) {
     return v->uid == (uid_t) -1 ? DIVERGENCE_MODE : DIVERGENCE_MODE | DIVERGENCE_OWNERSHIP;
@@ -205,40 +226,25 @@ static inline bool deploy_occupant_present(fs_occupant_t occ) {
 }
 
 /**
- * How a directory verdict converges its row — and the receipt's word for it
- *
- * The verdict's occupant decides the whole of it: nothing stood → created; a
- * directory did → fixed, converged in place, no new entry lands; anything else
- * → replaced, one node cleared and then created. One producer for the mapping
- * deploy_verdict_t documents and deploy_receipt_t's verbs derive from, so no
- * two readers drift. Two facts ride on it and are read as it: a new entry lands
- * iff the convergence is not a fix (preflight's landing question, and the
- * executor's in deploy_directory: the landing it opens, and the path it notes
- * where no directory came to stand), and dotta created the directory iff the
- * convergence is not a fix (the record phase's ownership gate).
- *
- * Total over fs_occupant_t, so a new occupant is a build error here and not a
- * silent REPLACE. UNKNOWN is answered — preflight asks before it skips such a
- * row (UNREADABLE) — and never reaches a verdict, so no receipt folds it and no
- * executor meets it.
+ * How a verdict converges its row — the word a screen says of it, and no more:
+ * whether a new entry lands, and so whose creation a directory is, is the content's
+ * to say (deploy_content_t)
  */
 typedef enum {
     DEPLOY_CONVERGE_CREATE,   /* Nothing stood at the path */
-    DEPLOY_CONVERGE_FIX,      /* A directory stood there — converged in place */
-    DEPLOY_CONVERGE_REPLACE   /* A squatter stood there — cleared, then created */
+    DEPLOY_CONVERGE_FIX,      /* What stood there stays, its claim set in place */
+    DEPLOY_CONVERGE_REPLACE   /* What stood there gave way to the row's own node */
 } deploy_convergence_t;
 
-static inline deploy_convergence_t deploy_convergence(fs_occupant_t occ) {
-    switch (occ) {
-        case FS_OCCUPANT_NONE:      return DEPLOY_CONVERGE_CREATE;
-        case FS_OCCUPANT_DIRECTORY: return DEPLOY_CONVERGE_FIX;
-        case FS_OCCUPANT_REGULAR:
-        case FS_OCCUPANT_SYMLINK:
-        case FS_OCCUPANT_OTHER:
-        case FS_OCCUPANT_UNKNOWN:   return DEPLOY_CONVERGE_REPLACE;
+static inline deploy_convergence_t deploy_convergence(const deploy_verdict_t *v) {
+    if (v->occupant == FS_OCCUPANT_NONE) return DEPLOY_CONVERGE_CREATE;
+
+    switch (v->content) {
+        case DEPLOY_CONTENT_ROW:  return DEPLOY_CONVERGE_REPLACE;
+        case DEPLOY_CONTENT_DISK: return DEPLOY_CONVERGE_FIX;
     }
 
-    CHECK_ARG(false, "an occupant no enumerator names");
+    CHECK_ARG(false, "a content no enumerator names");
 }
 
 /**
@@ -398,22 +404,23 @@ static inline deploy_clearance_t deploy_clearance(const workspace_item_t *item) 
  * same fact first: the landing check, when it has something to say, names the
  * ancestry that refused the look — the actionable half of the very same fact.
  * UNREADABLE is what is left when the landing had nothing to say. FOREIGN is
- * the landing's twin for a directory already there: a create or a replace lands
- * a new entry through its parent, which PERMISSION asks, where a fix converges
- * the node in place through a descriptor opened for reading, which only a run
- * that may hold it can do — the node's owner, or root, its read granted
- * (core/deploy.c holdable) — so a row takes one question or the other, never
- * both, and FOREIGN stands beside PERMISSION. OWNERSHIP ranks last of all, an
- * incapacity behind the consent reasons, because it is the row's rung and not
- * the path's: the ownership is resolved for a row every other rung passed (a
- * skipped row can neither warn nor fail strict_ownership — deploy_preflight's
- * invariant), so the question is never asked of a row another reason already
- * holds, and its place in the order is the place the decision takes. Save where
- * it names an ancestor: a pending directory row on the way that this run skipped
- * for its pair, nothing standing there as the run will find it, is the ancestry
- * rung's to answer, before any probe of the row's own (check_ancestry) — no
- * directory will stand there, so no rung beneath it can say more, and the remedy
- * is that pair's.
+ * the landing's twin for a directory already there: a write lands a new entry
+ * through its parent, which PERMISSION asks, where a claim is set in place through
+ * a descriptor opened for reading, which only a run that may hold the node can
+ * do — its owner, or root, its read granted (core/deploy.c holdable). A directory's
+ * alone, since a file the run may not hold is written whole, a rename needing
+ * nothing of the node it replaces: so no row is refused by both, and FOREIGN
+ * stands beside PERMISSION. OWNERSHIP ranks last of all, an incapacity behind
+ * the consent reasons, because it is the row's rung and not the path's: the
+ * ownership is resolved for a row every other rung passed (a skipped row can
+ * neither warn nor fail strict_ownership — deploy_preflight's invariant), so
+ * the question is never asked of a row another reason already holds, and its
+ * place in the order is the place the decision takes. Save where it names an
+ * ancestor: a pending directory row on the way that this run skipped for its
+ * pair, nothing standing there as the run will find it, is the ancestry rung's
+ * to answer, before any probe of the row's own (check_ancestry) — no directory
+ * will stand there, so no rung beneath it can say more, and the remedy is that
+ * pair's.
  *
  * The clearance answers at the type rung, for a blob row whose occupant is a
  * directory (core/deploy.c check_clearance), and three reasons are its stops:
@@ -752,12 +759,16 @@ typedef struct {
  * One verdict's outcome — the act's stat where it landed, the cause where it
  * did not
  *
- * The stat is the record's own triple (state_stat_from_write), distilled by the
- * executor from the fstat of the descriptor it wrote — taken after the last byte
+ * The stat is the record's own triple, what stands behind the content the act
+ * left at the path. A write's is distilled by the executor from the fstat of
+ * the descriptor it wrote (state_stat_from_write) — taken after the last byte
  * and before the rename that publishes it, so it describes exactly what this
- * run wrote, never what a later look at the path would find. It is what lets
- * apply's record phase anchor a deployment with the write's own stat instead of
- * leaving the record a base with no stat behind it.
+ * run wrote, never what a later look at the path would find. A claim set in place
+ * wrote nothing, and keeps the one the load found the content by (core/workspace.h
+ * workspace_item_t's stat), which a chmod and a chown leave as it was. Where
+ * that one is a length alone, the file written in the very second of the load,
+ * a mode that denies its owner the read leaves nothing to vouch for the content:
+ * the path reads [unreadable] until a load under sudo (stated).
  *
  * UNSET where the act authored no stat — the executor's fact, not a consumer's
  * re-derivation: a symlink is created by path (symlink(2) opens no descriptor
@@ -868,14 +879,13 @@ typedef struct {
  * landed, and `failed` for the rows that did not — landed or failed is the one
  * split execute itself takes, so execute buckets it; everything else the receipt
  * restates rather than re-decides. The verb inside a landed array is derived,
- * never stored twice — a directory's is its verdict's occupant (the mapping is
- * deploy_convergence's), so the caller can still say "replaced" where a squatter
- * went and "fixed" where nothing was created. Work the run deliberately did not
- * do is the plan's to report, never the receipt's — the plan decided it, so only
- * the plan can report it before a run that ends up executing nothing. A failure
- * is a row's own outcome: it lands in `failed` with its cause, the run goes on,
- * and the caller's exit contract reads the count; nothing is returned beside
- * the receipt (deploy_execute).
+ * never stored twice (deploy_convergence), so the caller can still say "replaced"
+ * where a squatter went and "fixed" where what stood stays. Work the run
+ * deliberately did not do is the plan's to report, never the receipt's — the
+ * plan decided it, so only the plan can report it before a run that ends up
+ * executing nothing. A failure is a row's own outcome: it lands in `failed` with
+ * its cause, the run goes on, and the caller's exit contract reads the count;
+ * nothing is returned beside the receipt (deploy_execute).
  *
  * With `failed` the receipt partitions the promise — execute's totality equation,
  * the mirror of preflight's:
@@ -890,11 +900,10 @@ typedef struct {
  * verdict order; count gates every read, so an untaken slot is invisible and
  * the receipt holds exactly what happened, by construction.
  *
- * The derived verb is also the ownership gate apply's record phase reads: a
- * converged directory whose convergence is not a fix was created by dotta and
- * anchors as owned; one converged in place was not — anchoring it would set
- * deployed_at on a directory the user created, and hand it to the prune on the
- * next scope exit.
+ * The verdict's content is also the ownership gate apply's record phase reads:
+ * a converged directory whose content is the row's was created by dotta and anchors
+ * as owned; one converged in place was not — anchoring it would set deployed_at
+ * on a directory the user created, and hand it to the prune on the next scope exit.
  *
  * `ancestors` is outside the plan: the claimed directories the run created as
  * parents of a planned path (create_ancestor), each once, either class, in the
@@ -945,8 +954,8 @@ typedef struct {
  * decided in, or in one they outlive.
  */
 typedef struct {
-    deploy_outcomes_t deployed;      /* Files written or linked, each with its write's stat */
-    deploy_outcomes_t converged;     /* Planned directories — the verb is the verdict's occupant */
+    deploy_outcomes_t deployed;      /* Planned files and links, each with the stat behind its content */
+    deploy_outcomes_t converged;     /* Planned directories */
     deploy_outcomes_t ancestors;     /* Claimed directories created on the way, each once */
     workspace_items_t replaced;      /* Dotta's nodes the way replaced — their records retire */
     workspace_items_t cleared;       /* Dotta's copies the clearances took — their records retire */
@@ -1058,24 +1067,26 @@ static inline bool deploy_plan_is_empty(const deploy_plan_t *plan) {
  *   -p, -e, an ancestor claim the plan does not hold) is ANCESTOR — an incapacity,
  *   and the remedy is a run that reaches it, or, for a claim the run cannot reach
  *   at all because nothing plans it, a re-derivation of the chain.
- * - Landing — the write must be able to land. Every arm of the executor writes
- *   through the *parent* — a temp file or a link renamed over the target, a mkdir
- *   — so the path's own permissions are never the question; a directory converged
- *   in place lands no new entry and asks no landing, only whether the run may
- *   hold it where it stands (FOREIGN, the landing's twin). The question goes to
- *   the nearest present ancestor alone: everything absent beneath it is created
- *   by this run at a working mode and cannot refuse. A deployable directory row
- *   there is dotta's and never refuses, and neither does a claimed directory
- *   the run may hold — its owner's or root's to change, its read granted
- *   (holdable_directory); any other directory's bits must not deny the run a
- *   new entry (fs_denied) or the row is skipped (PERMISSION) — what refuses every
- *   identity there denies the run nothing, and is the write's to meet; a
- *   non-directory squatter at a path no row claims skips it too (ANCESTOR — the
- *   claimed ones were the ancestry rung's). Ancestors are not items, so the landing
- *   is probed fresh: what stands there, the bits it grants a new entry and, where
- *   the run would hold it, the read the hold opens it with; the mechanism
- *   (ensure_parents) asks the same questions of the same ancestor, so this predicts
- *   the run rather than modelling it.
+ * - Landing — the write must be able to land. Every write goes through the *parent*
+ *   — a temp file or a link renamed over the target, a mkdir — so the path's
+ *   own permissions are never the question. A row whose content stands there
+ *   already lands no new entry and asks no landing, only whether the run may
+ *   hold the node and set its claim there (DEPLOY_CONTENT_DISK): a directory it
+ *   may not is FOREIGN, the landing's twin, and a file it may not, or a link,
+ *   which no descriptor opens, is written whole. The question goes to the nearest
+ *   present ancestor alone: everything absent beneath it is created by this run
+ *   at a working mode and cannot refuse. A deployable directory row there is
+ *   dotta's and never refuses, and neither does a claimed directory the run may
+ *   hold — its owner's or root's to change, its read granted (holdable_directory);
+ *   any other directory's bits must not deny the run a new entry (fs_denied) or
+ *   the row is skipped (PERMISSION) — what refuses every identity there denies
+ *   the run nothing, and is the write's to meet; a non-directory squatter at a
+ *   path no row claims skips it too (ANCESTOR — the claimed ones were the ancestry
+ *   rung's). Ancestors are not items, so the landing is probed fresh: what stands
+ *   there, the bits it grants a new entry and, where the run would hold it, the
+ *   read the hold opens it with; the mechanism (ensure_parents) asks the same
+ *   questions of the same ancestor, so this predicts the run rather than modelling
+ *   it.
  * - Type — the occupant the workspace's look found at the planned path, both
  *   kinds (workspace_item_t.occupant; a row planned beneath a squatter this run
  *   replaces is absent, and asked nothing). A different kind at the path — a
@@ -1100,12 +1111,12 @@ static inline bool deploy_plan_is_empty(const deploy_plan_t *plan) {
  *   never skips: disk still holds the blob dotta deployed, so the overwrite loses
  *   nothing); mode, ownership and encryption divergence never skip.
  * - Ownership — the row's rung, last, asked of a row every path rung passed and
- *   the one rung a row planned absent takes: the pair the write applies
+ *   the one rung a row planned absent takes: the pair the landing applies
  *   (resolve_deployment_ownership: the row's claim resolved on this host, half
  *   by half — the invoker's own owner where it names none, no group where it
  *   names none, on every run, core/metadata.h metadata_ownership), and whether
  *   this run may set it (identity_may_chown) — a pair that is not the invoker's
- *   to set is skipped (OWNERSHIP), the incapacity sudo lifts. The mode the write
+ *   to set is skipped (OWNERSHIP), the incapacity sudo lifts. The mode the landing
  *   applies is the row's, total by build, and is not decided here. Under
  *   strict_ownership an owner or group this system does not know is an error,
  *   returned here — before the prompt, never mid-run; otherwise it is a warning
@@ -1209,13 +1220,14 @@ error_t deploy_preflight(
  * removes exactly one node, and so does clearing each copy its clearance vouched
  * for.
  *
- * A file or link row's act runs in the order a failure must stop it: its content
- * read, the way to it created — dotta's node on it replaced first — its node
- * created whole beside its path, what stands in its way cleared — the copies
- * its clearance vouched for, deepest first, then the directory they stood in —
- * the node published — so a row whose content cannot be read creates nothing on
- * its way and replaces no node there, and one whose node cannot be created removes
- * nothing at its path.
+ * A file whose claim alone is set reads nothing, asks no key and lands no entry.
+ * Any other file or link row's act runs in the order a failure must stop it:
+ * its content read, the way to it created — dotta's node on it replaced first —
+ * its node created whole beside its path, what stands in its way cleared — the
+ * copies its clearance vouched for, deepest first, then the directory they stood
+ * in — the node published — so a row whose content cannot be read creates nothing
+ * on its way and replaces no node there, and one whose node cannot be created
+ * removes nothing at its path.
  *
  * Missing parents are the mechanics of landing a planned path, created top-down
  * as part of its write: a directory the view claims (any profile, in scope or

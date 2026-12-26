@@ -47,6 +47,9 @@ dotta apply ~/.bashrc ~/.zshrc
 # Deploy one profile's path as a past commit held it
 dotta apply darwin:~/.config/nvim@HEAD~1
 
+# Keep the local side of an edited file where its profile changed the same lines
+dotta apply --conflicts ours ~/.zshrc
+
 # Force overwrite modified files
 dotta apply --force
 
@@ -54,7 +57,7 @@ dotta apply --force
 dotta apply --keep-orphans
 ```
 
-`apply` performs full synchronization: it deploys new and updated files, and prunes dotta's own unchanged copies of orphaned files — those of disabled profiles, and those deleted from their profiles. It asks before it removes anything; a run that only creates or updates files goes ahead. An edited file whose profile changed too keeps the edit: `apply` merges the profile's change into it, and the next `dotta update` commits the edit. Where the two changed the same lines, `apply` leaves the file as it is and lists it as skipped. Permissions and owners go back to what the profile records, and `dotta apply -v` names each one it changes.
+`apply` performs full synchronization: it deploys new and updated files, and prunes dotta's own unchanged copies of orphaned files — those of disabled profiles, and those deleted from their profiles. It asks before it removes anything; a run that only creates or updates files goes ahead. An edited file whose profile changed too keeps the edit: `apply` merges the profile's change into it, and the next `dotta update` commits the edit. Where the two changed the same lines, `apply` leaves the file as it is and lists it as skipped, until a flag settles it: see [Updating](#updating-filesystem-to-repo). Permissions and owners go back to what the profile records, and `dotta apply -v` names each one it changes.
 
 A profile, or one profile's path, ending in `@<commit>` deploys its files as that commit held them, and commits nothing. `dotta status` then lists them as changes to deploy, `dotta apply` brings the latest version back, and `dotta revert darwin:~/.config/nvim@HEAD~1` makes the old version the profile's.
 
@@ -96,6 +99,17 @@ dotta update -m "Update shell config"
 ```
 
 A plain `update` leaves alone an edited file whose profile changed too since the last `dotta apply`. Where the two changed different lines, `dotta status` lists it under Undeployed changes: `dotta apply` merges them, and the next `dotta update` commits the edit. Where they changed the same lines, or another profile took the file over, it is a conflict; and a file dotta has not confirmed, such as one this machine already had, waits too: `dotta status` lists them under Conflicts and Unconfirmed paths. `dotta apply --force <path>` takes the profile's version; `dotta update --force <path>` keeps the local one, its permissions and owner with it, in the profile `dotta status` names. It never commits a file only the profile changed -- `dotta apply` brings that one to disk -- nor one that became a directory or the other way round. An edited file that already holds the profile's change is `dotta update`'s to commit, and one whose edit the profile already holds is `dotta apply`'s to bring up to date. Permissions and owners the profile changed are set beside the edit, unless the same one was changed locally too. `dotta update --force <path>`, typed before the `apply`, commits the local version whole, over the profile's changes.
+
+A file edited where its profile changed the same line, permission or owner is settled by one of four:
+
+| | what the file holds |
+|---|---|
+| `dotta apply --conflicts ours <path>` | the local side where both changed, and what else each changed in it |
+| `dotta apply --conflicts theirs <path>` | the profile's side where both changed, and what else each changed in it |
+| `dotta update --force <path>` | the file as it is on disk, whole, and the profile with it |
+| `dotta apply --force <path>` | the file as the profile has it, whole |
+
+With no path, `--conflicts` settles every such file, and either `--force` takes every edited one. A binary file, a link and a file another profile took over are left as they are by `--conflicts`: only a `--force` settles those, whole. After `dotta apply --conflicts`, the next `dotta update` commits what the file kept of the local edit.
 
 To delete a file everywhere, delete it and run `dotta update`: see [Removing Files](#removing-files).
 
@@ -292,7 +306,7 @@ dotta update    # Commit local changes
 dotta sync      # Push/pull with remote
 ```
 
-`sync` moves commits and nothing else: it neither reads nor changes the files on this machine, so an edit not yet committed with `dotta update` stays here. An edited file that a pull also changed is merged by the next `dotta apply`, which keeps the edit for `dotta update`. Where both changed the same lines, it is left as it is: `dotta apply --force <path>` keeps the pulled version, `dotta update --force <path>` the local one. One that already holds the pulled change is `dotta update`'s to commit. Where the pull changed only its permissions or owner, `dotta apply` sets them and keeps the edit. Committed first, the two edits are merged by the sync instead.
+`sync` moves commits and nothing else: it neither reads nor changes the files on this machine, so an edit not yet committed with `dotta update` stays here. An edited file that a pull also changed is merged by the next `dotta apply`, which keeps the edit for `dotta update`. Where both changed the same lines, it is left as it is until a flag settles it: [Updating](#updating-filesystem-to-repo) lists the four. One that already holds the pulled change is `dotta update`'s to commit. Where the pull changed only its permissions or owner, `dotta apply` sets them and keeps the edit. Committed first, the two edits are merged by the sync instead.
 
 Where both machines committed to a profile, `dotta sync` merges the two and pushes the merge: it combines what each changed wherever they changed different files, lines or permissions. Where both changed the same thing differently, the profile is not merged: the sync lists each conflict beneath it -- `home/.config/f (mode: 0640 ours, 0600 theirs)`, `home/.config/r (content)`, or `home/.config/r (content: file ours, none theirs)` where the remote deleted a file this machine changed -- until a flag names the side to keep:
 

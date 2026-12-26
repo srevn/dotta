@@ -16,20 +16,22 @@
  * Command options
  */
 typedef struct {
-    char **profiles;            /* Profile names (NULL = use state/config) */
-    size_t profile_count;       /* Number of profiles */
-    char **paths;               /* Specific paths to apply (NULL = all) */
-    size_t path_count;          /* Number of paths */
-    char **refspecs;            /* profile:path arguments, raw: the scope parses each whole */
-    size_t refspec_count;       /* Number of profile:path arguments */
-    const hashmap_t *revisions; /* Profile name -> the commit its words name it at, as typed; none: its head (NULL = all at HEAD) */
-    bool force;                 /* Override deploy's conflicts and cleanup's skip reasons */
-    bool dry_run;               /* Don't actually deploy */
-    bool keep_orphans;          /* Don't remove orphaned files (opt-out from default cleanup) */
-    int verbosity;              /* dotta_verbosity_t (int for ARGS_FLAG_SET) */
-    bool skip_existing;         /* Leave occupied paths alone (plan filter) */
-    char **exclude_patterns;    /* Exclude patterns (glob) - read-only */
-    size_t exclude_count;       /* Number of exclude patterns */
+    char **profiles;             /* Profile names (NULL = use state/config) */
+    size_t profile_count;        /* Number of profiles */
+    char **paths;                /* Specific paths to apply (NULL = all) */
+    size_t path_count;           /* Number of paths */
+    char **refspecs;             /* profile:path arguments, raw: the scope parses each whole */
+    size_t refspec_count;        /* Number of profile:path arguments */
+    const hashmap_t *revisions;  /* Profile name -> the commit its words name it at, as typed; none: its head (NULL = all at HEAD) */
+    bool force;                  /* Override deploy's conflicts and cleanup's skip reasons */
+    const char *conflicts;       /* --conflicts' word (NULL: none) */
+    merge_side_t conflicts_side; /* Its side, MERGE_SIDE_NONE without it (apply_post_parse) */
+    bool dry_run;                /* Don't actually deploy */
+    bool keep_orphans;           /* Don't remove orphaned files (opt-out from default cleanup) */
+    int verbosity;               /* dotta_verbosity_t (int for ARGS_FLAG_SET) */
+    bool skip_existing;          /* Leave occupied paths alone (plan filter) */
+    char **exclude_patterns;     /* Exclude patterns (glob) - read-only */
+    size_t exclude_count;        /* Number of exclude patterns */
 } cmd_apply_options_t;
 
 /**

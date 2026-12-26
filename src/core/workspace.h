@@ -212,11 +212,11 @@ typedef enum {
  *
  * A path bit names its axis — CONTENT the bytes, MODE the mode, OWNERSHIP the
  * owner and group — so a mask of them can name axes where no difference is meant:
- * the ones a look or a fix established, which the record learns (workspace_load,
- * workspace_learn), the ones that stand as the row's once a landing is done,
- * which its record takes the row's word on (core/deploy.h deploy_verdict_t,
- * workspace_anchor), and the claims Git moved past the record
- * (workspace_claims_moved).
+ * the ones a look or a fix established or a side settled, which the record learns
+ * (workspace_load, workspace_learn), the ones that stand as the row's once a
+ * landing is done, which its record takes the row's word on (core/deploy.h
+ * deploy_verdict_t, workspace_anchor), and the claims Git moved past the record,
+ * or both sides did (workspace_claims_moved, workspace_claims_apart).
  */
 typedef enum {
     DIVERGENCE_NONE        = 0,       /* No divergence detected */
@@ -1228,13 +1228,12 @@ static inline bool workspace_stale(const manifest_row_t *row, const state_record
  *
  * The row's claim against the record's, axis by axis, in the divergence's words:
  * DIVERGENCE_MODE where the modes differ, DIVERGENCE_OWNERSHIP where the owner
- * or the group does. The record's claim is the one dotta last saw disk stand on
- * or put there (core/state.h state_record_t) — a first look's, or an act's since
- * — so an axis answered here is one Git's side holds otherwise: moved since dotta
- * reconciled it, or never reconciled, which the record cannot tell apart (the
- * words on screen, divergence_type_t); whether disk followed is the look's to
- * say. The words, never their reading on this host: a claim is what Git holds,
- * and two spellings of one owner are two claims.
+ * or the group does. The record's claim is a first look's, or an act's since
+ * (core/state.h state_record_t), so an axis answered here is one Git's side holds
+ * otherwise: moved since dotta reconciled it, or never reconciled, which the
+ * record cannot tell apart (the words on screen, divergence_type_t); whether
+ * disk followed is the look's to say. The words, never their reading on this
+ * host: a claim is what Git holds, and two spellings of one owner are two claims.
  *
  * A link claims no mode, and is never asked for one: a link row's 0 is a
  * don't-care, and so is a link record's (its column NULL, core/state.h
@@ -1265,6 +1264,25 @@ static inline divergence_type_t workspace_claims_moved(
     }
     return moved;
 }
+
+/**
+ * The claims both sides moved apart: a side's to settle beside an edit, as a
+ * line both changed is
+ *
+ * Of the axes that differ, each that Git's side holds otherwise than the record
+ * (workspace_claims_moved above) and disk's does too (core/workspace.c
+ * workspace_claims_left). One both moved to one value is an agreement, which
+ * the flush learns. And of a file dotta never put there, each of Git's: the
+ * record's claim is the machine's own, as a first look found it, and nobody agreed
+ * to the profile's, which may open to everyone a private file a secret was just
+ * typed into.
+ *
+ * @param item The item of an edit whose merge is not NONE, its record holding a
+ *             base of the row's own profile (must not be NULL)
+ * @return DIVERGENCE_MODE and DIVERGENCE_OWNERSHIP, each where the two hold it
+ *         apart
+ */
+divergence_type_t workspace_claims_apart(const workspace_item_t *item);
 
 /**
  * Bound carrier for a borrowed slice of workspace items
@@ -1442,9 +1460,12 @@ typedef enum {
  *                            than overwrite the edit without --force, which
  *                            replaces a directory only with all it holds
  *                            (core/deploy.c check_clearance). Neither verb's by
- *                            default; the user decides: apply --force keeps Git's,
- *                            update --force disk's where the capture commits
- *                            the node standing (workspace_capturable).
+ *                            default; the user decides: a side at each place
+ *                            both changed, where one settles the two
+ *                            (workspace_item_t's merge), which apply lands; or
+ *                            one of them whole: apply --force keeps Git's, update
+ *                            --force disk's where the capture commits the node
+ *                            standing (workspace_capturable).
  *   STALE alone              STALE — Git moved past what dotta last saw of the
  *                            content, the bytes or the kind, and disk did not
  *                            follow, nor holds a change of its own the row lacks:
@@ -1495,8 +1516,10 @@ typedef enum {
  *                            not. The profile alone is asked, as the deletion
  *                            asks it: a copy under another of this profile's
  *                            names is its own. A kind no capture commits has
- *                            answered at KIND, and the ways out are the conflict's,
- *                            above, either of which leaves the copy this profile's.
+ *                            answered at KIND, and the ways out are one of the
+ *                            two whole, as a conflict's above, no side settling
+ *                            an edit of another's file, and either leaves the
+ *                            copy this profile's.
  *   MODE ∨ OWNERSHIP over    STALE — the same move beside no edit: a claim the
  *     that copy              user changed on that copy, or this profile holds
  *                            otherwise, is apply's to converge, as beside a content
@@ -2398,16 +2421,15 @@ static inline state_record_t workspace_observation(
  * on — with the row's words learned on each claim axis the event established,
  * as a learning writes them (workspace_learn), the row's blob under the stat
  * the event stands on, and the event's stamp. So its claim is the row's on each
- * axis that stands as the row's once the event has landed (core/deploy.h
- * deploy_verdict_t), and none on an ownership that does not: the claim the run's
- * own creation stands on, save in a run that holds root, wherever the node is
- * not one its write gave an owner — a creation a refused syscall raised, or
- * another's node whose claim was set where it stood (stated). Built before the
- * statement, written over whatever stood (core/state.h state_write), and pointed
- * at by the item once the statement landed, so item->record reads the post-write
- * record. The record the item held before the event is never written: a reader
- * that took it earlier — apply's reassignment names — reads what the load read,
- * whenever it reads.
+ * axis named, and none on an ownership that is not: the claim the run's own
+ * creation stands on, save in a run that holds root, wherever the node is not
+ * one its write gave an owner — a creation a refused syscall raised, or another's
+ * node whose claim was set where it stood (stated). Built before the statement,
+ * written over whatever stood (core/state.h state_write), and pointed at by the
+ * item once the statement landed, so item->record reads the post-write record.
+ * The record the item held before the event is never written: a reader that took
+ * it earlier — apply's reassignment names — reads what the load read, whenever
+ * it reads.
  *
  * The workspace-scope writer for ownership events — add and update build theirs
  * from their captures, what each committed, and write it through state_write
@@ -2435,10 +2457,10 @@ static inline state_record_t workspace_observation(
  *             a landing's as its verdict says them (core/deploy.h
  *             deploy_verdict_t); the whole claim for a merge, which leaves an
  *             axis with the edit only where Git did not move it, the record's
- *             word there being the row's already, and for an adoption or an
- *             acknowledgement, which stands on a clean look (an owner this host
- *             cannot resolve is never clean: core/workspace.c
- *             workspace_compare_ownership)
+ *             word there being the row's already, or where ours settled it over
+ *             the row's; and for an adoption or an acknowledgement, which stands
+ *             on a clean look (an owner this host cannot resolve is never clean:
+ *             core/workspace.c workspace_compare_ownership)
  * @param now Timestamp of the event (must be > 0: a record stamped 0 is one dotta
  *            never owned)
  * @return The write's failure, naming the path, or NULL on success
@@ -2452,17 +2474,18 @@ error_t workspace_anchor(
 );
 
 /**
- * Learn the claims a fix set: the path's record written as a fresh one the item
- * holds once the statement lands
+ * Learn the claims a fix set, or an edit's own were kept over: the path's record
+ * written as a fresh one the item holds once the statement lands
  *
  * The record the item holds, with the row's claim on each axis named — the mode
  * (DIVERGENCE_MODE), the owner and group (DIVERGENCE_OWNERSHIP) — and its own
  * on the rest: what the flush learns of a claim a look found disk standing on,
- * made here by a fix. Built before the statement, written whole over the record
- * it replaces (core/state.h state_write), and pointed at by the item once the
- * statement landed; the record the item held before is never written. The axes
- * are the caller's, established where it stood: this writes what it is handed
- * and asks nothing again.
+ * made here by a fix; or, where a side kept the edit's own over the row's, which
+ * disk does not stand on, what makes the difference the edit's from then on.
+ * Built before the statement, written whole over the record it replaces
+ * (core/state.h state_write), and pointed at by the item once the statement landed;
+ * the record the item held before is never written. The axes are the caller's,
+ * established where it stood: this writes what it is handed and asks nothing again.
  *
  * Never an ownership event: the binding and the stamp are the record's own, so
  * a pending reassignment keeps reading as one, and a directory the user created
@@ -2473,8 +2496,8 @@ error_t workspace_anchor(
  * @param ws Workspace (must not be NULL, state must be open)
  * @param item The active item the fix converged (must not be NULL; a row's, whose
  *             record stands wherever axes is not NONE)
- * @param axes The claim axes the fix established, by their divergence bits (NONE
- *             writes nothing, and the item keeps its record)
+ * @param axes The claim axes established or settled, by their divergence bits
+ *             (NONE writes nothing, and the item keeps its record)
  * @return The write's failure, naming the path, or NULL on success
  */
 error_t workspace_learn(

@@ -641,6 +641,37 @@ static void apply_print_deploy_skips(
         );
     }
 
+    /* The smallest answer first, where a side settles a row of the block
+     * (core/workspace.h workspace_item_t's merge): every line below gives up
+     * one of the two whole, and this only what both changed. By the path the
+     * run read, in the consent line's two loops */
+    size_t m = 0;
+    for (; m < verdicts->skipped.count; m++) {
+        const deploy_skip_t *s = &verdicts->skipped.entries[m];
+
+        if (s->reason == DEPLOY_SKIP_CONTENT && s->item->merge == CMP_MERGE_CONFLICT &&
+            hashmap_get(revisions, s->item->profile)) {
+            output_info(
+                out, OUTPUT_NORMAL,
+                "  Use 'dotta apply --conflicts <side> <profile>:<path>@<commit>' to keep "
+                "ours or theirs where both changed"
+            );
+            break;
+        }
+    }
+    for (size_t i = 0; m == verdicts->skipped.count && i < verdicts->skipped.count; i++) {
+        const deploy_skip_t *s = &verdicts->skipped.entries[i];
+
+        if (s->reason == DEPLOY_SKIP_CONTENT && s->item->merge == CMP_MERGE_CONFLICT) {
+            output_info(
+                out, OUTPUT_NORMAL,
+                "  Use 'dotta apply --conflicts <side> <path>' to keep ours or theirs "
+                "where both changed"
+            );
+            break;
+        }
+    }
+
     /* The consent line, where any skip is --force's to lift (the class the exit
      * contract reads, deploy_skip_needs_force): Git's direction, taught at a
      * path — a bare --force lifts every consent skip of the run, the edited copies
@@ -906,6 +937,19 @@ static void apply_print_claims(output_t *out, const deploy_verdict_t *v) {
 }
 
 /**
+ * Print the side a landing settled a conflict for — " — ours kept where both
+ * changed" — and nothing where it settled none
+ */
+static void apply_print_side(output_t *out, const deploy_verdict_t *v) {
+    if (v->side == MERGE_SIDE_NONE) return;
+
+    output_print(
+        out, OUTPUT_VERBOSE, " — %s kept where both changed",
+        v->side == MERGE_SIDE_OURS ? "ours" : "theirs"
+    );
+}
+
+/**
  * Print the deployment preview
  *
  * What deploy will do, read off the verdicts: every number is a verdict count,
@@ -916,26 +960,27 @@ static void apply_print_claims(output_t *out, const deploy_verdict_t *v) {
  *
  * Each row's verb is its verdict's (deploy_convergence): created where nothing
  * stood, fixed where what stood stays and its claim alone is set, merged where
- * an edit stays and Git's change is written into it, replaced where what stood
- * gave way — a file's created and replaced said as one, deployed: the row's content
- * is written. A directory's replace is the one destructive deploy verb, counted
- * on its own line and coloured the way cleanup colours a removal, the squatters
- * whose bytes Git may lack counted beneath it: the user's node, or dotta's own
- * off its base, by the item's conflict bits (deploy_content_conflicts) — reachable
- * only under --force, dotta's copy as it confirmed it being replaced unasked.
- * The files' destructive half is counted the same way: a file written whole
- * overwrites local content iff something stands at its path
- * (deploy_occupant_present — a row planned absent beneath a replaced squatter
- * is a write into an empty tree, its item a look nobody took) and its item carries
- * the conflict bits (deploy_content_conflicts, CONTENT | TYPE) — reachable in
- * one only under --force, so the yellow line is the counterweight of a run that
- * asks nothing. At verbose the paths are listed under their count, capped the
- * way every preview list is — one list, the glyph carrying the overwrite split:
- * a yellow bullet on exactly the rows the yellow line counted, cyan on the rest
- * (apply_print_paths's idiom — the glyph says which count the path belongs to),
- * and the replaced directories' list the discard split alike. The ancestors the
- * run may create on the way are not here: they are the mechanics of landing a
- * planned path, and the receipt names the ones it created.
+ * an edit stays and Git's change is written into it or a side settles the two,
+ * replaced where what stood gave way — a file's created and replaced said as
+ * one, deployed: the row's content is written. A directory's replace is the one
+ * destructive deploy verb, counted on its own line and coloured the way cleanup
+ * colours a removal, the squatters whose bytes Git may lack counted beneath it:
+ * the user's node, or dotta's own off its base, by the item's conflict bits
+ * (deploy_content_conflicts) — reachable only under --force, dotta's copy as it
+ * confirmed it being replaced unasked. The files' destructive half is counted
+ * the same way: a file written whole overwrites local content iff something stands
+ * at its path (deploy_occupant_present — a row planned absent beneath a replaced
+ * squatter is a write into an empty tree, its item a look nobody took) and its
+ * item carries the conflict bits (deploy_content_conflicts, CONTENT | TYPE) —
+ * reachable in one only under --force, or where theirs leaves nothing of an edit,
+ * so the yellow line is the counterweight of a run that asks nothing. At verbose
+ * the paths are listed under their count, capped the way every preview list is
+ * — one list, the glyph carrying the overwrite split: a yellow bullet on exactly
+ * the rows the yellow line counted, cyan on the rest (apply_print_paths's idiom
+ * — the glyph says which count the path belongs to), and the replaced directories'
+ * list the discard split alike. The ancestors the run may create on the way are
+ * not here: they are the mechanics of landing a planned path, and the receipt
+ * names the ones it created.
  *
  * Dotta's nodes the run replaces (deploy_preflight_t's replaces) are the third
  * destructive count, after the directories', named by their state's word as status
@@ -1070,13 +1115,30 @@ static void apply_print_deploy_preview(
             merged_files, merged_files == 1 ? "" : "s", merged_files == 1 ? "its" : "their"
         );
 
-        size_t changes = 0;
+        size_t ours = 0; size_t theirs = 0; size_t changes = 0;
         for (size_t i = 0; i < files->count; i++) {
             const deploy_verdict_t *v = &files->entries[i];
 
-            if (v->content != DEPLOY_CONTENT_MERGE) continue;
+            if (deploy_convergence(v) != DEPLOY_CONVERGE_MERGE) continue;
 
+            if (v->side == MERGE_SIDE_OURS) ours++;
+            if (v->side == MERGE_SIDE_THEIRS) theirs++;
             if (v->item->divergence & v->claims) changes++;
+        }
+        if (ours > 0) {
+            output_print(
+                out, OUTPUT_NORMAL,
+                "  {cyan}%zu{reset} of them keep%s the local side where both changed\n",
+                ours, ours == 1 ? "s" : ""
+            );
+        }
+        if (theirs > 0) {
+            /* Yellow, as an overwrite's: what was local there goes */
+            output_print(
+                out, OUTPUT_NORMAL,
+                "  {yellow}%zu{reset} of them keep%s Git's side where both changed\n",
+                theirs, theirs == 1 ? "s" : ""
+            );
         }
         if (changes > 0) {
             output_print(
@@ -1089,13 +1151,17 @@ static void apply_print_deploy_preview(
         for (size_t i = 0; i < files->count && shown < LIST_LIMIT; i++) {
             const deploy_verdict_t *v = &files->entries[i];
 
-            if (v->content != DEPLOY_CONTENT_MERGE) continue;
+            if (deploy_convergence(v) != DEPLOY_CONVERGE_MERGE) continue;
 
             shown++;
+            /* The glyph carries the split by side, as the files' does the overwrite one */
             output_print(
-                out, OUTPUT_VERBOSE, "    {cyan}•{reset} %s", v->item->filesystem_path
+                out, OUTPUT_VERBOSE, v->side == MERGE_SIDE_THEIRS
+                    ? "    {yellow}•{reset} %s" : "    {cyan}•{reset} %s",
+                v->item->filesystem_path
             );
             apply_print_claims(out, v);
+            apply_print_side(out, v);
             output_endline(out, OUTPUT_VERBOSE);
         }
         if (merged_files > LIST_LIMIT) {
@@ -1539,9 +1605,9 @@ static size_t apply_print_withheld(
  * construction, adding nothing of its own.
  *
  * Categories (each semantically distinct), the sections' and the counts' alike:
- * - deployed / merged / fixed: the plan's files, written whole, written as one
- *   text with the edit that stood there, or their claim alone set on the file
- *   that stood (green)
+ * - deployed / merged / fixed: the plan's files, written whole, made one with
+ *   the edit that stood there, or their claim alone set on the file that stood
+ *   (green)
  * - created / fixed / replaced: the plan's directories, by the same verdict —
  *   one line each, so the squatter a replace cleared is named at every verbosity
  *   (green; the replaced count yellow, as cleanup colours a removal). Created
@@ -1658,6 +1724,7 @@ static void apply_print_deploy_receipt(
             v->item->filesystem_path
         );
         apply_print_claims(out, v);
+        apply_print_side(out, v);
         output_endline(out, OUTPUT_VERBOSE);
     }
 
@@ -2707,9 +2774,11 @@ static void apply_print_cleanup_refused(
  * remove_hook_paths), so a run that fails part-way hands paths it did not change.
  *
  * A copy a clearance's walk met twice, its directory changing under it, is handed
- * twice (core/deploy.h deploy_preflight_t). A row the run can set nothing of is
- * not handed (DEPLOY_CONVERGE_NONE). And on no list is what the run changes and
- * no verdict names: a parent no row claims, created on the way (core/deploy.c
+ * twice (core/deploy.h deploy_preflight_t). A conflict settled for ours is handed
+ * though it may change nothing of the file, which only the act can say
+ * (core/deploy.c deploy_merge). A row the run can set nothing of is not
+ * (DEPLOY_CONVERGE_NONE). And on no list is what the run changes and no verdict
+ * names: a parent no row claims, created on the way (core/deploy.c
  * create_ancestor), the OS metadata a removed directory held (sys/filesystem.h
  * fs_remove_empty_dir), and a claimed directory the run opened for a write beneath
  * it and the release could not narrow back (core/deploy.h deploy_receipt_t's held).
@@ -2771,7 +2840,8 @@ static string_array_t apply_hook_paths(
  * A run removes what its previews say is replaced, cleared or pruned. What it
  * takes unforced, landing and removing alike, holds no change Git lacks as the
  * load found it — but for an edit it merges, whose every change is in the file
- * it writes — so the question is for the path that goes, and a landing leaves
+ * it writes, save what a side the line names gives up, that flag a consent as
+ * --force is — so the question is for the path that goes, and a landing leaves
  * its path standing. It names the run whole, its landings too, since a no leaves
  * all of it undone.
  */
@@ -2922,16 +2992,16 @@ static output_answer_t apply_ask(
  * Non-fatal to the command, as add's record phase is (cmds/add.c add_write_record):
  * the run's writes on disk stand either way, the receipt and the exit code say
  * what landed there, and the next apply reads it back — a deployed file clean
- * and adopted, a merged one the user's edit, Git's change found in it, a pruned
- * orphan's record reclaimed and a cleared copy's alike, a released one released
- * again, a fixed claim learned by the flush — all but a directory the run created,
- * which the next load observes, where it can name its owner and group, and never
- * owns (capture is a directory's ownership event, and a look never is), and a
- * node the run replaced, whose record the next load releases, another kind standing
- * there, while a row beneath it the run did not land keeps the record written
- * through the node and reads [deleted] where that record names its profile and
- * confirmed the content the row holds, as a kill before the phase leaves it.
- * The caller renders the fate.
+ * and adopted, a merged one the user's edit, Git's change found in it, or the
+ * same conflict where it was settled for ours, a pruned orphan's record reclaimed
+ * and a cleared copy's alike, a released one released again, a fixed claim learned
+ * by the flush — all but a directory the run created, which the next load observes,
+ * where it can name its owner and group, and never owns (capture is a directory's
+ * ownership event, and a look never is), and a node the run replaced, whose record
+ * the next load releases, another kind standing there, while a row beneath it
+ * the run did not land keeps the record written through the node and reads
+ * [deleted] where that record names its profile and confirmed the content the
+ * row holds, as a kill before the phase leaves it. The caller renders the fate.
  *
  * @param ctx Dispatch context (must not be NULL; writes the state it holds, in
  *            the run's transaction)
@@ -3076,7 +3146,8 @@ static error_t apply_write_record(
      *                             to describe it, and readlink is its whole
      *                             re-verification
      *   deployed, an edit merged  an ownership event of the row's version, which
-     *                             the file took in: the blob beside its length
+     *                             the file took in, but for what a side kept of
+     *                             the edit over it: the blob beside its length
      *                             alone, the file holding the edit too
      *                             (core/state.h state_stat_from_length), and
      *                             the row's claim whole
@@ -3149,13 +3220,14 @@ static error_t apply_write_record(
                 break;
 
             case DEPLOY_CONTENT_DISK:
-                /* An edit stays, and what was set beside it is learned, as a
-                 * directory's fix is below; the row's content is adopted with
-                 * the claim set on it */
+                /* An edit stays, and each claim Git moved is learned, not those
+                 * the verdict holds alone, as a directory's fix learns below:
+                 * one settled for ours is none of them, and left unlearned it
+                 * is the same conflict at the next load. The row's content is
+                 * adopted with the claim set on it */
                 if (deploy_content_conflicts(item)) {
                     err = workspace_learn(
-                        ws, item,
-                        workspace_claims_moved(item->row, item->record) & o->verdict->claims
+                        ws, item, workspace_claims_moved(item->row, item->record)
                     );
                 } else {
                     err = workspace_anchor(ws, item, o->stat, o->verdict->claims, now);
@@ -3164,10 +3236,11 @@ static error_t apply_write_record(
 
             case DEPLOY_CONTENT_MERGE:
                 /* Both axes, never the verdict's: one it leaves with the edit
-                 * is one Git did not move, so the record's word there is the
-                 * row's already. Named by none, an owner or a group the row claims
-                 * would read as Git's to bring at the next load, and a second
-                 * plain apply would undo the user's */
+                 * is one Git did not move, the record's word there the row's
+                 * already, or one settled for ours over the row's. Named by none,
+                 * an owner or a group the row claims would read as Git's to bring
+                 * at the next load, and a second plain apply would undo the
+                 * user's */
                 err = workspace_anchor(
                     ws, item, o->stat, DIVERGENCE_MODE | DIVERGENCE_OWNERSHIP, now
                 );
@@ -4060,11 +4133,14 @@ error_t cmd_apply(const dotta_ctx_t *ctx, const cmd_apply_options_t *opts) {
 
     deploy_options_t deploy_opts = {
         .force            = opts->force,
+        .side             = opts->conflicts_side,
         .strict_ownership = config->strict_ownership,
     };
 
     deploy_preflight_t *deploy_verdicts = NULL;
-    err = deploy_preflight(ws, deploy_plan, &deploy_opts, ctx->arena, &deploy_verdicts);
+    err = deploy_preflight(
+        ws, deploy_plan, &deploy_opts, content_cache, ctx->arena, &deploy_verdicts
+    );
     if (err) return error_wrap(err, "Nothing was deployed or pruned");
 
     /* Decide cleanup's verdicts from the plan. A plan with no work — no orphans
@@ -4351,7 +4427,8 @@ static args_class_t apply_classify(const char *tok) {
 }
 
 /**
- * Each word read into the view's fact and the scope's
+ * The side --conflicts names, and each word read into the view's fact and the
+ * scope's
  *
  * A word that names a profile and reads its rows names the revision it reads
  * them at — the commit it carries, or the profile's head where it carries none
@@ -4374,6 +4451,27 @@ static args_class_t apply_classify(const char *tok) {
 static error_t apply_post_parse(void *opts_v, arena_t *arena, const args_command_t *cmd) {
     (void) cmd;
     cmd_apply_options_t *o = opts_v;
+
+    /* The side --conflicts names, sync's two words (cmds/sync.c sync_post_parse),
+     * none being MERGE_SIDE_NONE, the options' zero. Beside --force it is a second
+     * answer to the same rows, which --force takes whole */
+    if (o->conflicts) {
+        if (strcmp(o->conflicts, "ours") == 0) {
+            o->conflicts_side = MERGE_SIDE_OURS;
+        } else if (strcmp(o->conflicts, "theirs") == 0) {
+            o->conflicts_side = MERGE_SIDE_THEIRS;
+        } else {
+            return error_create(
+                ERR_INVALID_ARG, "Unknown side '%s' for --conflicts (valid: ours, theirs)",
+                o->conflicts
+            );
+        }
+        if (o->force) {
+            return error_create(
+                ERR_INVALID_ARG, "Option '--conflicts' contradicts '--force'"
+            );
+        }
+    }
 
     /* No word carries a commit or names its profile before a ':': no map is made,
      * and the build reads every profile at its head */
@@ -4455,17 +4553,17 @@ static error_t apply_post_parse(void *opts_v, arena_t *arena, const args_command
 }
 
 /**
- * What can stand at the cursor: an enabled profile or a path of the view (files,
- * and directory claims as subtree filters), in any order, as apply_classify routes
- * them — the view narrowed to what the profiles named on their own win, by -p
- * or bare, the filter the run will apply but for a profile at a commit, which
- * only apply_post_parse reads as one named on its own and so narrows nothing
- * here — or a filesystem path. An `@` in the token being typed completes its
- * commit part where the word before it names a profile, as apply_classify reads
- * that word, a path's `@` being its own (completion_commits_at); a ':' being
- * typed that sets a profile apart, with its name before it or none, every profile's
- * files and directory claims as `profile:path` (completion_refspecs,
- * completion_directories).
+ * What can stand at the cursor: for --conflicts, a side; else an enabled profile
+ * or a path of the view (files, and directory claims as subtree filters), in
+ * any order, as apply_classify routes them — the view narrowed to what the profiles
+ * named on their own win, by -p or bare, the filter the run will apply but for
+ * a profile at a commit, which only apply_post_parse reads as one named on its
+ * own and so narrows nothing here — or a filesystem path. An `@` in the token
+ * being typed completes its commit part where the word before it names a profile,
+ * as apply_classify reads that word, a path's `@` being its own
+ * (completion_commits_at); a ':' being typed that sets a profile apart, with
+ * its name before it or none, every profile's files and directory claims as
+ * `profile:path` (completion_refspecs, completion_directories).
  */
 static args_want_t apply_complete(
     const void *ctx_v, const void *opts_v, const args_completion_t *at, FILE *out
@@ -4475,6 +4573,11 @@ static args_want_t apply_complete(
 
     if (ARGS_VALUE_IS(at, cmd_apply_options_t, profiles)) {
         completion_profiles(ctx, out, COMPLETION_ENABLED);
+        return ARGS_WANT_NONE;
+    }
+    if (ARGS_VALUE_IS(at, cmd_apply_options_t, conflicts)) {
+        fputs("ours\tKeep the local side where both changed\n", out);
+        fputs("theirs\tKeep Git's side where both changed\n", out);
         return ARGS_WANT_NONE;
     }
     if (at->value_of != NULL) {
@@ -4530,6 +4633,11 @@ static const args_opt_t apply_opts[] = {
         "f force",
         cmd_apply_options_t,force,
         "Overwrite local changes, prune modified orphans, skip confirmation"
+    ),
+    ARGS_STRING(
+        "conflicts",        "<side>",
+        cmd_apply_options_t,conflicts,
+        "Keep one side where both changed: ours or theirs"
     ),
     ARGS_FLAG(
         "n dry-run",
@@ -4603,6 +4711,14 @@ const args_command_t spec_apply = {
         "  the ':' leaves a path out of them, and -e leaves it out of the\n"
         "  whole run.\n"
         "\n"
+        "Edited Files:\n"
+        "  A file edited locally keeps the edit, merged with what its profile\n"
+        "  changed elsewhere in it. Where both changed the same line or\n"
+        "  permission, the file is skipped: --conflicts ours keeps the local\n"
+        "  side there, --conflicts theirs Git's, and the rest of both stays.\n"
+        "  --force takes Git's file whole; a binary file or a link takes no\n"
+        "  side.\n"
+        "\n"
         "Past Commits:\n"
         "  A profile or a profile path ending in @<commit> deploys its files\n"
         "  as that commit had them ('work@HEAD~1', 'work:~/.ssh@a4f2c8e').\n"
@@ -4621,6 +4737,7 @@ const args_command_t spec_apply = {
         "  %s apply -p work                    # Filter to 'work' profile\n"
         "  %s apply -p work ~/.bashrc          # Profile + path filter\n"
         "  %s apply ~/.bashrc ~/.zshrc         # Deploy specific files only\n"
+        "  %s apply --conflicts ours ~/.zshrc  # Keep the local side where both changed\n"
         "  %s apply work:~/.config/nvim@HEAD~1 # nvim as work held it a commit ago\n"
         "  %s apply -n                         # Preview without applying\n"
         "  %s apply --exclude '.ssh/*'         # Protect matched paths\n",

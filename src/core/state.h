@@ -286,13 +286,14 @@ static inline state_stat_t state_stat_from_length(size_t length) {
  *     nothing moves the head, and the next load reads on from there. So a head
  *     is never wrong for being old.
  *   - the claim (mode, owner, group): the claim dotta last saw the path stand
- *     on or put there, and so the base a difference on a claim axis is read from
- *     — disk off it the user's move, the row off it Git's claim still to bring
- *     (core/workspace.h workspace_claims_moved). It is a file orphan's reference
- *     on disk too; a directory orphan is judged by its emptiness, never its claim.
- *     A link claims no mode: its column is NULL, and every other node's is
- *     permission bits, 0000–0777; an owner and a group are names, whole and never
- *     empty, NULL where the claim names none (each schema-enforced).
+ *     on, put there, or settled an edit's own over, and so the base a difference
+ *     on a claim axis is read from — disk off it the user's move, the row off
+ *     it Git's claim still to bring (core/workspace.h workspace_claims_moved).
+ *     It is a file orphan's reference on disk too; a directory orphan is judged
+ *     by its emptiness, never its claim. A link claims no mode: its column is
+ *     NULL, and every other node's is permission bits, 0000–0777; an owner and
+ *     a group are names, whole and never empty, NULL where the claim names none
+ *     (each schema-enforced).
  *   - the lifecycle (deployed_at): the one act the record remembers, the moment
  *     of its last ownership event, or 0: dotta never put this here
  *     (schema-enforced).

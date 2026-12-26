@@ -1210,6 +1210,58 @@ static error_t check_ownership(
 }
 
 /**
+ * What the landing leaves of an edit beside what Git moved
+ *
+ * Asked of an edit one version holds beside Git's change (core/workspace.h
+ * workspace_item_t's merge, BOTH), and of a conflict the run names a side for
+ * (CONFLICT), whose version then stands at each place both changed. The edit
+ * stays, in the text the two make, or in the file as it stands where a claim
+ * alone is Git's to bring, and nothing but the node that holds it will do: one
+ * the run may not hold is FOREIGN. Save where theirs leaves nothing of the edit,
+ * which lands the row alone, the verdict as it opened.
+ *
+ * @param opts Deployment options, a side named for a conflict (must not be NULL)
+ * @param cache The run's content cache (must not be NULL)
+ * @param verdict The row's verdict in the making (must not be NULL): the content,
+ *        the side, and the claims the edit keeps taken from it
+ * @param skip The row's skip in the making (must not be NULL): FOREIGN
+ */
+static void check_edit(
+    const deploy_options_t *opts, content_cache_t *cache, deploy_verdict_t *verdict,
+    deploy_skip_t *skip
+) {
+    const workspace_item_t *item = verdict->item;
+
+    if (item->merge == CMP_MERGE_CONFLICT) verdict->side = opts->side;
+
+    /* Theirs may leave nothing of the edit, its text the row's whole, and the
+     * rest of the fate hangs on it: with no edit to stay with, a claim the user
+     * moved goes back as any does, and the row lands by a rename, which needs
+     * nothing of the node. A read that fails here answers nothing, and is the
+     * act's to meet */
+    if (verdict->side == MERGE_SIDE_THEIRS && (item->divergence & DIVERGENCE_STALE)) {
+        content_merge_t merge;
+        (void) workspace_merge(cache, item, verdict->side, &merge);
+        content_merge_free(&merge);
+        if (merge.result == CMP_MERGE_THEIRS) return;
+    }
+
+    if (!holdable(item->filesystem_path, &item->st)) {
+        skip->reason = DEPLOY_SKIP_FOREIGN;
+        return;
+    }
+
+    verdict->content = item->divergence & DIVERGENCE_STALE
+        ? DEPLOY_CONTENT_MERGE : DEPLOY_CONTENT_DISK;
+
+    /* A claim Git moved is set on either. Any other that differs is the user's,
+     * and stays with the edit, none of the row's; and so does one both moved
+     * apart, where ours is the side */
+    verdict->claims &= ~item->divergence | workspace_claims_moved(item->row, item->record);
+    if (verdict->side == MERGE_SIDE_OURS) verdict->claims &= ~workspace_claims_apart(item);
+}
+
+/**
  * Does a deployable row of either kind lie beneath `dir`?
  *
  * The question that makes a directory row outside the plan an ancestor the run
@@ -1248,8 +1300,9 @@ static bool above_deployable_row(
  * Workspace = analysis layer, preflight = decision layer, execute = execution
  * layer. Divergence verdicts and occupants are read off the item each pending
  * bucket holds; the filesystem-level questions are the landing, whether the run
- * may hold a node whose claim alone is set (holdable), and, for a directory
- * standing where a file belongs, the clearance's walk beneath it (check_clearance).
+ * may hold a node that stays (holdable), what theirs leaves of an edit
+ * (check_edit), and, for a directory standing where a file belongs, the clearance's
+ * walk beneath it (check_clearance).
  *
  * Every pending row gets exactly one fate — a verdict or a skip, the totality
  * equation — so the verdict arrays hold deployable rows alone and the executors
@@ -1265,11 +1318,12 @@ static bool above_deployable_row(
  */
 error_t deploy_preflight(
     const workspace_t *ws, const deploy_plan_t *plan, const deploy_options_t *opts,
-    arena_t *arena, deploy_preflight_t **out
+    content_cache_t *cache, arena_t *arena, deploy_preflight_t **out
 ) {
     CHECK_NULL(ws);
     CHECK_NULL(plan);
     CHECK_NULL(opts);
+    CHECK_NULL(cache);
     CHECK_NULL(arena);
     CHECK_NULL(out);
 
@@ -1412,22 +1466,9 @@ error_t deploy_preflight(
         if (skip.reason == DEPLOY_SKIP_NONE && !absent) {
             verdict.occupant = item->occupant;
 
-            if (!opts->force && item->state == WORKSPACE_STATE_DEPLOYED &&
-                workspace_item_route(item) == WORKSPACE_ROUTE_MERGE) {
-                /* An edit stands, and one version holds it beside what Git moved:
-                 * the text the two make, or the file as it stands where a claim
-                 * alone is Git's to bring. Such a claim is set on either, and
-                 * an axis that differs by the user's move alone stays with the
-                 * edit, none of the row's. Nothing but the node will do, so one
-                 * the run may not hold is FOREIGN. */
-                if (holdable(path, &item->st)) {
-                    verdict.content = item->divergence & DIVERGENCE_STALE
-                        ? DEPLOY_CONTENT_MERGE : DEPLOY_CONTENT_DISK;
-                    verdict.claims &=
-                        ~item->divergence | workspace_claims_moved(item->row, item->record);
-                } else {
-                    skip.reason = DEPLOY_SKIP_FOREIGN;
-                }
+            if (!opts->force && (item->merge == CMP_MERGE_BOTH ||
+                (item->merge == CMP_MERGE_CONFLICT && opts->side != MERGE_SIDE_NONE))) {
+                check_edit(opts, cache, &verdict, &skip);
             } else if (item->occupant == workspace_type_occupant(item->row->type) &&
                 item->fault == WORKSPACE_FAULT_NONE &&
                 !(item->divergence & (DIVERGENCE_CONTENT | DIVERGENCE_STALE))) {
@@ -1501,14 +1542,17 @@ error_t deploy_preflight(
                         skip.reason = DEPLOY_SKIP_TYPE;
                         skip.blocker = walk.edit;
                     }
-                } else if (!opts->force && deploy_content_conflicts(item)) {
+                } else if (!opts->force && verdict.side == MERGE_SIDE_NONE &&
+                    deploy_content_conflicts(item)) {
                     /* Content, asked only when the occupant is the row's own
                      * type: a path holding something else has no content to compare
                      * — the mask's TYPE arm cannot fire here, a conflicting
                      * occupant took the TYPE rung above; it is load-bearing at
                      * that rung's consent and at the preview's other read. A
                      * directory row never carries CONTENT: a directory claims
-                     * no content at all. */
+                     * no content at all. And only where no side settled it: the
+                     * edit's bits stand on the item still where theirs left nothing
+                     * of it (check_edit) */
                     skip.reason = DEPLOY_SKIP_CONTENT;
                 }
             }
@@ -2127,41 +2171,62 @@ static error_t deploy_merge(
 
     /* The text, made of the file as it stands now: the write goes over whatever
      * stands there, so a line a hook added since the load is merged with the
-     * rest, where the load's own text would drop it unsaid. One that meets Git's
-     * change leaves no text to write, nor does a file it left with no lines,
-     * and either is this row's failure */
+     * rest, where the load's own text would drop it unsaid */
     content_merge_t merge;
-    error_t err = workspace_merge(run->cache, v->item, MERGE_SIDE_NONE, &merge);
-    if (!err && (merge.result == CMP_MERGE_NONE || merge.result == CMP_MERGE_CONFLICT)) {
-        err = error_create(
-            ERR_CONFLICT, "Changed on disk since the preview, where Git changed it too"
-        );
-    }
+    error_t err = workspace_merge(run->cache, v->item, v->side, &merge);
+    if (err) goto cleanup;
 
-    /* Then the way to it, as any write's (deploy_file) */
-    if (!err) err = ensure_parents(run, file->filesystem_path);
+    switch (merge.result) {
+        case CMP_MERGE_NONE:
+        case CMP_MERGE_CONFLICT:
+            /* No text to write: a line added since meets Git's change in a file
+             * settled for no side, or the file was left with no lines */
+            err = error_create(
+                ERR_CONFLICT, "Changed on disk since the preview, where Git changed it too"
+            );
+            break;
 
-    /* Then the write, over the regular file just read, so nothing in its way is
-     * left to clear. The node is new, and what the landing does not change of
-     * its claim is given to it off that read's own look: the mode, so one a hook
-     * closed since the load is not opened again, and the pair an edit keeps. A
-     * pair the row and disk agree on is the row's all the same, whose group is
-     * the creation's where the claim names none: the file's own may be none of
-     * the run's to give */
-    if (!err) {
-        err = fs_write_file_raw(
-            file->filesystem_path, (const unsigned char *) merge.merged.data,
-            merge.merged.size,
-            v->item->divergence & v->claims & DIVERGENCE_MODE
-                ? file->mode : merge.st.st_mode & 0777,
-            v->claims & DIVERGENCE_OWNERSHIP ? v->uid : merge.st.st_uid,
-            v->claims & DIVERGENCE_OWNERSHIP ? v->gid : merge.st.st_gid,
-            NULL
-        );
+        case CMP_MERGE_OURS:
+            /* The file holds every byte of it, as one settled for ours does where
+             * Git changed nothing else. No new node for the same bytes, which
+             * would leave its other names behind: the claims the landing changes
+             * are set on the one that stands */
+            err = fs_set_file_ownership(
+                file->filesystem_path,
+                v->item->divergence & v->claims & DIVERGENCE_MODE ? file->mode : (mode_t) -1,
+                v->uid, v->gid
+            );
+            break;
+
+        case CMP_MERGE_THEIRS:
+        case CMP_MERGE_BOTH:
+            /* The way to it, as any write's (deploy_file) */
+            err = ensure_parents(run, file->filesystem_path);
+            if (err) goto cleanup;
+
+            /* Then the write, over the regular file just read, so nothing in
+             * its way is left to clear. The node is new, and what the landing
+             * does not change of its claim is given to it off that read's own
+             * look: the mode, so one a hook closed since the load is not opened
+             * again, and the pair an edit keeps. A pair the row and disk agree
+             * on is the row's all the same, whose group is the creation's where
+             * the claim names none: the file's own may be none of the run's to
+             * give */
+            err = fs_write_file_raw(
+                file->filesystem_path, (const unsigned char *) merge.merged.data,
+                merge.merged.size,
+                v->item->divergence & v->claims & DIVERGENCE_MODE
+                    ? file->mode : merge.st.st_mode & 0777,
+                v->claims & DIVERGENCE_OWNERSHIP ? v->uid : merge.st.st_uid,
+                v->claims & DIVERGENCE_OWNERSHIP ? v->gid : merge.st.st_gid,
+                NULL
+            );
+            break;
     }
     if (!err) *out_stat = state_stat_from_length(merge.theirs.size);
-    content_merge_free(&merge);
 
+cleanup:
+    content_merge_free(&merge);
     return err;
 }
 

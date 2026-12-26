@@ -17,13 +17,14 @@
  * to read on from there (core/state.h state_record_t's reads). Its writers here
  * (the load's flush, workspace_anchor, workspace_learn) write it only on disk's
  * word — a live look there, or the run's own write: the claim its write landed,
- * save the mode of a directory a run could not narrow back (core/deploy.h
- * deploy_working_mode, stated) — and on its branch's: a blob the history held
- * at the name, or the head it was read to with nothing found that changes the
- * record. Each writes a record whole and publishes it: the item at the path holds
- * the record the store holds, and the one it held before is never written. A
- * record whose path the view lacks is an orphan, and the orphan analysis asks
- * its profile's history — the only authority that knows — why it is one.
+ * or kept an edit's own over (core/workspace.h workspace_learn), save the mode
+ * of a directory a run could not narrow back (core/deploy.h deploy_working_mode,
+ * stated) — and on its branch's: a blob the history held at the name, or the
+ * head it was read to with nothing found that changes the record. Each writes a
+ * record whole and publishes it: the item at the path holds the record the store
+ * holds, and the one it held before is never written. A record whose path the
+ * view lacks is an orphan, and the orphan analysis asks its profile's history —
+ * the only authority that knows — why it is one.
  *
  * Each path the join holds is an item (core/workspace.h workspace_item_t): one
  * per active path and one per record the view lacks, made at the partition with
@@ -340,11 +341,9 @@ static divergence_type_t workspace_compare_ownership(
  * The claims disk's side holds otherwise than the record
  *
  * core/workspace.h workspace_claims_moved's twin on the frame's other side: the
- * look against the record's claim, axis by axis, in the divergence's words. The
- * record's claim is the one dotta last saw the path stand on, or put there
- * (core/state.h state_record_t), so an axis answered here is one the user moved
- * since. Its mode is total for every kind that carries one, and a link is asked
- * none.
+ * look against the record's claim, axis by axis, in the divergence's words, so
+ * an axis answered here is one the user moved. The record's mode is total for
+ * every kind that carries one, and a link is asked none.
  *
  * @param record The record of the node the look found (must not be NULL)
  * @param st The path's lstat (must not be NULL)
@@ -362,23 +361,11 @@ static divergence_type_t workspace_claims_left(
 }
 
 /**
- * The claims both sides moved apart: a side's to settle beside an edit, as a
- * line both changed is
- *
- * Of the axes that differ, each that Git's side holds otherwise than the record
- * (core/workspace.h workspace_claims_moved) and disk's does too
- * (workspace_claims_left). One both moved to one value is an agreement, which
- * the flush learns. And of a file dotta never put there, each of Git's: the
- * record's claim is the machine's own, as a first look found it, and nobody agreed
- * to the profile's, which may open to everyone a private file a secret was just
- * typed into.
- *
- * @param item The item of an edit, over a base of its own profile's (must not
- *             be NULL)
- * @return DIVERGENCE_MODE and DIVERGENCE_OWNERSHIP, each where the two hold it
- *         apart
+ * The claims both sides moved apart
  */
-static divergence_type_t workspace_claims_apart(const workspace_item_t *item) {
+divergence_type_t workspace_claims_apart(const workspace_item_t *item) {
+    CHECK_NULL(item);
+
     const state_record_t *record = item->record;
     const divergence_type_t moved =
         item->divergence & workspace_claims_moved(item->row, record);
@@ -1611,12 +1598,11 @@ static void workspace_analyze_file(
  * moved on after the deployment and before the path left scope, and that move
  * is not the user's edit. The record is the honest reference on every axis —
  * its kind, blob and stat for the content, its mode, owner and group for the
- * claim — the claim dotta last saw the path stand on or put there (core/state.h
- * state_record_t), which follows every agreement a load finds or a fix makes
- * (core/workspace.h workspace_load, workspace_learn), so a claim Git moved and
- * disk followed while the path was active is measured as the one disk stands
- * on, not as an edit. Never what the row later came to claim, after the path
- * left scope. DIVERGENCE_STALE is therefore never written here, nor
+ * claim (core/state.h state_record_t), which follows every agreement a load finds
+ * or a fix makes (core/workspace.h workspace_load, workspace_learn), so a claim
+ * Git moved and disk followed while the path was active is measured as the one
+ * disk stands on, not as an edit. Never what the row later came to claim, after
+ * the path left scope. DIVERGENCE_STALE is therefore never written here, nor
  * DIVERGENCE_CLAIM_MOVED: no row stands to have moved, and prune safety turns
  * on whether disk left what the record holds (workspace_claims_left).
  *
@@ -3776,9 +3762,9 @@ static void workspace_list(workspace_t *ws) {
  * (workspace_analyze_directory).
  *
  * Three callers, which would otherwise drift apart: workspace_flush, over what
- * the analyses noted; workspace_learn, over the claims apply's fix set; and
- * workspace_anchor, over the claims an ownership event's write landed, onto the
- * node that write left.
+ * the analyses noted; workspace_learn, over the claims apply's fix set or a side
+ * settled; and workspace_anchor, over the claims an ownership event's write landed,
+ * onto the node that write left.
  */
 static state_record_t workspace_learning(
     state_record_t onto, const workspace_item_t *item, divergence_type_t axes

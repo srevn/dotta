@@ -687,6 +687,22 @@ error_t gitops_tree_walk(
 git_filemode_t gitops_type_filemode(path_type_t type);
 
 /**
+ * The favor Git's text merge takes a side of a merge by
+ *
+ * dotta's side (include/types.h merge_side_t) in Git's words: ours and theirs
+ * the favors of the same names, and none named the merge's own default, which
+ * leaves what both changed in conflict. Git's one favor more, the union, is no
+ * side's, and its asker names it (core/profiles.c profile_merge_name). A side
+ * no enumerator names is a caller's bug, and dies.
+ *
+ * Readers: core/profiles.c profile_merge_settle.
+ *
+ * @param side The side
+ * @return Its favor
+ */
+git_merge_file_favor_t gitops_side_favor(merge_side_t side);
+
+/**
  * Zero-copy view into a git blob's raw bytes.
  *
  * Holds an open git_blob handle and exposes its raw content without copying.

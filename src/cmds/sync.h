@@ -29,8 +29,6 @@
 #include <runtime.h>
 #include <types.h>
 
-#include "core/profiles.h"
-
 /**
  * Sync command options
  */
@@ -41,7 +39,7 @@ typedef struct {
     bool no_push;                /* The remote's branches stay as they are: every push skipped */
     int verbosity;               /* dotta_verbosity_t (int for ARGS_FLAG_SET) */
     const char *conflicts;       /* --conflicts' word (NULL: none) */
-    profile_side_t conflicts_side; /* Its side, PROFILE_SIDE_NONE without it (sync_post_parse) */
+    merge_side_t conflicts_side; /* Its side, MERGE_SIDE_NONE without it (sync_post_parse) */
     char **ours;                 /* --ours' paths, whose conflicts keep the local side */
     size_t ours_count;           /* Number of them */
     char **theirs;               /* --theirs' paths, whose conflicts keep the remote's */

@@ -1032,16 +1032,6 @@ error_t profile_draft_open(git_repository *repo, const char *name, profile_draft
 error_t profile_draft_orphan(git_repository *repo, const char *name, profile_draft_t **out);
 
 /**
- * A side of a merge, the one a conflict is settled for: the run's word, for the
- * conflicts its paths name or for the rest of them (profile_sides_t)
- */
-typedef enum {
-    PROFILE_SIDE_NONE,     /* None named: the conflict stands, and refuses the merge */
-    PROFILE_SIDE_OURS,     /* The branch the merge is made on, its first parent: this machine's */
-    PROFILE_SIDE_THEIRS,   /* The commit merged into it, its second */
-} profile_side_t;
-
-/**
  * What settles a merge's conflicts: the paths that name some for each side, and
  * a side for the rest (cmds/sync.c: --ours, --theirs and --conflicts)
  *
@@ -1059,7 +1049,7 @@ typedef enum {
 typedef struct {
     pathspec_t *ours;      /* The paths whose conflicts keep ours, whole; NULL: none */
     pathspec_t *theirs;    /* The paths whose conflicts keep theirs, whole; NULL: none */
-    profile_side_t rest;   /* Every conflict no path names, where both changed; NONE: it stands */
+    merge_side_t rest;     /* Every conflict no path names, where both changed; NONE: it stands */
 } profile_sides_t;
 
 /**
@@ -1096,7 +1086,7 @@ typedef struct {
     const char *filesystem_path;                 /* Where it stands here; NULL: nowhere, as an internal file */
     path_kind_t kind;                            /* The claim's; a file for the content */
     profile_axis_t axis;                         /* What both moved apart there: which pair is set */
-    profile_side_t side;                         /* The side it is settled for; NONE: it stands */
+    merge_side_t side;                           /* The side it is settled for; NONE: it stands */
     bool composed;                               /* A content's: both sides' changes stand in it */
     union {
         struct {                                 /* PROFILE_AXIS_CONTENT */

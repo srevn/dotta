@@ -996,6 +996,17 @@ git_filemode_t gitops_type_filemode(path_type_t type) {
     CHECK_ARG(false, "a path type no enumerator names");
 }
 
+git_merge_file_favor_t gitops_side_favor(merge_side_t side) {
+    /* One arm a side and no default, as a type's filemode above */
+    switch (side) {
+        case MERGE_SIDE_NONE:   return GIT_MERGE_FILE_FAVOR_NORMAL;
+        case MERGE_SIDE_OURS:   return GIT_MERGE_FILE_FAVOR_OURS;
+        case MERGE_SIDE_THEIRS: return GIT_MERGE_FILE_FAVOR_THEIRS;
+    }
+
+    CHECK_ARG(false, "a side no enumerator names");
+}
+
 /**
  * Commit operations
  */

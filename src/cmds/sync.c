@@ -944,7 +944,7 @@ static void sync_print_conflicts(output_t *out, const sync_row_t *row) {
     size_t listed = 0;
     for (size_t i = 0; i < conflicts->count; i++) {
         const profile_conflict_t *conflict = &conflicts->entries[i];
-        if (!row->draft && conflict->side != PROFILE_SIDE_NONE) continue;
+        if (!row->draft && conflict->side != MERGE_SIDE_NONE) continue;
         if (listed++ >= LIST_LIMIT) continue;
 
         /* The content is Git's refusal at the name, each side's entry named where
@@ -985,7 +985,7 @@ static void sync_print_conflicts(output_t *out, const sync_row_t *row) {
         if (row->draft && row->outcome != SYNC_OUTCOME_FAILED) {
             output_print(
                 out, OUTPUT_NORMAL, " — %s kept%s",
-                conflict->side == PROFILE_SIDE_OURS ? "ours" : "theirs",
+                conflict->side == MERGE_SIDE_OURS ? "ours" : "theirs",
                 conflict->composed ? " where both changed" : ""
             );
         }
@@ -2017,12 +2017,12 @@ static error_t sync_post_parse(
     (void) cmd;
     cmd_sync_options_t *o = opts_v;
 
-    /* No side named is PROFILE_SIDE_NONE, the options' zero */
+    /* No side named is MERGE_SIDE_NONE, the options' zero */
     if (!o->conflicts) return NULL;
     if (strcmp(o->conflicts, "ours") == 0) {
-        o->conflicts_side = PROFILE_SIDE_OURS;
+        o->conflicts_side = MERGE_SIDE_OURS;
     } else if (strcmp(o->conflicts, "theirs") == 0) {
-        o->conflicts_side = PROFILE_SIDE_THEIRS;
+        o->conflicts_side = MERGE_SIDE_THEIRS;
     } else {
         return error_create(
             ERR_INVALID_ARG, "Unknown side '%s' for --conflicts (valid: ours, theirs)",

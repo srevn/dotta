@@ -2163,7 +2163,7 @@ typedef struct {
 } profile_merge_t;
 
 /**
- * The side whose paths name a conflict, or PROFILE_SIDE_NONE where no path does
+ * The side whose paths name a conflict, or MERGE_SIDE_NONE where no path does
  *
  * Each side's paths are asked only where the line gave some: a NULL filter lets
  * every path through elsewhere (infra/pathspec.h pathspec_matches), and names
@@ -2177,7 +2177,7 @@ typedef struct {
  * @param conflict The conflict, by its two names and its kind
  * @return The side, ours' where both sides' paths name it
  */
-static profile_side_t profile_conflict_named(
+static merge_side_t profile_conflict_named(
     const profile_merge_t *merge, const profile_conflict_t *conflict
 ) {
     const profile_sides_t *sides = merge->sides;
@@ -2186,14 +2186,14 @@ static profile_side_t profile_conflict_named(
 
     if (sides->ours &&
         pathspec_matches(sides->ours, filesystem_path, storage_path, conflict->kind)) {
-        return PROFILE_SIDE_OURS;
+        return MERGE_SIDE_OURS;
     }
     if (sides->theirs &&
         pathspec_matches(sides->theirs, filesystem_path, storage_path, conflict->kind)) {
-        return PROFILE_SIDE_THEIRS;
+        return MERGE_SIDE_THEIRS;
     }
 
-    return PROFILE_SIDE_NONE;
+    return MERGE_SIDE_NONE;
 }
 
 /**
@@ -2236,7 +2236,7 @@ static profile_conflict_t *profile_conflict_seed(
 
     /* The side whose paths name it, else the rest's */
     conflict->side = profile_conflict_named(merge, conflict);
-    if (conflict->side == PROFILE_SIDE_NONE) conflict->side = merge->sides->rest;
+    if (conflict->side == MERGE_SIDE_NONE) conflict->side = merge->sides->rest;
 
     return conflict;
 }
@@ -2251,9 +2251,9 @@ static profile_conflict_t *profile_conflict_seed(
  * @param axis The claim's axis both sides moved apart
  * @param claim_ours Ours' claim, decoded: its name and its kind the conflict's
  * @param claim_theirs Theirs', likewise
- * @return The conflict's side, PROFILE_SIDE_NONE where it stands
+ * @return The conflict's side, MERGE_SIDE_NONE where it stands
  */
-static profile_side_t profile_merge_note(
+static merge_side_t profile_merge_note(
     profile_merge_t *merge, profile_axis_t axis, const profile_claim_t *claim_ours,
     const profile_claim_t *claim_theirs
 ) {
@@ -2291,15 +2291,15 @@ static profile_side_t profile_merge_note(
  * @param side The side the conflict is settled for (profile_merge_note)
  * @param ours Ours' word on the axis
  * @param theirs Theirs'
- * @return The kept word, or NULL under PROFILE_SIDE_NONE
+ * @return The kept word, or NULL under MERGE_SIDE_NONE
  */
 static const metadata_item_t *profile_merge_kept(
-    profile_side_t side, const metadata_item_t *ours, const metadata_item_t *theirs
+    merge_side_t side, const metadata_item_t *ours, const metadata_item_t *theirs
 ) {
     switch (side) {
-        case PROFILE_SIDE_NONE:   return NULL;
-        case PROFILE_SIDE_OURS:   return ours;
-        case PROFILE_SIDE_THEIRS: return theirs;
+        case MERGE_SIDE_NONE:   return NULL;
+        case MERGE_SIDE_OURS:   return ours;
+        case MERGE_SIDE_THEIRS: return theirs;
     }
 
     CHECK_ARG(false, "a side no enumerator names");
@@ -2436,21 +2436,16 @@ static error_t profile_merge_name(profile_merge_t *merge, const char *name) {
 static error_t profile_merge_settle(
     const profile_merge_t *merge, profile_conflict_t *conflict
 ) {
-    if (conflict->side == PROFILE_SIDE_NONE) return NULL;
+    if (conflict->side == MERGE_SIDE_NONE) return NULL;
 
     stage_t *stage = merge->draft->stage;
     const char *name = conflict->storage_path;
-    const bool ours = conflict->side == PROFILE_SIDE_OURS;
+    const bool ours = conflict->side == MERGE_SIDE_OURS;
 
     /* The rest's side, by the lines both changed: the file composed, or none */
     git_oid blob = GIT_OID_SHA1_ZERO;
-    if (profile_conflict_named(merge, conflict) == PROFILE_SIDE_NONE) {
-        error_t err = stage_compose(
-            stage,
-            name,
-            ours ? GIT_MERGE_FILE_FAVOR_OURS : GIT_MERGE_FILE_FAVOR_THEIRS,
-            &blob
-        );
+    if (profile_conflict_named(merge, conflict) == MERGE_SIDE_NONE) {
+        error_t err = stage_compose(stage, name, gitops_side_favor(conflict->side), &blob);
         if (err) return err;
     }
 
@@ -2628,13 +2623,13 @@ static error_t profile_merge_file(
             key, &entry_theirs.oid, entry_theirs.filemode, theirs
         );
         if (!mode) {
-            const profile_side_t side = profile_merge_note(
+            const merge_side_t side = profile_merge_note(
                 merge, PROFILE_AXIS_MODE, &claim_ours, &claim_theirs
             );
             mode = profile_merge_kept(side, &word_ours, &word_theirs);
         }
         if (!ownership) {
-            const profile_side_t side = profile_merge_note(
+            const merge_side_t side = profile_merge_note(
                 merge, PROFILE_AXIS_OWNERSHIP, &claim_ours, &claim_theirs
             );
             ownership = profile_merge_kept(side, &word_ours, &word_theirs);
@@ -2796,13 +2791,13 @@ static error_t profile_merge_directory(
             const profile_claim_t claim_ours = profile_decode_directory(ours);
             const profile_claim_t claim_theirs = profile_decode_directory(theirs);
             if (!mode) {
-                const profile_side_t side = profile_merge_note(
+                const merge_side_t side = profile_merge_note(
                     merge, PROFILE_AXIS_MODE, &claim_ours, &claim_theirs
                 );
                 mode = profile_merge_kept(side, word_ours, word_theirs);
             }
             if (!ownership) {
-                const profile_side_t side = profile_merge_note(
+                const merge_side_t side = profile_merge_note(
                     merge, PROFILE_AXIS_OWNERSHIP, &claim_ours, &claim_theirs
                 );
                 ownership = profile_merge_kept(side, word_ours, word_theirs);
@@ -3020,7 +3015,7 @@ error_t profile_draft_merge(
      * and no draft */
     *out_conflicts = profile_merge_conflicts(&merge);
     for (size_t i = 0; i < out_conflicts->count; i++) {
-        if (out_conflicts->entries[i].side != PROFILE_SIDE_NONE) continue;
+        if (out_conflicts->entries[i].side != MERGE_SIDE_NONE) continue;
 
         profile_draft_free(draft);
         return error_create(

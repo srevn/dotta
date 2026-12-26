@@ -3,15 +3,15 @@
  *
  * A prelude, not a module: five opaque handles, base's error codes and transparent
  * containers, a managed path's kind and type, the mode a claim does not make
- * and a directory's floor, and what a look finds standing at a path — not its
- * two keys, which are strings and declare nothing (infra/input.h). include/config.h
- * is the second prelude — the config layout, read by core without including utils/.
- * base/args.h re-declares the handles it needs instead of including this, staying
- * a standalone engine; every other base header includes it, or no header of dotta's
- * at all (base/encoding.h, secure.h, timeutil.h, wildmatch.h). No base header
- * or source names a path's kind or type, either mode or an occupant: base compiles
- * against those words and reads none, so its charter — zero domain knowledge —
- * holds of its code.
+ * and a directory's floor, what a look finds standing at a path, and a side of
+ * a merge — not a path's two keys, which are strings and declare nothing
+ * (infra/input.h). include/config.h is the second prelude — the config layout,
+ * read by core without including utils/. base/args.h re-declares the handles it
+ * needs instead of including this, staying a standalone engine; every other base
+ * header includes it, or no header of dotta's at all (base/encoding.h, secure.h,
+ * timeutil.h, wildmatch.h). No base header or source names a path's kind or type,
+ * either mode, an occupant or a side: base compiles against those words and reads
+ * none, so its charter — zero domain knowledge — holds of its code.
  *
  * Admission is by meaning, not by owner. A value a reader can interpret holding
  * nothing else stands here; a verdict one module computes stands with that module:
@@ -20,13 +20,15 @@
  * everything here is named by three headers or more, and the best candidate below
  * — output_color_t — by two besides its own.
  *
- * path_kind_t, path_type_t and fs_occupant_t cross layers besides: infra/pathspec
- * matches on the kind core/manifest produces; the type is read by manifest.h
- * and policy.h, neither of which can hold it for the other, and mapped onto the
- * node it stands as by workspace.h; and the occupant sys/filesystem's look produces
- * is the node core/state keeps a record of, which core/workspace and core/deploy
- * hold against the next look. The two modes cross modules: the sheet's item and
- * the claim a profile decodes from it carry them (core/metadata.h metadata_item_t,
+ * path_kind_t, path_type_t, fs_occupant_t and merge_side_t cross layers besides:
+ * infra/pathspec matches on the kind core/manifest produces; the type is read
+ * by manifest.h and policy.h, neither of which can hold it for the other, and
+ * mapped onto the node it stands as by workspace.h; the occupant sys/filesystem's
+ * look produces is the node core/state keeps a record of, which core/workspace
+ * and core/deploy hold against the next look; and the side a line names is the
+ * one core/profiles settles a merge's conflicts for, which sys/gitops says in
+ * Git's words. The two modes cross modules: the sheet's item and the claim a
+ * profile decodes from it carry them (core/metadata.h metadata_item_t,
  * core/profiles.h profile_claim_t), so a reader of the decoded claim reads them
  * without the sheet's codec.
  *
@@ -256,5 +258,20 @@ typedef enum {
     FS_OCCUPANT_DIRECTORY,
     FS_OCCUPANT_OTHER        /* fifo, socket, device */
 } fs_occupant_t;
+
+/**
+ * A side of a merge — whose version stands where both changed one place
+ *
+ * Ours is this machine's in every merge: its branch, beside the commit merged
+ * into it (core/profiles.h profile_draft_merge), and the copy on its disk, beside
+ * the profile's version (infra/content.h content_merge_blob). Theirs is the other
+ * one. NONE is the zero, and settles nothing: what both changed is a conflict,
+ * and stands.
+ */
+typedef enum {
+    MERGE_SIDE_NONE = 0,  /* None named */
+    MERGE_SIDE_OURS,      /* This machine's */
+    MERGE_SIDE_THEIRS     /* The other's */
+} merge_side_t;
 
 #endif /* DOTTA_TYPES_H */

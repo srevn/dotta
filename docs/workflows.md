@@ -88,14 +88,14 @@ dotta update --dry-run
 # Also pick up new files in tracked directories
 dotta update --include-new
 
-# Keep the local version of a file status lists under Conflicts or Unconfirmed paths
+# Keep the local version of an edited file, whatever its profile holds
 dotta update --force ~/.bashrc
 
 # Custom commit message
 dotta update -m "Update shell config"
 ```
 
-A plain `update` leaves alone an edited file whose profile changed too -- a pull brought another version, or another profile took the file over, since the last `dotta apply` -- and one dotta has not confirmed, such as a file this machine already had: `dotta status` lists them under Conflicts and Unconfirmed paths. `dotta apply --force <path>` takes the profile's version; `dotta update --force <path>` keeps the local one, its permissions and owner with it, in the profile `dotta status` names. It never commits a file only the profile changed -- `dotta apply` brings that one to disk -- nor one that became a directory or the other way round. An edited file whose profile changed only its permissions or owner is no conflict, unless the same one was changed locally too: `dotta apply` sets them and keeps the edit, which the next `dotta update` commits.
+A plain `update` leaves alone an edited file whose profile changed too -- a pull brought another version, or another profile took the file over, since the last `dotta apply` -- and one dotta has not confirmed, such as a file this machine already had: `dotta status` lists them under Conflicts and Unconfirmed paths. `dotta apply --force <path>` takes the profile's version; `dotta update --force <path>` keeps the local one, its permissions and owner with it, in the profile `dotta status` names. It never commits a file only the profile changed -- `dotta apply` brings that one to disk -- nor one that became a directory or the other way round. An edited file whose profile changed only its permissions or owner is no conflict, unless the same one was changed locally too: `dotta apply` sets them and keeps the edit, which the next `dotta update` commits, while `dotta update --force <path>` commits the local version whole, over them.
 
 To delete a file everywhere, delete it and run `dotta update`: see [Removing Files](#removing-files).
 

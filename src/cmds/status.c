@@ -697,24 +697,24 @@ static void status_print_workspace(
      * disk's bytes into the profile each row is from, and Git keeps the other
      * side in its history, where `apply --force` would overwrite bytes nothing
      * else holds. It is named with the path it takes, as `apply --force` is,
-     * since a bare one takes every conflict and unconfirmed path of the run.
-     * The legend names Git's side beside it, by the tag a row leads with. `update
-     * --force` keeps disk's bytes and not its kind: a change across file and
-     * directory is a re-shaping of the tree no capture commits (core/workspace.h
-     * workspace_capturable), which update skips whatever its flags (cmds/update.c
-     * update_partition) — so a [type] row's line names `dotta remove` instead,
-     * which stops tracking the path on every machine and keeps the node, its
-     * reach said with it, since a row on this machine reads as this machine's
-     * to settle, and never `apply --force`, which replaces a directory in a blob
-     * row's way only with all it holds, its walk stopping at what no landing
-     * removes, --force included (core/deploy.c check_clearance), which status,
-     * reading no clearance, cannot tell apart. A link standing at a file row is
-     * a node the capture commits, so the [type] line says more than its row needs
-     * there (stated: the tag cannot tell the link from the directory). Every
-     * other row is a file row with a file or a link standing, whose bytes `apply
-     * --force` replaces, named with the path it lifts the skip at, since a bare
-     * one lifts every consent skip of the run, the edited copies other machines'
-     * deletions left among them. */
+     * since a bare one takes every edit of the run. The legend names Git's side
+     * beside it, by the tag a row leads with. `update --force` keeps disk's bytes
+     * and not its kind: a change across file and directory is a re-shaping of
+     * the tree no capture commits (core/workspace.h workspace_capturable), which
+     * update skips whatever its flags (cmds/update.c update_partition) — so a
+     * [type] row's line names `dotta remove` instead, which stops tracking the
+     * path on every machine and keeps the node, its reach said with it, since a
+     * row on this machine reads as this machine's to settle, and never `apply
+     * --force`, which replaces a directory in a blob row's way only with all it
+     * holds, its walk stopping at what no landing removes, --force included
+     * (core/deploy.c check_clearance), which status, reading no clearance, cannot
+     * tell apart. A link standing at a file row is a node the capture commits,
+     * so the [type] line says more than its row needs there (stated: the tag
+     * cannot tell the link from the directory). Every other row is a file row
+     * with a file or a link standing, whose bytes `apply --force` replaces, named
+     * with the path it lifts the skip at, since a bare one lifts every consent
+     * skip of the run, the edited copies other machines' deletions left among
+     * them. */
     if (partition->conflicts.count > 0) {
         output_list_t *list = output_list_create(
             out, "Conflicts", "run 'dotta update --force <path>' to keep disk's"

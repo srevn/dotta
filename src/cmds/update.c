@@ -181,37 +181,37 @@ typedef struct {
  * One walk partitions every in-scope item five ways. Excluded — an -e pattern's,
  * whatever the state rule would say of it: answered for the command's trace,
  * and never touched. Accepted — the run's work: a deployed item on the capture
- * route, and under --force one on either route no default takes, a conflict or
- * bytes no base proves, where the capture commits the node standing
- * (core/workspace.h workspace_capturable); a deleted path; a new file under a
- * tracked directory when a flag or the config asked for it. Skipped — a deployed
- * item on any other route (workspace_item_route), and a row no copy stands at
- * yet, each counted under the section status lists it in (cmds/status.c
- * status_partition_t), so the summary names what the run left in status's words
- * (update_print_skipped) and a count is status's where the scopes agree; a
- * multi-bit divergence counts once, in the section of the route that skipped
- * it. Unscanned — a place the scan could not look: never accepted, since what
- * it could not judge may be what Git excludes, and listed by path rather than
- * counted (cmd_update), since this run may have scanned on its own flag where
- * status, which scans only where the config asks, has no row of it — where it
- * has one, its Unverifiable paths lists it beside the failed looks the count of
- * that name holds. Or neither — a reassignment apply settles in the record alone,
- * an orphan's state, which this load never makes, and, under --only-new, every
- * deployed, deleted and undeployed item: the user asked about new files, nothing
- * about the others answers that, so none is accepted and none is counted (a skip
- * would name a section the user did not ask about) — but a directory the load
- * could not look at, beneath which the scan never looked either, which is counted
- * among the skipped.
+ * route, and under --force on every other an edit stands on — a conflict, an
+ * edit apply keeps beside a move of Git's, bytes no base proves — where the capture
+ * commits the node standing (core/workspace.h workspace_capturable); a deleted
+ * path; a new file under a tracked directory when a flag or the config asked
+ * for it. Skipped — a deployed item on any other route (workspace_item_route),
+ * and a row no copy stands at yet, each counted under the section status lists
+ * it in (cmds/status.c status_partition_t), so the summary names what the run
+ * left in status's words (update_print_skipped) and a count is status's where
+ * the scopes agree; a multi-bit divergence counts once, in the section of the
+ * route that skipped it. Unscanned — a place the scan could not look: never
+ * accepted, since what it could not judge may be what Git excludes, and listed
+ * by path rather than counted (cmd_update), since this run may have scanned on
+ * its own flag where status, which scans only where the config asks, has no row
+ * of it — where it has one, its Unverifiable paths lists it beside the failed
+ * looks the count of that name holds. Or neither — a reassignment apply settles
+ * in the record alone, an orphan's state, which this load never makes, and, under
+ * --only-new, every deployed, deleted and undeployed item: the user asked about
+ * new files, nothing about the others answers that, so none is accepted and none
+ * is counted (a skip would name a section the user did not ask about) — but a
+ * directory the load could not look at, beneath which the scan never looked either,
+ * which is counted among the skipped.
  *
  * An accepted item is answered by its fate as well — the preview lists one section
  * per fate, and the new-files prompt counts new_files. The modified fate splits
  * by kind (a directory's modification is a claim recapture, not a content commit),
  * deleted deliberately does not (a deleted directory is a deletion), and the
  * deployed files split by what diverged (core/workspace.h divergence_type_t): a
- * path bit is a modification — a conflict --force took among them, its line's
- * [stale] or [reassigned] saying what Git moved — save over bytes no base proves,
- * which --force takes into a fate of their own, their line reading as a
- * modification's (workspace_item_line); the blob bit, ENCRYPTION, a policy
+ * path bit is a modification — an edit --force took over a move of Git's among
+ * them, its line's [stale] or [reassigned] saying which — save over bytes no
+ * base proves, which --force takes into a fate of their own, their line reading
+ * as a modification's (workspace_item_line); the blob bit, ENCRYPTION, a policy
  * violation the commit seals. A file with both kinds of bit is in both; a violator
  * with nothing changed on disk only among the violations — it is committed for
  * the re-store, not for a modification; and one a link stands over only in its
@@ -238,15 +238,15 @@ typedef struct {
  * The equation: in-scope deployed items no pattern spared = accepted deployed ∪
  * skipped deployed ∪ the reassignments, by one switch that routes each item once
  * — nothing is counted twice, nothing falls through, and the diverged items hold
- * no clean row. Under --force the unconfirmed count is zero — every such row is
- * one a capture commits, KIND answering first — and the conflicts count every
- * KIND and the conflicts across file and directory alone.
+ * no clean row. Under --force no edit a capture commits is skipped: the conflicts
+ * count every KIND and the conflicts across file and directory, the unconfirmed
+ * none, KIND answering first.
  */
 typedef struct {
     workspace_items_t accepted;              /* The run's work */
 
     /* The accepted items by fate, in the preview's order */
-    workspace_items_t modified_files;        /* DEPLOYED files with a path bit: content or metadata, conflict */
+    workspace_items_t modified_files;        /* DEPLOYED files with a path bit: content or metadata */
     workspace_items_t unconfirmed;           /* DEPLOYED files --force took whose bytes no base proves */
     workspace_items_t new_files;             /* UNTRACKED files from tracked directories */
     workspace_items_t deleted;               /* DELETED paths, both kinds */
@@ -263,7 +263,7 @@ typedef struct {
         size_t squatted;                     /* KIND_DERIVED */
         size_t displaced;                    /* DISPLACED_*: beneath a squatter, not looked at */
         size_t unverifiable;                 /* UNVERIFIABLE: a look at a row that failed */
-        size_t undeployed;                   /* STALE and MERGE, and UNDEPLOYED: apply's */
+        size_t undeployed;                   /* STALE, MERGE --force did not take, and UNDEPLOYED: apply's */
     } skipped;
 } update_partition_t;
 
@@ -274,7 +274,7 @@ typedef struct {
  * not look reached by a path the filter may select beneath it — then the patterns
  * they excluded, the order every scope reader asks in (core/scope.h
  * scope_accepts_entry). Then the state rule under the flags, and for a deployed
- * item the route, the two no default takes under --force's consent: the partition
+ * item the route, and --force's consent where an edit stands: the partition
  * (update_partition_t). It decides in silence: what it answers, the command says
  * (cmd_update traces the excluded, as apply traces its plans').
  *
@@ -336,18 +336,17 @@ static void update_partition(
             case WORKSPACE_STATE_DEPLOYED: {
                 /* The route table partitions the deployed items — the same producer
                  * status's sections read (workspace_item_route; workspace.h carries
-                 * each arm's why), one arm a section as status files them, so
-                 * the compiler holds this filter to the table. CAPTURE is update's
-                 * own, and the two arms no default takes, CONFLICT and UNCONFIRMED,
-                 * are its under --force; every other arm is skipped, counted
-                 * under its section, so the preview never promises an update
-                 * the executor would refuse and the summary names what the run
-                 * left in status's words. Under --only-new the user asked about
-                 * new files alone: neither accepted nor counted — but a directory
-                 * the load could not look at, beneath which the scan did not
-                 * look either (no root is registered where the join's look failed,
-                 * and the walk adds no item where a rung's did), so the new files
-                 * asked for may stand there. */
+                 * each arm's why), so the compiler holds this filter to the table.
+                 * CAPTURE is update's own, and an edit on any other route is
+                 * its under --force: CONFLICT, UNCONFIRMED and MERGE. The rest
+                 * is skipped, counted under its section, so the preview never
+                 * promises an update the executor would refuse and the summary
+                 * names what the run left in status's words. Under --only-new
+                 * the user asked about new files alone: neither accepted nor
+                 * counted — but a directory the load could not look at, beneath
+                 * which the scan did not look either (no root is registered where
+                 * the join's look failed, and the walk adds no item where a rung's
+                 * did), so the new files asked for may stand there. */
                 const workspace_route_t route = workspace_item_route(item);
                 if (opts->only_new && (route != WORKSPACE_ROUTE_UNVERIFIABLE ||
                     item->item_kind != PATH_KIND_DIRECTORY)) {
@@ -420,13 +419,22 @@ static void update_partition(
                         partition->skipped.unverifiable++;
                         continue;
 
-                    case WORKSPACE_ROUTE_STALE:
                     case WORKSPACE_ROUTE_MERGE:
-                        /* Git moved, and no edit stands but one apply keeps:
-                         * apply's, the user's claims on the row included, beside
-                         * the rows no copy stands at yet, --force or not — an
-                         * edit there is a capture's once apply has set Git's
-                         * claim, and taken now would commit disk's over it */
+                        /* An edit, and a move of Git's it leaves room for: apply's
+                         * to land, the edit a capture's once it has. Under --force
+                         * disk's, over that move as over a conflict's, asked as
+                         * its twins above ask it */
+                        if (opts->force && workspace_capturable(item)) {
+                            workspace_buckets_add(buckets, item, &partition->modified_files);
+                            break;
+                        }
+                        partition->skipped.undeployed++;
+                        continue;
+
+                    case WORKSPACE_ROUTE_STALE:
+                        /* Git moved, and no edit stands: apply's, the user's
+                         * claims on the row included, beside the rows no copy
+                         * stands at yet, --force or not */
                         partition->skipped.undeployed++;
                         continue;
 
@@ -1125,8 +1133,8 @@ static void update_print_preview(
     CHECK_NULL(partition);
 
     /* Display modified files section — the deployed files with a path bit:
-     * divergent content or metadata, a conflict --force took among them, its
-     * line's [stale] or [reassigned] saying what Git moved */
+     * divergent content or metadata, an edit --force took over a move of Git's
+     * among them, its line's [stale] or [reassigned] saying which */
     if (partition->modified_files.count > 0) {
         output_list_t *list = output_list_create(
             out, "Modified files",
@@ -2043,7 +2051,7 @@ static const args_opt_t update_opts[] = {
     ARGS_FLAG(
         "f force",
         cmd_update_options_t,force,
-        "Also commit conflicts and unconfirmed paths, as they are on disk"
+        "Also commit edits over the profile's changes, and unconfirmed paths"
     ),
     ARGS_FLAG(
         "n dry-run",
@@ -2104,9 +2112,10 @@ const args_command_t spec_update = {
         "\n"
         "Conflicts and Unconfirmed Paths:\n"
         "  A plain update skips the files 'dotta status' lists under these\n"
-        "  headings. --force commits them as they are on disk, the way\n"
-        "  'apply --force' takes the profile's version instead. With no path\n"
-        "  it takes all of them, so name the files to commit.\n",
+        "  headings, and any other edited file whose profile changed too.\n"
+        "  --force commits them as they are on disk, the way 'apply --force'\n"
+        "  takes the profile's version instead. With no path it takes all of\n"
+        "  them, so name the files to commit.\n",
     .examples     =
         "  %s update                             # Every modified path\n"
         "  %s update ~/.bashrc                   # Specific file\n"

@@ -1218,13 +1218,6 @@ static inline bool workspace_untouched(const workspace_item_t *item) {
  * socket or a device, which no type stands as — nor an absence, nor a node no
  * look reached (FS_OCCUPANT_UNKNOWN). Who moved is the route's
  * (workspace_item_route), never this.
- *
- * Readers: workspace_item_route (the KIND rung: a kind Git did not move that no
- * capture commits), cmds/update.c update_partition (whether --force takes a
- * conflict or bytes no base proves — asked of a KIND too, the conflicts' section
- * mate, which it always refuses), cmds/apply.c apply_print_deploy_skips (whether
- * a consent skip has a disk-wins verb), cmds/diff.c diff_status_line (whether a
- * conflict's downstream line names one). A reader not on this list is a bug.
  */
 static inline bool workspace_capturable(const workspace_item_t *item) {
     switch (item->occupant) {
@@ -1586,11 +1579,11 @@ typedef enum {
  *   CLAIM_MOVED beside       MERGE — a claim Git's to bring (divergence_type_t)
  *     CONTENT                beside an edit a base of this profile's proves the
  *                            user's, and one version holds both: apply's, which
- *                            sets the claim on the file that stands. Never
- *                            update's, forced or not: its capture takes the item
- *                            whole, disk's claim over the move Git made, where
- *                            once apply has run the edit is a capture's alone.
- *                            CONFLICT where none does (core/workspace.c
+ *                            sets the claim on the file that stands, the edit a
+ *                            capture's once it has. Before that a capture takes
+ *                            the item whole, disk's claim over the move Git made:
+ *                            update's under --force alone. CONFLICT where no
+ *                            version holds both (core/workspace.c
  *                            workspace_mergeable), and the ways out are the
  *                            conflict's, above. TYPE never rides beside a claim
  *                            bit, each analysis asking the claim only of a look

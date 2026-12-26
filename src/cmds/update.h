@@ -30,7 +30,7 @@ typedef struct {
     const char *message;            /* Custom commit message */
     char **exclude_patterns;        /* Exclude patterns (glob) - read-only */
     size_t exclude_count;           /* Number of exclude patterns */
-    bool force;                     /* Keep disk's over conflicts and unconfirmed paths */
+    bool force;                     /* Keep disk's wherever an edit stands */
     bool dry_run;                   /* Don't commit, just show changes */
     int verbosity;                  /* dotta_verbosity_t (int for ARGS_FLAG_SET) */
     bool include_new;               /* Include new files from tracked directories */
@@ -45,7 +45,7 @@ typedef struct {
  * Update command implementation
  *
  * Finds the modified paths and commits each change to the profile it belongs
- * to; under --force, the conflicts and unconfirmed paths too, as disk holds them
+ * to; under --force, every edit a plain run leaves too, as disk holds it
  * (cmds/update.c update_partition).
  *
  * @param ctx Dispatch context (must not be NULL)

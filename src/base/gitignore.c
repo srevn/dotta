@@ -85,9 +85,9 @@
 #include "base/heap.h"
 #include "base/wildmatch.h"
 
-/* A subject's copy on the stack; a longer one is copied to the heap. A line and
- * a ruleset have no bound of their own, as git's have none: what bounds a pattern
- * is the medium it came in (gitignore.h). */
+/* A rung's copy on the stack (match_glob); a longer one is copied to the heap.
+ * A line and a ruleset have no bound of their own, as git's have none: what bounds
+ * a pattern is the medium it came in (gitignore.h). */
 #define PATH_STACK_BUFFER 4096
 
 /* Rule flags — module-private, and the parse's. */
@@ -293,6 +293,25 @@ static bool literal_equal(const char *a, const char *b, size_t n, unsigned int w
     return true;
 }
 
+/* wildmatch over a text that ends at its length — git's fnmatch_icase_mem. The
+ * matcher reads to a NUL, and a directory above the path ends where the path
+ * goes on: its text is copied, where one that ends with its string is read in
+ * place. */
+static bool match_glob(const char *pattern, const char *text, size_t len, unsigned int wm) {
+    if (text[len] == '\0')
+        return wildmatch(pattern, text, wm) == WM_MATCH;
+
+    char stack[PATH_STACK_BUFFER];
+    char *copy = len < sizeof(stack) ? stack : heap_alloc(len + 1);
+    memcpy(copy, text, len);
+    copy[len] = '\0';
+    bool matched = wildmatch(pattern, copy, wm) == WM_MATCH;
+    if (copy != stack)
+        free(copy);
+
+    return matched;
+}
+
 /* A bare rule against one basename — git's match_basename. A rule that cannot
  * glob is a length and a literal compare, `*literal` a compare of the tail, and
  * only what neither answers reaches wildmatch. */
@@ -309,7 +328,7 @@ static bool match_basename(
                && literal_equal(r->body + 1, basename + basename_len - tail, tail, wm);
     }
 
-    return wildmatch(r->body, basename, wm) == WM_MATCH;
+    return match_glob(r->body, basename, basename_len, wm);
 }
 
 /* An anchored rule against a whole rung — git's match_pathname, without the base
@@ -325,7 +344,7 @@ static bool match_fullpath(
     wm |= WM_PATHNAME;
 
     if (r->prefix == 0)
-        return wildmatch(r->body, rung, wm) == WM_MATCH;
+        return match_glob(r->body, rung, rung_len, wm);
 
     if (r->prefix > rung_len || !literal_equal(r->body, rung, r->prefix, wm))
         return false;
@@ -334,19 +353,18 @@ static bool match_fullpath(
 
     size_t keep = r->prefix - 1;
 
-    return wildmatch(r->body + keep, rung + keep, wm) == WM_MATCH;
+    return match_glob(r->body + keep, rung + keep, rung_len - keep, wm);
 }
 
 /* The rule that decides at one rung — git's last_matching_pattern_from_list:
  * the rules in reverse, the first to match (last-match-wins), an anchored one
- * against the whole rung and a bare one against its basename. No ancestor is
- * consulted: the walk is the caller's, and it knows where the rung and its basename
- * begin and end. NULL when the ruleset says nothing about this rung. */
+ * against the whole rung and a bare one against its basename. The rung is the
+ * path's first `end` bytes, its basename the ones from `base` on. No ancestor
+ * is consulted: the walk is the caller's. NULL when the ruleset says nothing
+ * about this rung. */
 static const gitignore_rule_t *match_rung(
-    const gitignore_ruleset_t *set, const char *rung, size_t rung_len,
-    const char *basename, bool is_dir
+    const gitignore_ruleset_t *set, const char *path, size_t base, size_t end, bool is_dir
 ) {
-    size_t basename_len = rung_len - (size_t) (basename - rung);
     unsigned int wm = set->casing == GITIGNORE_CASE_INSENSITIVE ? WM_CASEFOLD : 0;
 
     for (size_t i = set->count; i > 0; --i) {
@@ -355,9 +373,9 @@ static const gitignore_rule_t *match_rung(
             continue;
 
         if (r->flags & GITIGNORE_FLAG_FULLPATH) {
-            if (match_fullpath(r, rung, rung_len, wm))
+            if (match_fullpath(r, path, end, wm))
                 return r;
-        } else if (match_basename(r, basename, basename_len, wm)) {
+        } else if (match_basename(r, path + base, end - base, wm)) {
             return r;
         }
     }
@@ -367,7 +385,7 @@ static const gitignore_rule_t *match_rung(
 
 /* --- The subject ----------------------------------------------------- */
 
-/* A whole path as a subject — the one a walk cuts, and the one a literal names:
+/* A whole path as a subject — the one a walk reads, and the one a literal names:
  * the leading slashes are the caller's spelling and are dropped, and a trailing
  * one is read as the directory hint it is — `*is_dir` is set by one, never cleared.
  * Answers the subject's length, from where `*path` now points; 0 for one with
@@ -385,24 +403,21 @@ static size_t path_subject(const char **path, bool *is_dir) {
     return len;
 }
 
-/* The subject a walk cuts (path_subject), copied into `dst` (room for strlen(path)
- * + 1). Answers the length written; 0 for a subject with nothing left in it, so
- * no scan is ever asked about an empty rung. */
-static size_t copy_subject(char *dst, const char *path, bool *is_dir) {
-    size_t len = path_subject(&path, is_dir);
-    memcpy(dst, path, len);
-    dst[len] = '\0';
+/* Where the component of the subject that begins at `base` ends: at the next
+ * separator, or with the subject. At `base` itself for an empty one, which is
+ * no rung. */
+static size_t component_end(const char *path, size_t len, size_t base) {
+    const char *slash = memchr(path + base, '/', len - base);
 
-    return len;
+    return slash ? (size_t) (slash - path) : len;
 }
 
-/* How far above the path a rung of the subject stands: the rungs beneath it,
- * counted from `from` — where the next one begins — to the end, an empty component
- * no rung. The subject copy_subject left ends in a component. */
-static size_t rungs_beneath(const char *from) {
+/* How far above the path a rung stands that ends at `end`: the components left
+ * behind it, an empty one none. */
+static size_t rungs_beneath(const char *end) {
     size_t rungs = 0;
-    for (const char *c = from; *c; c++)
-        rungs += *c != '/' && (c == from || c[-1] == '/');
+    for (const char *c = end; *c; c++)
+        rungs += *c != '/' && c[-1] == '/';
 
     return rungs;
 }
@@ -496,65 +511,27 @@ gitignore_ruleset_t *gitignore_ruleset_clone(arena_t *arena, const gitignore_rul
 gitignore_match_t gitignore_eval(
     const gitignore_ruleset_t *set, const char *path, bool is_dir
 ) {
-    gitignore_match_t match = { 0 };
-
     if (!set || !path)
-        return match;
-
-    /* Copy to a mutable, NUL-terminated buffer. The walk cuts the subject in
-     * place at each `/` and restores it, so the buffer holds the whole path at
-     * every step; wildmatch reads until NUL, so no length tracking is needed.
-     *
-     * Buffer strategy: stack covers the common case, and a longer path is copied
-     * to the heap, which cannot fail (base/heap.h) — so every subject is judged
-     * whole, whatever its length. */
-    char stack_buf[PATH_STACK_BUFFER];
-    char *heap = NULL;
-    char *p = stack_buf;
-    size_t n = strlen(path);
-
-    if (n >= sizeof(stack_buf)) {
-        heap = heap_alloc(n + 1);
-        p = heap;
-    }
+        return (gitignore_match_t){ 0 };
 
     /* Git's own order (dir.c: prep_exclude, then last_matching_pattern): every
      * ancestor of the path, shallowest first, and then the path itself. An excluded
      * directory is final — nothing beneath it can be re-included — so the first
-     * ancestor a rule excludes ends the walk and is the answer, standing as many
-     * rungs above the path as lie beneath it. An ancestor a rule *un*-excludes
-     * settles nothing about what lies beneath it, and the walk goes on. */
-    size_t len = copy_subject(p, path, &is_dir);
+     * rung a rule excludes ends the walk and is the answer, standing as many
+     * rungs above the path as lie beneath it. A rung a rule *un*-excludes settles
+     * nothing about what lies beneath it, and the walk goes on. */
+    size_t len = path_subject(&path, &is_dir);
+    for (size_t base = 0, end; base < len; base = end + 1) {
+        end = component_end(path, len, base);
+        if (end == base)
+            continue;
 
-    if (len > 0) {
-        const char *base = p;
-        for (char *slash = strchr(p, '/'); slash; slash = strchr(slash + 1, '/')) {
-            if (slash == base) {          /* an empty component is no rung */
-                base = slash + 1;
-                continue;
-            }
-            *slash = '\0';
-            const gitignore_rule_t *rule = match_rung(
-                set, p, (size_t) (slash - p), base, true
-            );
-            *slash = '/';
-            base = slash + 1;
-
-            if (rule && !(rule->flags & GITIGNORE_FLAG_NEGATIVE)) {
-                match = (gitignore_match_t){ rule, rungs_beneath(base) };
-                goto cleanup;
-            }
-        }
-
-        const gitignore_rule_t *leaf = match_rung(set, p, len, base, is_dir);
-        if (leaf && !(leaf->flags & GITIGNORE_FLAG_NEGATIVE))
-            match.rule = leaf;
+        const gitignore_rule_t *rule = match_rung(set, path, base, end, end < len || is_dir);
+        if (rule && !(rule->flags & GITIGNORE_FLAG_NEGATIVE))
+            return (gitignore_match_t){ rule, rungs_beneath(path + end) };
     }
 
-cleanup:
-    free(heap);
-
-    return match;
+    return (gitignore_match_t){ 0 };
 }
 
 bool gitignore_is_ignored(
@@ -569,48 +546,21 @@ bool gitignore_is_selected(
     if (!set || !path)
         return false;
 
-    char stack_buf[PATH_STACK_BUFFER];
-    char *heap = NULL;
-    char *p = stack_buf;
-    size_t n = strlen(path);
-
-    if (n >= sizeof(stack_buf)) {
-        heap = heap_alloc(n + 1);
-        p = heap;
-    }
-
     /* gitignore_eval's walk, but no rung is final: a list that picks files prunes
      * no traversal, so a `!` beneath a directory rule stands. Of the rules that
      * decide a rung the latest in the list is kept (the set's records are one
      * array), and it is the last rule to reach the path. */
     const gitignore_rule_t *match = NULL;
+    size_t len = path_subject(&path, &is_dir);
+    for (size_t base = 0, end; base < len; base = end + 1) {
+        end = component_end(path, len, base);
+        if (end == base)
+            continue;
 
-    size_t len = copy_subject(p, path, &is_dir);
-
-    if (len > 0) {
-        const char *base = p;
-        for (char *slash = strchr(p, '/'); slash; slash = strchr(slash + 1, '/')) {
-            if (slash == base) {          /* an empty component is no rung */
-                base = slash + 1;
-                continue;
-            }
-            *slash = '\0';
-            const gitignore_rule_t *rule = match_rung(
-                set, p, (size_t) (slash - p), base, true
-            );
-            *slash = '/';
-            base = slash + 1;
-
-            if (rule && (!match || rule > match))
-                match = rule;
-        }
-
-        const gitignore_rule_t *leaf = match_rung(set, p, len, base, is_dir);
-        if (leaf && (!match || leaf > match))
-            match = leaf;
+        const gitignore_rule_t *rule = match_rung(set, path, base, end, end < len || is_dir);
+        if (rule && (!match || rule > match))
+            match = rule;
     }
-
-    free(heap);
 
     return match && !(match->flags & GITIGNORE_FLAG_NEGATIVE);
 }
@@ -628,8 +578,9 @@ const gitignore_rule_t *gitignore_ruleset_find(
         return NULL;
 
     const char *slash = strrchr(rung, '/');
+    size_t base = slash ? (size_t) (slash - rung) + 1 : 0;
 
-    return match_rung(set, rung, strlen(rung), slash ? slash + 1 : rung, is_dir);
+    return match_rung(set, rung, base, strlen(rung), is_dir);
 }
 
 const gitignore_rule_t *gitignore_ruleset_rule(

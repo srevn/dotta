@@ -250,9 +250,8 @@ gitignore_ruleset_t *gitignore_ruleset_clone(arena_t *arena, const gitignore_rul
  * lie beneath it. An ancestor a rule un-excludes settles nothing about what lies
  * beneath it, and the walk continues.
  *
- * Never fails; a path past 4096 bytes is copied to the heap, and let go before
- * the answer. The rule says the rest through its accessors: its pattern as written,
- * its origin, its line. Readers: gitignore_is_ignored, for core/scope.c
+ * Never fails. The rule says the rest through its accessors: its pattern as
+ * written, its origin, its line. Readers: gitignore_is_ignored, for core/scope.c
  * scope_excludes; core/ignore.c ignore_verdict, the ladder's four layers, which
  * the source layer is asked beneath only where they exclude nothing.
  *

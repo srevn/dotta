@@ -8,13 +8,12 @@
  * specification, not a regression net: it asks git(1) itself, and where the two
  * disagree the bug is here.
  *
- * The C is libgit2's, and two functions still read as it wrote them —
- * trailing_space_length counts backwards over a slice the caller owns where git
- * walks forwards over a buffer it may cut, and unescape_spaces has no counterpart
- * at all:
+ * The C is libgit2's, and one function still reads as it wrote it —
+ * trailing_space_length, which counts backwards over a slice the caller owns
+ * where git walks forwards over a buffer it may cut:
  *   src/libgit2/attr_file.c  (git_attr_fnmatch__parse,
  *                             git_attr_fnmatch__match, trailing_space_length,
- *                             unescape_spaces, parse_optimized_patterns)
+ *                             parse_optimized_patterns)
  *   src/libgit2/ignore.c     (ignore_lookup_in_rules)
  * Copyright (C) the libgit2 contributors. GPLv2 with Linking Exception.
  *
@@ -31,16 +30,14 @@
  *  - The trailing-whitespace rule. libgit2 trims a trailing tab as well as a
  *    space, which drops a rule git keeps; gitignore(5) says spaces, and
  *    trim_trailing_spaces trims those alone.
+ *  - The escapes. libgit2 resolves an escaped space ahead of the matcher and
+ *    drops a dangling `\`, which makes `foo\` the rule foo; git hands the matcher
+ *    the line as written, and there a dangling escape matches nothing.
  *  - A byte-order mark opens a file, not its first rule (git sheds one per buffer
  *    in add_patterns_from_buffer; libgit2 sheds none).
  *  - The matcher's shortcuts: parse_path_pattern's nowildcardlen and ENDSWITH,
  *    read by match_basename and match_pathname, answer a rule that cannot glob
  *    with a memcmp and never reach wildmatch at all. They change no answer.
- *
- * unescape_spaces is the one rule kept from libgit2, and it is answer-neutral:
- * it resolves the escapes wildmatch resolves anyway, so a literal reads its full
- * length and the shortcuts above reach further. A *dangling* escape is kept rather
- * than dropped — the one shape where dropping it changed an answer.
  *
  * One deliberate difference from git, which the parity suite cannot see, for it
  * asks only about files, is where a pattern enters: git hands a command-line
@@ -106,7 +103,7 @@
  * stay in the arena the parse put them in, shared by every copy. */
 struct gitignore_rule {
     const char *body;                 /* what the matcher reads: the head and the
-                                       * marker off, the escapes resolved */
+                                       * marker off */
     size_t len;                       /* strlen(body) */
     size_t prefix;                    /* its literal head (git's nowildcardlen);
                                        * == len when nothing in it can glob */
@@ -123,15 +120,6 @@ struct gitignore_ruleset {
     size_t count;
     size_t capacity;
 };
-
-/* --- Character predicates ------------------------------------------- */
-/* Mirrors libgit2's git__isspace so parse behaviour stays identical. Inline and
- * private to avoid cross-module coupling. */
-
-static inline bool is_ws(char c) {
-    return c == ' ' || c == '\t' || c == '\n'
-           || c == '\f' || c == '\r' || c == '\v';
-}
 
 /* --- Trailing-space counting ---------------------------------------- */
 
@@ -156,41 +144,6 @@ static size_t trailing_space_length(const char *p, size_t len) {
     }
 
     return len - n;
-}
-
-/* --- Space-unescape in place ---------------------------------------- */
-
-/* Resolves the escapes wildmatch would resolve anyway — `\ ` becomes a space,
- * and every other escape keeps its backslash — so a pattern that cannot glob is
- * as long as it reads. git has no such pass; it hands the line to the matcher
- * as written, which answers the same. The one shape where the two could part is
- * a *dangling* escape (`foo\`), and it is kept: wildmatch reads a trailing
- * backslash as an escape with nothing behind it and refuses every subject, which
- * is what git answers for such a rule. */
-static size_t unescape_spaces(char *str) {
-    char *scan, *pos = str;
-    bool escaped = false;
-
-    for (scan = str; *scan; scan++) {
-        if (!escaped && *scan == '\\') {
-            escaped = true;
-            continue;
-        }
-
-        /* Preserve the escape for non-space escapes. */
-        if (escaped && !is_ws(*scan))
-            *pos++ = '\\';
-
-        *pos++ = *scan;
-        escaped = false;
-    }
-
-    if (escaped)
-        *pos++ = '\\';       /* nothing behind it, and the matcher says so */
-
-    *pos = '\0';
-
-    return (size_t) (pos - str);
 }
 
 /* --- Rule storage ---------------------------------------------------- */
@@ -307,27 +260,21 @@ static gitignore_rule_t parse_line(arena_t *arena, const char *line, size_t line
             flags &= ~GITIGNORE_FLAG_FULLPATH;
     }
 
-    /* The rule as written — the `!` and the anchor slash included, what the span
-     * left off the back excluded — kept for the verdict's report. */
-    char *pattern = arena_strndup(arena, line, span);
-    char *copy = arena_strndup(arena, body, length);
-
-    length = unescape_spaces(copy);
-
-    /* What the matcher can answer without asking wildmatch: how much of the pattern
-     * is a literal, and whether it is a `*` with a literal behind it. Both read
-     * the copy after the escapes are resolved, where `a\ b` is the three-byte
-     * literal it will be compared as. git's parse_path_pattern, whose no_wildcard
-     * is the second test spelled out. */
-    if (copy[0] == '*' && copy[1 + wildmatch_literal_length(copy + 1)] == '\0')
+    /* What the matcher can answer without asking wildmatch: how much of the body
+     * is a literal, and whether it is a `*` with a literal behind it — git's
+     * parse_path_pattern, whose no_wildcard is the second test spelled out. */
+    body = arena_strndup(arena, body, length);
+    if (body[0] == '*' && body[1 + wildmatch_literal_length(body + 1)] == '\0')
         flags |= GITIGNORE_FLAG_ENDSWITH;
 
+    /* The rule as written — the `!` and the anchor slash included, what the span
+     * left off the back excluded — is kept beside it, for the verdict's report. */
     return (gitignore_rule_t){
-        .body = copy,
+        .body = body,
         .len = length,
-        .prefix = wildmatch_literal_length(copy),
+        .prefix = wildmatch_literal_length(body),
         .flags = flags,
-        .pattern = pattern,
+        .pattern = arena_strndup(arena, line, span),
     };
 }
 

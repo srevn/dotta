@@ -102,31 +102,19 @@ typedef struct {
  * leading positional of list, diff, apply, update and revert may be a profile
  * or a path, and this tells the two apart with no repository in hand. A path
  * announces itself — absolute (`/x`), tilde (`~/x`), dot-relative (`./x`, `../x`,
- * `.rc`), under a storage label (infra/label.h label_prefixes), or a pattern
- * that selects one. A name announces nothing, and neither does a name with a
- * separator in it: the layering convention spells profiles `<os>/<variant>` and
- * `hosts/<host>/<variant>`, so `darwin/work` and `src/config` are one shape and
- * only the profile reading has no other spelling — `./src/config` is the path's.
- * A profile whose own name announces a path is named with -p, which is what each
- * of them calls that flag at its own slot.
+ * `.rc`), under a storage label (infra/label.h label_prefixes), by a '!' first,
+ * or by a byte the matcher reads as more than itself, wherever it stands
+ * (base/wildmatch.h wildmatch_literal_length). A name announces nothing, and
+ * neither does a name with a separator in it: the layering convention spells
+ * profiles `<os>/<variant>` and `hosts/<host>/<variant>`, so `darwin/work` and
+ * `src/config` are one shape and only the profile reading has no other spelling
+ * — `./src/config` is the path's. A profile whose own name announces a path is
+ * named with -p, which is what each of them calls that flag at its own slot.
  *
- * A pattern is what the filter compiles as a rule (input_announces_rule), so a
- * token answered here as one never lands in a bucket that cannot read it.
- *
- * This is not the resolver's own reading of the same string, and neither implies
- * the other: this one is asked before a slot is decided, and the resolver's
- * filesystem shape is wider — it reads `a/b` as a path, its caller having decided
- * so — while its refusal is narrower, a pattern announcing a path that no reading
- * places:
- *
- *   input        announces a path   the resolver reads
- *   config       no                 refused
- *   src/config   no                 $CWD/src/config
- *   *.conf       yes                refused
- *   !.a          yes                refused
- *   ./config     yes                $CWD/config
- *   home/x       yes                home/x
- *   home         yes                home
+ * Whatever announces a path the resolver reads (input_resolve), so no token lands
+ * in a bucket that cannot read it. The resolver's own reading is wider by that
+ * one shape, its caller having decided the slot: `src/config` there is the working
+ * directory's.
  *
  * Reads the grammar and no table of roots, as the resolver does (this file's
  * banner). The other classifier a positional meets — whether it announces a commit
@@ -139,11 +127,11 @@ typedef struct {
  * (cmds/apply.c apply_post_parse), update's first-positional rule and its
  * completion, revert's first word, in every form, and its completion's search
  * for the profile holding a path (cmds/revert.c revert_post_parse, revert_holder),
- * and the commit slot after a word that names no profile (cmds/completion.c
- * completion_commits_at).
+ * the commit slot after a word that names no profile (cmds/completion.c
+ * completion_commits_at), and the resolver, of a word standing alone.
  *
  * @param input The positional (may be NULL, which announces nothing)
- * @return true iff the input announces a path, or a pattern that selects one
+ * @return true iff the input announces a path
  */
 bool input_announces_path(const char *input);
 
@@ -154,13 +142,13 @@ bool input_announces_path(const char *input);
  * ':' of the word its commit leaves), asked of a token whose slot is undecided
  * and before a pattern is read in it — so `p:*.conf` is p's pattern, never a
  * path holding a ':'. The first ':' sets a profile apart unless the token announces
- * a path before it: a place in its first byte, a label opening it, or a rule —
- * a negation, or a wildcard ahead of the ':', one after it being the profile's
- * own pattern. So a path holding a ':' keeps its reading — `~/a:b`, `home/a:b`,
- * `*a:b*`, `./a:b`, `!a:b` — and a ':' opening the token sets apart a profile
- * it does not name, which the reading refuses: `:x` names no profile before its
- * ':'. A label's word alone before the ':' is a profile's name, the one spelling
- * a positional has for a profile so named (`home:~/.x`), `home` alone being the
+ * a path before it: a place or a '!' in its first byte, a label opening it, or
+ * a pattern's byte ahead of the ':', one after it being the profile's own pattern.
+ * So a path holding a ':' keeps its reading — `~/a:b`, `home/a:b`, `*a:b*`,
+ * `./a:b`, `!a:b` — and a ':' opening the token sets apart a profile it does
+ * not name, which the reading refuses: `:x` names no profile before its ':'. A
+ * label's word alone before the ':' is a profile's name, the one spelling a
+ * positional has for a profile so named (`home:~/.x`), `home` alone being the
  * namespace's own directory (input_announces_path).
  *
  * A basename pattern holding a ':' ahead of its first wildcard reads as a profile
@@ -185,10 +173,7 @@ bool input_announces_profile(const char *input);
  * holds. A backslash alone is no rule: a name holding one is its own, so the
  * alphabet is the wildcards' and not the matcher's whole (base/wildmatch.h).
  *
- * Readers: infra/pathspec.c pathspec_create (the filter's gate) and
- * input_announces_path (a pattern announces a path) — the one alphabet, so a
- * pattern never lands in a bucket that cannot read it, and the one
- * input_announces_profile reads ahead of a ':'.
+ * Reader: infra/pathspec.c pathspec_create, the filter's gate.
  *
  * @param input The input (must not be NULL)
  * @return true iff the input announces a rule
@@ -259,15 +244,16 @@ error_t input_refspec(const char *input, arena_t *arena, input_refspec_t *out);
  * stat, no table: the argument need not exist, and a root named by its own spelling
  * (`~`, a target's path) is a filesystem path like any other, where the same
  * root named by its label's word is a name — two keys for one place, and the
- * verb decides what to do with each. A word standing alone that is none of the
- * three is refused, because a caller's path slot may hold a profile and the
- * resolver cannot see whose does: add's grammar reads one as the jail's or the
- * working directory's and reads it through input_filesystem_path too (cmds/add.c
- * add_spell).
+ * verb decides what to do with each. A plain word standing alone, which announces
+ * no path (input_announces_path), is refused, because a caller's path slot may
+ * hold a profile and the resolver cannot see whose does: add's grammar reads
+ * one as the jail's or the working directory's and reads it through
+ * input_filesystem_path too (cmds/add.c add_spell).
  *
  *   ~/.bashrc                 -> FILESYSTEM $HOME/.bashrc   (HOME as the identity spells it)
  *   ./config    (in /etc)     -> FILESYSTEM /etc/config
  *   .bashrc     (in $HOME)    -> FILESYSTEM $HOME/.bashrc
+ *   a[1].md     (in $HOME)    -> FILESYSTEM $HOME/a[1].md   (no byte is a pattern's here)
  *   ~/link/x    (~/link -> ~/real, bound or not)
  *                             -> FILESYSTEM $HOME/link/x    (the link is a component)
  *   ~/link/../x               -> FILESYSTEM $HOME/x         ('..' pops the link's spelling)
@@ -276,7 +262,7 @@ error_t input_refspec(const char *input, arena_t *arena, input_refspec_t *out);
  *   custom/                   -> STORAGE    custom          (the namespace's own directory)
  *   home                      -> STORAGE    home
  *   home/../x                 -> refused    (label_validate_storage)
- *   config                    -> refused    (a word standing alone)
+ *   config                    -> refused    (a plain word standing alone)
  *
  * `*out` is zeroed on entry: after an error it is no answer, and a reader that
  * ignores the error meets a NULL rather than a stale string — the zeroed key is

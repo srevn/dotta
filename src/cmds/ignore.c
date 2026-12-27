@@ -567,11 +567,12 @@ static path_kind_t ignore_kind(
  * The *shape* is read by label_prefixes and not by the resolver, because a bare
  * name that is none of the three words is a filesystem argument here — `dotta
  * ignore --test foo.log` reads it against the working directory, as add's grammar
- * does — and input_resolve refuses one, its callers' first positional being a
- * profile. What the shape dispatches to *is* the resolver for a storage spelling,
- * which sheds the directory slash; the filesystem arm is the argument's reading
- * alone, whose answer is what the view's rows are keyed by too (infra/mount.h).
- * Both are read before the view is built, so a refusal is a plain return.
+ * does — and input_resolve refuses a plain one, its callers' first positional
+ * being a profile. What the shape dispatches to *is* the resolver for a storage
+ * spelling, which sheds the directory slash; the filesystem arm is the argument's
+ * reading alone, whose answer is what the view's rows are keyed by too
+ * (infra/mount.h). Both are read before the view is built, so a refusal is a
+ * plain return.
  *
  * The path need not exist: a trailing slash on one that does not is the directory
  * hint, so directory-only patterns (`cache/`) can be tested. The path meets the

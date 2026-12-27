@@ -34,8 +34,7 @@
  *                             one (the refspec's reading, apply's classifier)
  *
  *   input_announces_rule    - the filter's question: a rule, or a path named
- *                             exactly (the pathspec's gate, and the pattern a
- *                             positional announces above)
+ *                             exactly (the pathspec's gate)
  *
  * One dispatch: the resolver reads the storage grammar itself and hands every
  * filesystem spelling (absolute, tilde, relative) to the argument's reading,
@@ -58,40 +57,40 @@
 #include "base/error.h"
 #include "base/path.h"
 #include "base/refspec.h"
+#include "base/wildmatch.h"
 #include "infra/label.h"
 #include "infra/mount.h"
 #include "sys/filesystem.h"
 #include "sys/identity.h"
 
-#define PATH_WILDCARDS "*?["   /* a rule's alphabet: the filter's wildcards */
-
 bool input_announces_path(const char *input) {
     if (!input || input[0] == '\0') return false;
 
-    /* A place, in the first byte; a name, under a label; or a pattern that selects
-     * either. A separator alone announces nothing — that is a profile's own shape,
-     * and the reason this is not the resolver's reading of the same string
-     * (infra/input.h). */
-    return input[0] == '/' || input[0] == '~' || input[0] == '.' ||
-           label_prefixes(input) || input_announces_rule(input);
+    /* A place, or the '!' that leaves one out, in the first byte; a name, under
+     * a label; or a pattern's byte anywhere, which Git lets no branch's name
+     * hold (lib/git/refs.c refname_disposition). A separator alone announces
+     * nothing — that is a profile's own shape, and the reason this is not the
+     * resolver's reading of the same string (infra/input.h). */
+    return input[0] == '/' || input[0] == '~' || input[0] == '.' || input[0] == '!' ||
+           label_prefixes(input) || input[wildmatch_literal_length(input)] != '\0';
 }
 
 bool input_announces_profile(const char *input) {
     const char *colon = input ? strchr(input, ':') : NULL;
     if (colon == NULL) return false;
 
-    /* input_announces_path's tests, a rule's bounded at the ':' — a wildcard
-     * after it is the profile's own pattern — and the label's asked of the whole
-     * token, which a label's word alone before the ':' does not open. A ':' opening
-     * the token passes every one: the separator, with no name before it */
+    /* input_announces_path's tests, a pattern's bounded at the ':' — one after
+     * it is the profile's own — and the label's asked of the whole token, which
+     * a label's word alone before the ':' does not open. A ':' opening the token
+     * passes every one: the separator, with no name before it */
     return !(input[0] == '/' || input[0] == '~' || input[0] == '.' || input[0] == '!' ||
-           label_prefixes(input) || strcspn(input, PATH_WILDCARDS) < (size_t) (colon - input));
+           label_prefixes(input) || wildmatch_literal_length(input) < (size_t) (colon - input));
 }
 
 bool input_announces_rule(const char *input) {
     CHECK_NULL(input);
 
-    return input[0] == '!' || strpbrk(input, PATH_WILDCARDS) != NULL;
+    return input[0] == '!' || strpbrk(input, "*?[") != NULL;
 }
 
 error_t input_refspec(const char *input, arena_t *arena, input_refspec_t *out) {
@@ -167,16 +166,14 @@ error_t input_resolve(const char *input, arena_t *arena, input_path_t *out) {
         return NULL;
     }
 
-    /* A word standing alone — no separator, and no first byte announcing a place
-     * (`/x`, `~/x`, `./x`, `../x`, a dotfile's `.x`) — is neither shape: a caller's
-     * path slot may hold a profile and this function cannot see whose does, so
-     * `./X` is what says a path was meant. One refusal for every verb, and the
-     * only one a word standing alone earns anywhere — the three words are names
-     * and the arm above reads them. A verb that reads a bare word as a path asks
-     * the argument's reading instead (add, the binders, `ignore --test`, the
-     * completion). */
-    if (input[0] != '/' && input[0] != '~' && input[0] != '.' &&
-        !strchr(input, '/')) {
+    /* A plain word standing alone — it announces no path (input_announces_path)
+     * and holds no separator — is neither shape: a caller's path slot may hold
+     * a profile and this function cannot see whose does, so `./X` is what says
+     * a path was meant. One refusal for every verb, and the only one a word
+     * standing alone earns anywhere — the three words are names and the arm above
+     * reads them. A verb that reads such a word as a path asks the argument's
+     * reading instead (add, the binders, `ignore --test`, the completion). */
+    if (!input_announces_path(input) && !strchr(input, '/')) {
         return error_create(
             ERR_INVALID_ARG, "Path '%s' is neither a filesystem path (/x, ~/x, ./x) nor "
             "a storage path (home/..., root/..., custom/...)", input

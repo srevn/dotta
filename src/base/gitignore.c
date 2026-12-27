@@ -276,10 +276,12 @@ static gitignore_rule_t parse_line(arena_t *arena, const char *line, size_t line
 /* The literal compare the matcher's shortcuts make, under wildmatch's own flags:
  * byte for byte, or where WM_CASEFOLD says so with ASCII's letters folded — git's
  * fspathncmp. ASCII's alone, as wildmatch folds them, so a byte past 0x7F is
- * compared as it is. */
+ * compared as it is. Nearly every rule is refused here, and most by one byte:
+ * the last is asked ahead of the call, since names part there sooner than at
+ * their first (`.git` and `.svn`, `.log` and `.lua`). */
 static bool literal_equal(const char *a, const char *b, size_t n, unsigned int wm) {
     if (!(wm & WM_CASEFOLD))
-        return memcmp(a, b, n) == 0;
+        return n == 0 || (a[n - 1] == b[n - 1] && memcmp(a, b, n) == 0);
 
     for (size_t i = 0; i < n; i++) {
         unsigned char x = (unsigned char) a[i];
@@ -314,7 +316,8 @@ static bool match_glob(const char *pattern, const char *text, size_t len, unsign
 
 /* A bare rule against one basename — git's match_basename. A rule that cannot
  * glob is a length and a literal compare, `*literal` a compare of the tail, and
- * only what neither answers reaches wildmatch. */
+ * only what neither answers reaches wildmatch, its literal head compared ahead
+ * of it as match_fullpath's is. */
 static bool match_basename(
     const gitignore_rule_t *r, const char *basename, size_t basename_len, unsigned int wm
 ) {
@@ -328,7 +331,9 @@ static bool match_basename(
                && literal_equal(r->body + 1, basename + basename_len - tail, tail, wm);
     }
 
-    return match_glob(r->body, basename, basename_len, wm);
+    return r->prefix <= basename_len
+           && literal_equal(r->body, basename, r->prefix, wm)
+           && match_glob(r->body, basename, basename_len, wm);
 }
 
 /* An anchored rule against a whole rung — git's match_pathname, without the base

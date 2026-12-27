@@ -203,8 +203,8 @@ preview and its new-files question
 - `DOTTA_CONFIG_FILE` - Path to the configuration file the run read
 - `DOTTA_COMMAND` - Always "update"
 - `DOTTA_PROFILE` - Space-separated list of profiles being updated
-- `DOTTA_PATH_COUNT` - Number of paths: the arguments as given (file or dir); 0
-  on a run given none, which updates every modified path
+- `DOTTA_PATH_COUNT` - Number of paths: the ones the run names (file or dir),
+  and none left out with a `!`; 0 on a run that names none
 - `DOTTA_PATH_0`, `DOTTA_PATH_1`, ... - Each path, as given (0-indexed)
 - `DOTTA_DRY_RUN` - "1" if dry-run, "0" otherwise
 
@@ -229,8 +229,8 @@ report is printed; a run stopped at a profile fires none
 - `DOTTA_CONFIG_FILE` - Path to the configuration file the run read
 - `DOTTA_COMMAND` - Always "update"
 - `DOTTA_PROFILE` - Space-separated list of profiles that were updated
-- `DOTTA_PATH_COUNT` - Number of paths: the arguments as given (file or dir); 0
-  on a run given none, which updates every modified path
+- `DOTTA_PATH_COUNT` - Number of paths: the ones the run names (file or dir),
+  and none left out with a `!`; 0 on a run that names none
 - `DOTTA_PATH_0`, `DOTTA_PATH_1`, ... - Each path, as given (0-indexed)
 - `DOTTA_DRY_RUN` - Always "0" — post-update does not fire on dry-run
 

@@ -13,9 +13,10 @@
 #   DOTTA_CONFIG_FILE - Path to the configuration file the run read
 #   DOTTA_COMMAND     - Command being executed ("update")
 #   DOTTA_PROFILE     - Space-separated list of profiles being updated
-#   DOTTA_PATH_COUNT  - Number of paths given, each a file or a directory;
-#                       0 when updating the full workspace, so the checks
-#                       below run only on an update that names its paths
+#   DOTTA_PATH_COUNT  - Number of paths the update names, each a file or a
+#                       directory, and none left out with a !; 0 where it
+#                       names none, so the checks below run only on an
+#                       update that names its paths
 #   DOTTA_PATH_0      - First path (0-indexed)
 #   DOTTA_PATH_1      - Second path
 #   DOTTA_PATH_N      - Nth path (where N = 0 to COUNT-1)

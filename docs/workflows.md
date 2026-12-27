@@ -146,10 +146,12 @@ To delete a file everywhere, delete it and run `dotta update`: see [Removing Fil
 
 ### Naming Paths
 
-A path holding `*`, `?` or `[` is also a pattern; a `\` before each `\`, `*`, `?` and `[` names that one path, and a leading `!` leaves out what it names:
+A path names itself and everything in it. One holding `*`, `?` or `[` is also a pattern, matched as git does: `*` reaches into directories. A `\` before each `\`, `*`, `?` and `[` names that one path, and a leading `!` leaves a path out:
 
 ```bash
-dotta update '~/.config/*' '!~/.config/secret'
+dotta update ~/.config '!~/.config/secret'   # all of ~/.config but the secret
+dotta update '!~/.config/secret'             # everything but the secret
+dotta diff '~/.config/*.lua'                 # every .lua file in ~/.config, however deep
 ```
 
 ## Checking Status
@@ -195,10 +197,7 @@ A script hands a path back escaped as [Naming Paths](#naming-paths) says:
 paths=()
 while IFS=$'\t' read -r -d '' _ section _ kind _ _ _ path; do
     [[ $section == uncommitted && $kind == file ]] || continue
-    if [[ $path == *[*?[]* ]]; then   # a pattern too: escape it to name just this path
-        path=${path//\\/\\\\} path=${path//\*/\\*} path=${path//\?/\\?} path=${path//\[/\\[}
-        [[ $path == *' ' ]] && path="${path% }\\ "
-    fi
+    path=${path//\\/\\\\} path=${path//\*/\\*} path=${path//\?/\\?} path=${path//\[/\\[}   # just this path
     paths+=("$path")
 done < <(dotta status --raw)
 (( ${#paths[@]} )) && dotta diff "${paths[@]}"

@@ -55,9 +55,9 @@ static void status_print_profiles(
 ) {
     /* No profile enabled: the sentence profile list says over the same rows, in
      * the section's place (cmds/profile.c profile_list). Asked of the state's
-     * rows, never the scope's: the scope holds the enabled profiles whose branch
-     * is here (core/scope.h scope_enabled), and one whose branch is gone is a
-     * row of the section all the same, "(no branch)" */
+     * rows, never the view's set, which holds the enabled profiles whose branch
+     * is here (core/manifest.h manifest_profiles): one whose branch is gone is
+     * a row of the section all the same, "(no branch)" */
     if (state_profiles(state).count == 0) {
         output_info(out, OUTPUT_NORMAL, "No enabled profiles");
         return;
@@ -406,8 +406,8 @@ static void status_print_profiles(
  *
  * @param out Output context (must not be NULL)
  * @param ws Workspace (must not be NULL, borrowed from caller)
- * @param scope Operation scope (must not be NULL; its filter dimension drives
- *              display)
+ * @param scope Operation scope (must not be NULL): its profiles' items alone
+ *              are displayed
  */
 static void status_print_manifest(
     output_t *out,
@@ -495,8 +495,8 @@ typedef struct {
  * that settles it, the rest counted as hidden
  *
  * @param ws Workspace (must not be NULL)
- * @param scope Operation scope (must not be NULL; its filter dimension decides
- *              what is filed)
+ * @param scope Operation scope (must not be NULL): its profiles' items alone
+ *              are filed
  * @param arena Arena the partition's slices live in: the command's (must not be
  *              NULL)
  * @param partition Output, zeroed then filled (must not be NULL)
@@ -1373,8 +1373,8 @@ static int status_write_item(const workspace_item_t *item, const char *section) 
  *
  * @param partition The diverged items, filed (must not be NULL)
  * @param ws Workspace (must not be NULL)
- * @param scope Operation scope (must not be NULL; its filter dimension picks
- *              the clean rows, as the partition picked the rest)
+ * @param scope Operation scope (must not be NULL): it picks the clean rows, as
+ *              the partition picked the rest
  * @param full Whether the clean rows follow the sections
  * @return Error or NULL on success
  */
@@ -1726,8 +1726,8 @@ static void status_print_remote(const dotta_ctx_t *ctx, const status_remote_t *r
  *
  * @param ctx Dispatch context (must not be NULL)
  * @param ws Workspace (NULL where the local half did not run: no line of it)
- * @param scope Operation scope (must not be NULL; its filter dimension drives
- *              the count)
+ * @param scope Operation scope (must not be NULL): its profiles' paths alone
+ *              are counted
  * @param partition The diverged items, filed (must not be NULL; read where the
  *                  workspace is)
  * @param remote The transport's answer (must not be NULL; its zero value no line)
@@ -1926,13 +1926,9 @@ error_t cmd_status(const dotta_ctx_t *ctx, const cmd_status_options_t *opts) {
 
     /* Build operation scope
      *
-     *   scope_enabled  — the persistent enabled set, the CLI filter's bound.
-     *   scope_profiles — display face (enabled profile list, remote status).
-     *
      * Zero enabled profiles is a valid state: workspace classifies all state
      * entries as orphaned. This enables the "disable last profile, then status"
-     * workflow. scope_build returns success with an empty enabled set — no special
-     * handling needed here. */
+     * workflow. */
     scope_inputs_t scope_inputs = {
         .profiles      = opts->profiles,
         .profile_count = opts->profile_count,
@@ -1946,9 +1942,9 @@ error_t cmd_status(const dotta_ctx_t *ctx, const cmd_status_options_t *opts) {
      *
      * The workspace's profile set is the view's — the persistent enabled set —
      * so orphan detection is exact whatever -p narrowed. status_partition then
-     * applies the CLI filter dimension via scope_accepts_profile so `dotta status
-     * -p work` matches `dotta apply -p work` behavior, and the sections, the
-     * items and the summary read what it filed.
+     * applies the CLI filter via scope_accepts_profile so `dotta status -p work`
+     * matches `dotta apply -p work` behavior, and the sections, the items and
+     * the summary read what it filed.
      */
     workspace_t *ws = NULL;
     status_partition_t partition = { 0 };

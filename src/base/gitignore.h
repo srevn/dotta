@@ -31,10 +31,9 @@
  *
  * A rule is one line of the grammar (`gitignore_rule_t`): what a ruleset holds
  * and answers with — the rule deciding one rung, and each rule in order — and
- * what a caller whose program is neither parses and asks alone (infra/pathspec,
- * which reads its rules in its own order and walks the rungs itself). A rule
- * knows the pattern it was written as, the line of the file it was read from,
- * and the origin its set gave it.
+ * what a caller whose program is neither parses and asks alone. A rule knows
+ * the pattern it was written as, the line of the file it was read from, and the
+ * origin its set gave it.
  *
  * Two kinds of input reach the grammar. A *file* is lines
  * (gitignore_ruleset_append_file): a byte-order mark at its head is the file's,
@@ -107,8 +106,7 @@ typedef enum {
  * own record, which the set's next append may move — or a rule of its own, parsed
  * and asked alone (gitignore_rule_parse, at the end of this header) — no ruleset
  * around it, and so neither of the ruleset's programs: no ancestors, no order,
- * nothing final — for a caller whose program is its own and reads each rule itself
- * (infra/pathspec: its rules in its own order, over rungs of its own walk).
+ * nothing final — for a caller whose program is its own and reads each rule itself.
  */
 typedef struct gitignore_rule gitignore_rule_t;
 
@@ -527,8 +525,7 @@ size_t gitignore_rule_span(const char *line, size_t len);
  *
  * git asks a pathspec item's spelling beside its pattern, an exclude's too
  * (lib/git/dir.c match_pathspec_item: the literal compare before git_fnmatch),
- * and a gitignore line's never: a ruleset holds no literal. Reader:
- * infra/pathspec.c compile_rule, whose program asks every rule both ways.
+ * and a gitignore line's never: a ruleset holds no literal.
  *
  * @param arena Arena the copy lives in (must not be NULL)
  * @param rule  The rule (must not be NULL)

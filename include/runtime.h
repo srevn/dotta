@@ -239,17 +239,17 @@ typedef enum dotta_verbosity {
  * (`profile_capture_ancestors`, `profile_derive_ancestors`: update). Reading a
  * CLI path is not one of those verbs: an argument's key is the normalizer's own
  * string and no root's spelling is read to make it (`infra/input.h`), so apply,
- * whose path filter is those strings, and status, which filters by profile alone
- * and compiles none, declare no table. add asks the verbs and declares none: it
- * brings a binding no row need hold (`add --target`) and builds the same table
- * with that binding standing for its profile's row (`core/manifest.h`
- * `manifest_mount_table`), where the dispatcher's would be a second build of
- * the same rows. A command that declares the view as well borrows the view's
- * table — `manifest_mounts`, the one the builder derived from the rows it read
- * — so the names it places and the rows it selects read one value; a command
- * that declares `mounts` alone gets its own build from the same rows. Every
- * filesystem path the run spells — a row's, a record's, an argument's — is a
- * root's spelling and a tail, the binder's or the user's own (`infra/mount.h`).
+ * whose path filter is those strings, and status, which filters by profile alone,
+ * declare no table. add asks the verbs and declares none: it brings a binding
+ * no row need hold (`add --target`) and builds the same table with that binding
+ * standing for its profile's row (`core/manifest.h` `manifest_mount_table`),
+ * where the dispatcher's would be a second build of the same rows. A command
+ * that declares the view as well borrows the view's table — `manifest_mounts`,
+ * the one the builder derived from the rows it read — so the names it places
+ * and the rows it selects read one value; a command that declares `mounts` alone
+ * gets its own build from the same rows. Every filesystem path the run spells —
+ * a row's, a record's, an argument's — is a root's spelling and a tail, the
+ * binder's or the user's own (`infra/mount.h`).
  *
  * crypto
  * ------

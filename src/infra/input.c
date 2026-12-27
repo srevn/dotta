@@ -1,41 +1,6 @@
 /**
  * input.c - The readings of a CLI argument: the refspec it spells, the key it names
  *
- * The readings of a flexible CLI argument:
- *
- *   input_resolve           - the key the input names: a filesystem path (a
- *                             filesystem shape, normalized) or a storage path
- *                             (validated, as typed) — the pathspec, and every
- *                             verb that takes a path from the command line
- *
- *   input_filesystem_path   - that key alone, in the arena: filesystem path ->
- *                             absolute filesystem path, a relative one's working
- *                             directory spelled under HOME, for a caller whose
- *                             grammar has no storage arm to dispatch to (add, a
- *                             target, ignore --test, the completion, a filesystem
- *                             rule's anchor)
- *
- *   input_target            - that key, held to a target's rules (infra/mount.h
- *                             mount_validate_target), for the three binders:
- *                             the --target flags and the editor's save
- *
- *   input_refspec           - a positional of the refspec family, read once: its
- *                             commit, then its profile where the first ':' sets
- *                             one apart, then its path — every verb that reads
- *                             a refspec, and the scope's profile:path arguments
- *
- *   input_announces_path    - the grammars' question, asked of a positional whose
- *                             slot is still undecided: a path, or a name (list,
- *                             diff, apply, update)
- *
- *   input_announces_profile
- *                           - the refspec's, asked of the same positional: a
- *                             profile set apart at its first ':', or a path holding
- *                             one (the refspec's reading, apply's classifier)
- *
- *   input_announces_rule    - the filter's question: a rule, or a path named
- *                             exactly (the pathspec's gate)
- *
  * One dispatch: the resolver reads the storage grammar itself and hands every
  * filesystem spelling (absolute, tilde, relative) to the argument's reading,
  * whose answer is the key. The grammar of a name (infra/label.h: label_prefixes,
@@ -85,12 +50,6 @@ bool input_announces_profile(const char *input) {
      * passes every one: the separator, with no name before it */
     return !(input[0] == '/' || input[0] == '~' || input[0] == '.' || input[0] == '!' ||
            label_prefixes(input) || wildmatch_literal_length(input) < (size_t) (colon - input));
-}
-
-bool input_announces_rule(const char *input) {
-    CHECK_NULL(input);
-
-    return input[0] == '!' || strpbrk(input, "*?[") != NULL;
 }
 
 error_t input_refspec(const char *input, arena_t *arena, input_refspec_t *out) {

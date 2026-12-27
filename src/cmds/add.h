@@ -71,16 +71,16 @@ typedef struct {
  *
  * **What the ignore rules reach** is what this add discovers: a path the profile
  * does not claim. A claim — a file the profile holds, a directory it tracks —
- * meets the command's own `-e` alone, the filter apply and update ask of what
- * they hold, so no rule of discovery refuses it or skips it in a walk
- * (core/ignore.h). What a walk finds beneath a tracked directory that the profile
- * does not claim is discovered like any other path, and a directory the profile
- * only passes through claims nothing: naming one makes a new claim. It holds
- * the claims beneath it all the same, so a walk that finds one excluded enters
- * it for them wherever the command's own `-e` admits it — and lists it nowhere,
- * every entry beneath but a claim meeting the rule that closed it. A path Git's
- * rules cannot be read for refuses the add, named or walked: what git would exclude
- * there is unknown, and collection precedes capture.
+ * meets the command's own `-e` alone, as apply and update ask it of what they
+ * hold, so no rule of discovery refuses it or skips it in a walk (core/ignore.h).
+ * What a walk finds beneath a tracked directory that the profile does not claim
+ * is discovered like any other path, and a directory the profile only passes
+ * through claims nothing: naming one makes a new claim. It holds the claims beneath
+ * it all the same, so a walk that finds one excluded enters it for them wherever
+ * the command's own `-e` admits it — and lists it nowhere, every entry beneath
+ * but a claim meeting the rule that closed it. A path Git's rules cannot be read
+ * for refuses the add, named or walked: what git would exclude there is unknown,
+ * and collection precedes capture.
  *
  * **The chosen name is the subject of two matchers**, its label stripped: the
  * `.dottaignore` layers and the auto-encryption patterns (core/ignore,

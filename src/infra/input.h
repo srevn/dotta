@@ -17,10 +17,9 @@
  * manifest_lookup_storage, infra/label.h label_validate_storage), and one that
  * can mean only this key needs no mark (manifest_lookup). Every other word in
  * the vocabulary names a *role* and takes its medium from that: a name is what
- * a profile calls a claim (core/profiles.h), a prefix what an entry matches beneath
- * (infra/pathspec.c), and an anchor, a rung and a destination are what their
- * own readers say. A second word for a key is not a register — it is a translation
- * the next reader has to carry.
+ * a profile calls a claim (core/profiles.h), and a rung and a destination are
+ * what their own readers say. A second word for a key is not a register — it is
+ * a translation the next reader has to carry.
  *
  * There is no third key: a label alone is a name like any other, the one that
  * names the namespace's own directory (infra/label.h), and it reads in the storage
@@ -122,14 +121,6 @@ typedef struct {
  * refspec_announces_commit); diff asks that one first, and the two meet only in
  * a revision whose pattern holds a glob's bytes, which is never a path.
  *
- * Readers: list's inference form and its completion, diff's and apply's positional
- * classifiers, apply's reading of a refspec that sets no profile apart
- * (cmds/apply.c apply_post_parse), update's first-positional rule and its
- * completion, revert's first word, in every form, and its completion's search
- * for the profile holding a path (cmds/revert.c revert_post_parse, revert_holder),
- * the commit slot after a word that names no profile (cmds/completion.c
- * completion_commits_at), and the resolver, of a word standing alone.
- *
  * @param input The positional (may be NULL, which announces nothing)
  * @return true iff the input announces a path
  */
@@ -151,34 +142,15 @@ bool input_announces_path(const char *input);
  * positional has for a profile so named (`home:~/.x`), `home` alone being the
  * namespace's own directory (input_announces_path).
  *
- * A basename pattern holding a ':' ahead of its first wildcard reads as a profile
- * and its path (`foo:*.conf`); a leading `**` component names the same paths as
- * a pattern.
- *
- * Readers: input_refspec, of the word its commit leaves; cmds/apply.c
- * apply_classify, of the token, which routes one that sets a profile apart to
- * that reading; and apply_complete, of the token being typed.
+ * A pattern holding a ':' ahead of its first wildcard reads as a profile and
+ * its path (`foo:*.conf`), as a path does (`foo:a`), and `./` before either says
+ * the path was meant.
  *
  * @param input The positional (may be NULL, which sets none apart)
  * @return true iff the input's first ':' sets a profile apart, a name before it
  *         or none
  */
 bool input_announces_profile(const char *input);
-
-/**
- * Does the input announce a rule — a pattern in the filter's grammar — rather
- * than name a path exactly?
- *
- * A wildcard ('*', '?', '[') anywhere, or a leading '!', a negation whatever it
- * holds. A backslash alone is no rule: a name holding one is its own, so the
- * alphabet is the wildcards' and not the matcher's whole (base/wildmatch.h).
- *
- * Reader: infra/pathspec.c pathspec_create, the filter's gate.
- *
- * @param input The input (must not be NULL)
- * @return true iff the input announces a rule
- */
-bool input_announces_rule(const char *input);
 
 /**
  * The refspec a positional spells, `[profile:]<path>[@commit]`
@@ -276,11 +248,9 @@ error_t input_refspec(const char *input, arena_t *arena, input_refspec_t *out);
  * domain the same way, over the keys their own predicate can hand them, and the
  * key it cannot says so in its arm (cmds/add.c, cmds/ignore.c):
  *
- *   - the pathspec's exact entries (infra/pathspec) take either: a name matches
+ *   - the filter (infra/pathspec.c pathspec_compile) takes either: a name matches
  *     against a claim's name and a filesystem path against where it stands, and
- *     the word alone is the name every name of its namespace is beneath. The
- *     anchors of its filesystem-shaped rules are spelled by the argument's reading,
- *     never the resolver.
+ *     the word alone is the name every name of its namespace is beneath.
  *   - remove (cmds/remove.c remove_resolve) takes either: the claims at and beneath
  *     the subject, matched by name or by place, a blob at the subject alone;
  *     the name being the one form that reaches a profile with no binding here.
@@ -381,9 +351,6 @@ error_t input_resolve(const char *input, arena_t *arena, input_path_t *out);
  *     the target the editor's save reads — and the root the completion offers
  *     beneath (cmds/completion.c): a target names a directory on this machine
  *     and has no storage vocabulary to dispatch on.
- *   - a filesystem rule's anchor (infra/pathspec.c compile_rule): the components
- *     before the first that holds a wildcard or an escape, which that rule's
- *     own gate has already made a filesystem spelling.
  *
  * @param input User-provided path (filesystem or tilde; must not be NULL; the
  *              empty string is refused)

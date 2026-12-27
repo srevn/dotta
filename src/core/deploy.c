@@ -142,10 +142,10 @@ static bool deploy_needs_work(const workspace_item_t *item) {
  *
  * At most one reason per row, the first that applies in the enum's order: a row
  * -e names is reported as excluded whatever else would skip it, because -e names
- * a path where a landing's orphan a flag spares and --skip-existing are what
- * the row meets; and a spared orphan outranks --skip-existing as a named path
- * does, the user's word on that orphan the more explicit intent. The last two
- * meet at a blob row over a copy alone: a row beneath dotta's node is never
+ * a path where a landing's orphan the user's word spares and --skip-existing
+ * are what the row meets; and a spared orphan outranks --skip-existing as a named
+ * path does, the user's word on that orphan the more explicit intent. The last
+ * two meet at a blob row over a copy alone: a row beneath dotta's node is never
  * existing, nothing having been looked at there. Encoding the answer rather than
  * the conditions keeps the precedence in one place and leaves "both at once"
  * unrepresentable.
@@ -159,7 +159,7 @@ static bool deploy_needs_work(const workspace_item_t *item) {
 typedef enum {
     SKIP_NONE,       /* nothing stands in the way of the row's work */
     SKIP_EXCLUDED,   /* an -e pattern matched the row's mount-relative path */
-    SKIP_KEPT,       /* a landing's orphan in the row's way stays: -e names it, or --keep-orphans */
+    SKIP_KEPT,       /* a landing's orphan in the row's way stays: a '!' or -e names it, or --keep-orphans */
     SKIP_EXISTING    /* --skip-existing and something occupies the path */
 } skip_reason_t;
 
@@ -168,12 +168,12 @@ typedef enum {
  *
  * Three inputs, three owners: whether there is work is the item's to say
  * (deploy_needs_work), why its work is skipped the plan's (-e, a landing's orphan
- * in its way a flag spares, --skip-existing), and which partition it goes to
- * the loop's, one per kind. An item with no work is apply's to adopt or acknowledge
- * unless -e named it: --exclude means "leave this path alone entirely", while
- * --skip-existing only means "do not overwrite", and neither ownership event
- * overwrites anything. So SKIP_EXISTING on a clean item — every clean one with
- * something standing, under --skip-existing — is not a skip at all.
+ * in its way the user's word spares, --skip-existing), and which partition it
+ * goes to the loop's, one per kind. An item with no work is apply's to adopt or
+ * acknowledge unless -e named it: --exclude means "leave this path alone entirely",
+ * while --skip-existing only means "do not overwrite", and neither ownership
+ * event overwrites anything. So SKIP_EXISTING on a clean item — every clean one
+ * with something standing, under --skip-existing — is not a skip at all.
  *
  * The plan's one writer: the bucket an item goes to is named here and nowhere
  * else, and the plan's buckets are filled once the walk is done
@@ -219,7 +219,7 @@ static void deploy_classify(
  */
 typedef struct {
     const workspace_item_t *item;   /* The orphan's: OBSTRUCTING or OVERRIDDEN */
-    workspace_items_t *spared;      /* &ceded.excluded (-e), &ceded.kept (--keep-orphans), or NULL */
+    workspace_items_t *spared;      /* The bucket the user's word spares it to; NULL: none does */
     bool reached;                   /* A row of the run in its way, -e naming the row not */
 } deploy_node_t;
 
@@ -312,17 +312,19 @@ deploy_plan_t *deploy_plan_build(
 
     /* The plan and its fourteen buckets are the arena's, beside the items they
      * borrow, and nothing frees a plan. Each item is added to its bucket as the
-     * walk decides it, and the fourteen are filled once the walk is done. */
+     * walk decides it, and every bucket is filled once the walk is done. */
     deploy_plan_t *plan = arena_calloc(arena, 1, sizeof(*plan));
     workspace_buckets_t *buckets = workspace_buckets_create(arena);
 
     /* The landing's orphans, off the lender in path order, by the switch every
-     * engine reads the orphans with, each spared where the user's word says —
-     * -e naming it, the named path first, else --keep-orphans — before any row
-     * asks for it. None on a healthy load, so the list is grown, never sized. */
+     * engine reads the orphans with, each spared where the user's word says — a
+     * '!' of the line leaving it out, else -e naming it, else --keep-orphans —
+     * before any row asks for it. None on a healthy load, so the list is grown,
+     * never sized. */
     deploy_node_t *nodes = NULL;
     size_t node_count = 0;
     size_t node_capacity = 0;
+    workspace_items_t negated = { 0 };   /* What a '!' spares: no plan's, since no screen names it */
 
     workspace_items_t orphans = workspace_orphans(ws);
     for (size_t i = 0; i < orphans.count; i++) {
@@ -348,12 +350,19 @@ deploy_plan_t *deploy_plan_build(
                 CHECK_ARG(false, "the orphans' lender lent an item that is no orphan");
         }
 
+        workspace_items_t *spared = NULL;
+        if (scope_negates(
+            scope, item->profile, item->filesystem_path, item->storage_path
+            )) {
+            spared = &negated;
+        } else if (scope_excludes(scope, item->storage_path, item->item_kind)) {
+            spared = &plan->ceded.excluded;
+        } else if (keep_orphans) {
+            spared = &plan->ceded.kept;
+        }
+
         nodes = arena_grow(arena, nodes, &node_capacity, node_count + 1, sizeof(*nodes));
-        nodes[node_count++] = (deploy_node_t){
-            .item = item,
-            .spared = scope_excludes(scope, item->storage_path, item->item_kind)
-                ? &plan->ceded.excluded : keep_orphans ? &plan->ceded.kept : NULL,
-        };
+        nodes[node_count++] = (deploy_node_t){ .item = item, .spared = spared };
     }
 
     /* Directories then files — the order the run acts in, each kind in path order,
@@ -389,14 +398,14 @@ deploy_plan_t *deploy_plan_build(
         if (!item->row->tracked && !(item->divergence & DIVERGENCE_STALE)) continue;
 
         if (!scope_accepts_path(
-            scope, item->profile, item->filesystem_path, item->storage_path, PATH_KIND_DIRECTORY
+            scope, item->profile, item->filesystem_path, item->storage_path
             )) {
             continue;                        /* out of scope: invisible */
         }
 
-        /* The named path first, then dotta's node in its way a flag spares, which
-         * a row -e does not name reaches (deploy_reach); no SKIP_EXISTING arm:
-         * --skip-existing does not reach tracked directories (see
+        /* The named path first; then, of a row -e does not name, whether a spared
+         * node of dotta's stands in its way (deploy_reach). No SKIP_EXISTING
+         * arm: --skip-existing does not reach tracked directories (see
          * deploy_partition_t) */
         skip_reason_t skip = SKIP_NONE;
         if (scope_excludes(scope, item->storage_path, PATH_KIND_DIRECTORY)) {
@@ -413,7 +422,7 @@ deploy_plan_t *deploy_plan_build(
         const workspace_item_t *item = files.entries[i];
 
         if (!scope_accepts_path(
-            scope, item->profile, item->filesystem_path, item->storage_path, PATH_KIND_FILE
+            scope, item->profile, item->filesystem_path, item->storage_path
             )) {
             continue;
         }
@@ -427,9 +436,9 @@ deploy_plan_t *deploy_plan_build(
          * — the path is empty once the squatter this run replaces is gone, and
          * one it leaves standing is refused by the ancestry rung either way.
          * Both fates are preflight's (check_ancestry). -e still holds: a named
-         * path is intent, not a look's finding — and so does a flag's spare of
-         * a landing's orphan in the row's way, dotta's node above it or a copy
-         * beneath it, which a row -e does not name reaches (deploy_reach). */
+         * path is intent, not a look's finding. So does the user's word on an
+         * orphan in the row's way, dotta's node above it or a copy beneath it
+         * (deploy_reach). */
         skip_reason_t skip = SKIP_NONE;
         if (scope_excludes(scope, item->storage_path, PATH_KIND_FILE)) {
             skip = SKIP_EXCLUDED;
@@ -453,7 +462,7 @@ deploy_plan_t *deploy_plan_build(
         const workspace_item_t *item = node->item;
 
         if (!node->reached && !scope_accepts_path(
-            scope, item->profile, item->filesystem_path, item->storage_path, item->item_kind
+            scope, item->profile, item->filesystem_path, item->storage_path
             )) {
             continue;
         }

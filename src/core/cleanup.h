@@ -77,7 +77,7 @@
  *                a directory's release by what it holds; the orphans a squatter
  *                displaces, for the plan's reach; the orphans beneath a directory,
  *                for its remainder
- * - scope.h:     the four dimensions a line names
+ * - scope.h:     what a line takes, and what its -e withholds
  * - filesystem.h: the parent's reach, the removals, execute's probe
  */
 
@@ -94,15 +94,15 @@
 /**
  * Cleanup plan — cleanup's reading of the orphan set under the scope
  *
- * Every ORPHANED or RELEASED item that passes the scope's profile and path
- * dimensions lands in exactly one bucket; out-of-scope items are invisible. The
- * exclude dimension does not drop an item, it spares it: `excluded` is reported
- * ("Skipped N paths (--exclude)") and never touched. Nor does --keep-orphans:
- * it keeps every orphan -e did not spare, whatever its verdict would have been,
- * and `kept` is reported ("Skipped N orphaned paths (--keep-orphans)") and never
- * touched — the flag decides what the run does with the orphans the scope reaches,
- * never whether it reaches them. A named path outranks the blanket flag, as -e
- * outranks --skip-existing in deploy's plan (core/deploy.h deploy_partition_t).
+ * Every ORPHANED or RELEASED item the line's filter takes lands in exactly one
+ * bucket; out-of-scope items are invisible. -e does not drop an item, it spares
+ * it: `excluded` is reported ("Skipped N paths (--exclude)") and never touched.
+ * Nor does --keep-orphans: it keeps every orphan -e did not spare, whatever its
+ * verdict would have been, and `kept` is reported ("Skipped N orphaned paths
+ * (--keep-orphans)") and never touched — the flag decides what the run does with
+ * the orphans the scope reaches, never whether it reaches them. A named path
+ * outranks the blanket flag, as -e outranks --skip-existing in deploy's plan
+ * (core/deploy.h deploy_partition_t).
  *
  * An orphan whose own note displaces orphans the run does not reach — out of
  * scope, or spared by -e — waits for a run that reaches them all (`displacing`):
@@ -116,10 +116,10 @@
  * A landing's orphan is no orphan cleanup settles: dotta's node above a row
  * (WORKSPACE_STATE_OBSTRUCTING), whose place the landing of the rows beneath it
  * needs, and a copy beneath a standing blob (WORKSPACE_STATE_OVERRIDDEN), which
- * that blob's landing clears. Deploy's plan holds each, counts it and spares it
- * (core/deploy.h deploy_plan_t), so this plan has no bucket for either.
+ * that blob's landing clears. Each is deploy's plan's to decide (core/deploy.h
+ * deploy_plan_t), so this plan has no bucket for either.
  *
- * The path dimension reaches an orphan the way it reaches an active row: `apply
+ * A path of the line reaches an orphan the way it reaches an active row: `apply
  * <file>` plans the orphan at that path, `apply <dir>` the orphans beneath it,
  * so one orphan can be retired without a whole-scope run. Scope decides reach,
  * never verdict — an orphan named by path is still skipped when modified and
@@ -146,10 +146,9 @@ typedef struct {
  * Walks the workspace's orphans once (core/workspace.h workspace_orphans), by
  * an exhaustive switch over the state: ORPHANED and RELEASED kept, an OBSTRUCTING
  * node and an OVERRIDDEN copy left to their landing (core/deploy.h). Gates each
- * on scope_accepts_path(kind), the profile asked with the path, then routes it
- * by scope_excludes(kind), then keep_orphans, then whether the run reaches every
- * orphan its own note displaces (core/workspace.h workspace_displaced_orphans),
- * then item_kind.
+ * on scope_accepts_path, then routes it by scope_excludes(kind), then keep_orphans,
+ * then whether the run reaches every orphan its own note displaces
+ * (core/workspace.h workspace_displaced_orphans), then item_kind.
  *
  * @param arena Arena the plan and its buckets live in (must not be NULL)
  * @param ws Workspace loaded with orphan analysis (must not be NULL)
@@ -423,7 +422,7 @@ cleanup_verdict_t cleanup_verdict(const workspace_item_t *item, bool force);
  *               directory
  *   skipped     an orphan this run skips or is refused (skipped_*, refused_*);
  *               an orphan the plan does not reach (-e spared, outside -p or the
- *               path filter), or one waiting with the orphans it displaces —
+ *               line's paths), or one waiting with the orphans it displaces —
  *               transient by the same rule: scope decides reach, never verdict,
  *               so an unfiltered run would decide it and a filtered run must
  *               not change its parent's fate

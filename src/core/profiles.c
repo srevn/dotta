@@ -1837,12 +1837,13 @@ error_t profile_capture_ancestors(
 
 error_t profile_derive_ancestors(
     profile_draft_t *draft, const mount_table_t *mounts, const char *storage_path,
-    const pathspec_t *path_filter, size_t *captured, size_t *retired
+    const pathspec_t *filter, size_t *captured, size_t *retired
 ) {
     CHECK_NULL(draft);
     CHECK_NULL(mounts);
     CHECK_NULL(storage_path);
-    CHECK_NULL(path_filter);
+    CHECK_NULL(filter);
+    CHECK_ARG(pathspec_paths(filter)->count > 0, "a climb re-derives what a line names");
     CHECK_NULL(captured);
     CHECK_NULL(retired);
 
@@ -1858,11 +1859,10 @@ error_t profile_derive_ancestors(
         const char *place = profile_look_rung(draft, mounts, rung, &st, retired);
         if (!place) continue;
 
-        /* A directory the run's paths select, its place and its name asked as a
-         * directory's, claims its attributes whatever the profile held there:
-         * naming is consent, and the remedy for a rung the world moved under. A
-         * rung they do not select is the first capture's */
-        if (!pathspec_matches(path_filter, place, rung, PATH_KIND_DIRECTORY)) {
+        /* A directory the run's paths select claims its attributes whatever the
+         * profile held there: naming is consent, and the remedy for a rung the
+         * world moved under. A rung they do not select is the first capture's */
+        if (!pathspec_matches(filter, draft->base->name, place, rung)) {
             bool passes = false;
             error_t err = profile_passes(draft->base, rung, &passes);
             if (err) return err;
@@ -2165,31 +2165,28 @@ typedef struct {
 /**
  * The side whose paths name a conflict, or MERGE_SIDE_NONE where no path does
  *
- * Each side's paths are asked only where the line gave some: a NULL filter lets
- * every path through elsewhere (infra/pathspec.h pathspec_matches), and names
- * nothing here.
- *
  * Readers: profile_conflict_seed, the side the conflict is settled for; and
  * profile_merge_settle, whether a path answered for a content, and so for the
  * whole of its file.
  *
  * @param merge The merge
- * @param conflict The conflict, by its two names and its kind
+ * @param conflict The conflict, by its two names
  * @return The side, ours' where both sides' paths name it
  */
 static merge_side_t profile_conflict_named(
     const profile_merge_t *merge, const profile_conflict_t *conflict
 ) {
     const profile_sides_t *sides = merge->sides;
+    const char *profile = merge->draft->base->name;
     const char *filesystem_path = conflict->filesystem_path;
     const char *storage_path = conflict->storage_path;
 
     if (sides->ours &&
-        pathspec_matches(sides->ours, filesystem_path, storage_path, conflict->kind)) {
+        pathspec_matches(sides->ours, profile, filesystem_path, storage_path)) {
         return MERGE_SIDE_OURS;
     }
     if (sides->theirs &&
-        pathspec_matches(sides->theirs, filesystem_path, storage_path, conflict->kind)) {
+        pathspec_matches(sides->theirs, profile, filesystem_path, storage_path)) {
         return MERGE_SIDE_THEIRS;
     }
 
@@ -2209,7 +2206,7 @@ static merge_side_t profile_conflict_named(
  *
  * @param merge The merge
  * @param name The name: the tree's, or the claim's key
- * @param kind Its kind, as a path reads it
+ * @param kind Its kind
  * @param axis What both sides moved apart there
  * @return The conflict, its pair its reader's to set
  */

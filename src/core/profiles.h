@@ -128,8 +128,8 @@
  * words over what the commit changes (infra/commit.h), takes a capture of a file
  * (infra/content.h), has a restored file resealed under its key manager
  * (crypto/keymgr.h), climbs through a mount table, which places a merge's conflicts
- * too (infra/mount.h), and asks a run's path filters (infra/pathspec.h). Each
- * is by pointer, named here and defined there. */
+ * too (infra/mount.h), and asks a run's filters (infra/pathspec.h). Each is by
+ * pointer, named here and defined there. */
 typedef struct commit_changes commit_changes_t;
 typedef struct commit_words commit_words_t;
 typedef struct content_capture content_capture_t;
@@ -1039,12 +1039,12 @@ error_t profile_draft_orphan(git_repository *repo, const char *name, profile_dra
  * the other's beside it. The rest's is kept where both sides changed, every other
  * change of either standing. A claim's axis is one value, its side's either way.
  *
- * A path names a conflict as it names any path, by its two names and its kind
- * (infra/pathspec.h pathspec_matches), but a side given no paths names nothing:
- * its NULL is none, where a filter that narrows a run lets every path through.
- * One conflict both sides' paths name is the line's contradiction, its caller's
- * to refuse (cmds/sync.c sync_validate_sides), and ours' here. Borrowed, the
- * filters with it, for the open.
+ * A side's paths are a filter, and name a conflict as they name any path
+ * (infra/pathspec.h pathspec_matches); but a side given none has no filter and
+ * names nothing, where a filter given none takes every path. One conflict both
+ * sides' paths name is the line's contradiction, its caller's to refuse
+ * (cmds/sync.c sync_validate_sides), and ours' here. Borrowed, the filters with
+ * it, for the open.
  */
 typedef struct {
     pathspec_t *ours;      /* The paths whose conflicts keep ours, whole; NULL: none */
@@ -1077,8 +1077,8 @@ typedef enum {
  * which pair is set, and a reader asks it before reading either. A content settled
  * says what came of it, never what was asked: its side's file whole, or one that
  * holds both sides' changes, its side's where both changed. It carries what a
- * path filter reads of any path, its two names and its kind, so the paths that
- * settle it (profile_sides_t) and the ones that name no conflict (cmds/sync.c
+ * filter reads of a profile's path, its two names, so the paths that settle it
+ * (profile_sides_t) and the ones that name no conflict (cmds/sync.c
  * sync_print_misses) are asked of one subject.
  */
 typedef struct {
@@ -1482,29 +1482,28 @@ error_t profile_capture_ancestors(
  * The way to a leaf a named run reaches, re-derived from the disk where the run's
  * paths select it
  *
- * The first capture's rung rule (profile_capture_ancestors), but at a rung
- * `path_filter` selects — its place and its name asked as a directory's
- * (infra/pathspec.h pathspec_matches), so a rung at or beneath a path the run
- * named — a directory claims its attributes whatever the profile held there,
- * counted where the claim moved: naming is consent, the remedy for a rung the
- * world moved under, and the way a chmod meant for every machine reaches the
- * profile. A rung the filter does not select is the first capture's: a name at
- * a file re-derives nothing above it, while a link on its way is retired as any
- * climb retires one, so a named file frees the user's link at a rung of its way
- * as a named directory does.
+ * The first capture's rung rule (profile_capture_ancestors), but at a rung `filter`
+ * selects — its place and its name asked as the draft's profile's (infra/pathspec.h
+ * pathspec_matches), so a rung at or beneath a path the run named — a directory
+ * claims its attributes whatever the profile held there, counted where the claim
+ * moved: naming is consent, the remedy for a rung the world moved under, and
+ * the way a chmod meant for every machine reaches the profile. A rung the filter
+ * does not select is the first capture's: a name at a file re-derives nothing
+ * above it, while a link on its way is retired as any climb retires one, so a
+ * named file frees the user's link at a rung of its way as a named directory does.
  *
  * Total and idempotent as the first capture is, and failing where it fails.
  *
  * Reader: cmds/update.c update_profile, each row a named run hands it, under
- * the run's filter (core/scope.h scope_paths).
+ * the run's filter (core/scope.h scope_filter).
  *
  * @param draft The draft (must not be NULL)
  * @param mounts The table the leaf's name was made under, so a rung resolves
  *               back to where the leaf was read (must not be NULL)
  * @param storage_path The leaf's name, under a label (infra/label.h label_tail;
  *                     must not be NULL)
- * @param path_filter The run's path filter (must not be NULL: a NULL filter selects
- *                    every path, and would re-derive the whole way)
+ * @param filter The run's filter (must not be NULL, and must name a path: one
+ *               that names none selects every rung it does not leave out)
  * @param captured Count of rungs whose claim the climb authored or changed, added
  *                 to (must not be NULL)
  * @param retired Count of derived claims the climb retired, every name of each
@@ -1516,7 +1515,7 @@ error_t profile_derive_ancestors(
     profile_draft_t *draft,
     const mount_table_t *mounts,
     const char *storage_path,
-    const pathspec_t *path_filter,
+    const pathspec_t *filter,
     size_t *captured,
     size_t *retired
 );

@@ -683,19 +683,19 @@ typedef struct {
 /**
  * One kind's partition of the active items in scope
  *
- * Every file item and every tracked directory item that passes the scope's profile
- * and path dimensions lands in exactly one bucket, or nowhere: one that is both
- * clean and excluded enters none (neither work nor apply's to own). Out-of-scope
- * items are invisible, and so is an ancestor claim, which is no convergence of
- * the run's — the plan drops it before scope (deploy_plan_build) — save one dotta's
- * own copy squats, the view having moved past it, which the plan holds as it
- * holds a tracked row: promoted, and always work.
+ * Every file item and every tracked directory item the line's filter takes lands
+ * in exactly one bucket, or nowhere: one that is both clean and excluded enters
+ * none (neither work nor apply's to own). Out-of-scope items are invisible, and
+ * so is an ancestor claim, which is no convergence of the run's — the plan drops
+ * it before scope (deploy_plan_build) — save one dotta's own copy squats, the
+ * view having moved past it, which the plan holds as it holds a tracked row:
+ * promoted, and always work.
  *
  * Three buckets carry work the run deliberately does not do. They differ by reason,
  * and the reason is the only thing a consumer needs from them — so the bucket
  * an item sits in *is* its reason tag, and a path -e names is reported as excluded
  * even when another reason would also skip it — --skip-existing, or a landing's
- * orphan in its way a flag keeps (a named path is the more explicit intent).
+ * orphan in its way that stays (a named path is the more explicit intent).
  *
  * Each bucket is a slice of the items it holds, filled once the plan has decided
  * every item (core/workspace.h workspace_buckets_t): deploy.c deploy_classify
@@ -717,23 +717,24 @@ typedef struct {
     workspace_items_t skipped_existing;
 
     /* Need work, skipped because a landing's orphan in the row's way stays —
-     * dotta's node above it, or a copy beneath it where the row is a blob: -e
-     * names it, or --keep-orphans keeps it (deploy_ceded_t), and the row lands
-     * only with every removal its way needs. Never existing too where a node
-     * stands above: a row beneath a node was never looked at, so nothing occupies
-     * its path for --skip-existing to keep. */
+     * dotta's node above it, or a copy beneath it where the row is a blob
+     * (deploy_plan_build) — and the row lands only with every removal its way
+     * needs. Never existing too where a node stands above: a row beneath a node
+     * was never looked at, so nothing occupies its path for --skip-existing to
+     * keep. */
     workspace_items_t skipped_kept;
 } deploy_partition_t;
 
 /**
- * The landing's orphans in scope that no landing of this run removes, by why
+ * The landing's orphans no landing of this run removes, by why
  *
  * Dotta's nodes above rows and the copies beneath blob rows alike, each bucket
  * reported beside the work the plans withheld (cmds/apply.c apply_print_withheld),
  * never touched. One a flag spares keeps the row in its way from landing
  * (deploy_partition_t's skipped_kept), and the rest of that row's way waits with
  * it; one no row of the run reaches — the row in its way left out by the line's
- * narrowing — waits for a run that lands one.
+ * narrowing — waits for a run that lands one. One a '!' of the line leaves out
+ * keeps its row waiting too and is none of these: no screen names it.
  */
 typedef struct {
     workspace_items_t excluded;    /* -e names it */
@@ -769,7 +770,7 @@ typedef struct {
     deploy_partition_t files;         /* The file items */
     deploy_partition_t directories;   /* The tracked directory items, and promoted rungs */
     workspace_items_t nodes;          /* Dotta's nodes above rows of the run, to replace */
-    deploy_ceded_t ceded;             /* The landing's orphans in scope this run leaves standing, by why */
+    deploy_ceded_t ceded;             /* The landing's orphans this run leaves standing, by why */
 } deploy_plan_t;
 
 /**
@@ -995,12 +996,12 @@ typedef struct {
  * claim being no convergence of the run's save where dotta's own copy squats
  * it, Git having moved past that copy (STALE: the squatter is Git's pending move,
  * which the run converges — promoted, a replace) — gating each on
- * scope_accepts_path(kind), the profile asked with the path, then classifying
- * it by deploy's work predicate (missing, or diverged in content / mode / ownership
- * / type / stale) and by the reasons its work is skipped: scope_excludes(kind),
- * then a landing's orphan in its way a flag spares, then skip_existing. Every
- * item was analyzed — neither kind is a load's to decline (workspace_load) — so
- * a clean one is a path the load looked at and found agreeing.
+ * scope_accepts_path, then classifying it by deploy's work predicate (missing,
+ * or diverged in content / mode / ownership / type / stale) and by the reasons
+ * its work is skipped: scope_excludes(kind), then a landing's orphan in its way
+ * the user's word spares, then skip_existing. Every item was analyzed — neither
+ * kind is a load's to decline (workspace_load) — so a clean one is a path the
+ * load looked at and found agreeing.
  *
  * A path beneath a squatted directory needs no rule of the plan's own: the
  * workspace looked at nothing there, so the row's item keeps the squatter above
@@ -1011,7 +1012,7 @@ typedef struct {
  * guessed from scope: the directory pass converges the ancestor and the row is
  * written fresh beneath it, or the pass does not and the row is skipped with
  * it, in the ancestor's class (check_ancestry, deploy_preflight). Scope still
- * bounds the plan in the ordinary way — a row scope rejects (-p, a path filter)
+ * bounds the plan in the ordinary way — a row the line's filter does not take
  * is not planned on its ancestor's account, Coherent Scope, and converges on
  * the next apply that covers it.
  *
@@ -1024,8 +1025,10 @@ typedef struct {
  * row's clearance deciding it at preflight, or the row's own skip keeping it.
  * One in scope that no row reaches waits for a run that lands one (unreached).
  * The user's word spares one, and with it the row in its way that would otherwise
- * be work (SKIP_KEPT): -e naming the orphan, the named path first, else
- * --keep-orphans. A spared one is reported, never touched (deploy_ceded_t).
+ * be work (SKIP_KEPT): a '!' of the line leaving the orphan out, else -e naming
+ * it, else --keep-orphans. A spared one is never touched, and one a flag spares
+ * is reported (deploy_ceded_t); one a '!' leaves out is in no bucket, since no
+ * screen names it.
  *
  * @param arena Arena the plan and its buckets live in (must not be NULL)
  * @param ws Workspace with divergence analysis (must not be NULL)

@@ -66,10 +66,10 @@
  * the rule as written, its line and the rung it excluded, kept for the verdict's
  * report, arena lifetime and the composition it allows (a ruleset's compiled
  * rules copied into another, their strings shared), the rule parsed and asked
- * alone that infra/pathspec reads, the selection program beside the exclusion
- * one (gitignore.h has both), the rule that names one path (gitignore_literal),
- * the grammar read backwards, and a rule read as its own spelling
- * (gitignore_rule_literal), the matcher's literal compare asked of a whole body.
+ * alone, the selection program beside the exclusion one (gitignore.h has both),
+ * the rule that names one path (gitignore_literal), the grammar read backwards,
+ * and a rule read as its own spelling (gitignore_rule_literal), the matcher's
+ * literal compare asked of a whole body.
  *
  * Adaptations of shape only: drops macros, attributes and assignments
  * (gitignore-only, no gitattributes), drops the file-source abstraction — rules

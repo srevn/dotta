@@ -289,12 +289,11 @@ static sync_rows_t sync_decide(
  * @param sides What the line settles a conflict by (must not be NULL)
  * @return ERR_INVALID_ARG naming the conflict, or NULL
  */
-static error_t sync_validate_sides(
-    const sync_rows_t *rows, const profile_sides_t *sides
-) {
+static error_t sync_validate_sides(const sync_rows_t *rows, const profile_sides_t *sides) {
     if (!sides->ours || !sides->theirs) return NULL;
 
     for (size_t r = 0; r < rows->count; r++) {
+        const char *profile = rows->entries[r].profile;
         const profile_conflicts_t *conflicts = &rows->entries[r].conflicts;
 
         for (size_t c = 0; c < conflicts->count; c++) {
@@ -302,10 +301,11 @@ static error_t sync_validate_sides(
             const char *filesystem_path = conflict->filesystem_path;
             const char *storage_path = conflict->storage_path;
 
-            if (pathspec_matches(sides->ours, filesystem_path, storage_path, conflict->kind) &&
-                pathspec_matches(sides->theirs, filesystem_path, storage_path, conflict->kind)) {
+            if (pathspec_matches(sides->ours, profile, filesystem_path, storage_path) &&
+                pathspec_matches(sides->theirs, profile, filesystem_path, storage_path)) {
                 return error_create(
-                    ERR_INVALID_ARG, "'%s' is named by --ours and by --theirs", storage_path
+                    ERR_INVALID_ARG, "'%s' is named by --ours and by --theirs",
+                    storage_path
                 );
             }
         }
@@ -315,60 +315,49 @@ static error_t sync_validate_sides(
 }
 
 /**
- * Whether an entry of a side's paths names a conflict of the run, or may
- *
- * Every conflict met counts, whichever row's and settled or not, and the entry
- * is asked alone (infra/pathspec.h pathspec_entry_matches), so a negation that
- * leaves one out names it as any entry does. A row that failed before its conflicts
- * were read — its relation, or an open some other refusal ended — proves no entry
- * names none, so beside one every entry may.
- */
-static bool sync_names_conflict(
-    const sync_rows_t *rows, const pathspec_t *paths, size_t i
-) {
-    for (size_t r = 0; r < rows->count; r++) {
-        const sync_row_t *row = &rows->entries[r];
-        if (row->error && row->conflicts.count == 0) return true;
-
-        for (size_t c = 0; c < row->conflicts.count; c++) {
-            const profile_conflict_t *conflict = &row->conflicts.entries[c];
-
-            if (pathspec_entry_matches(
-                paths, i, conflict->filesystem_path, conflict->storage_path, conflict->kind
-                )) {
-                return true;
-            }
-        }
-    }
-
-    return false;
-}
-
-/**
  * Print each path --ours and --theirs name that no conflict stands at, once the
  * run is decided and before any row acts
  *
- * Said and passed by, as every path argument that reaches nothing is (cmds/apply.c
- * cmd_apply): the flags answer for conflicts there may be, so a line kept in a
- * script holds on a day with none; and said ahead of the acts, where a mistyped
- * path beside --conflicts leaves its file to the side of the rest.
+ * Every conflict met counts, whichever row's and settled or not. Said and passed
+ * by, as every path argument that reaches nothing is (cmds/apply.c cmd_apply):
+ * the flags answer for conflicts there may be, so a line kept in a script holds
+ * on a day with none; and said ahead of the acts, where a mistyped path beside
+ * --conflicts leaves its file to the side of the rest.
  */
 static void sync_print_misses(
-    output_t *out, const sync_rows_t *rows, const profile_sides_t *sides
+    output_t *out, arena_t *arena, const sync_rows_t *rows, const profile_sides_t *sides
 ) {
-    const pathspec_t *const named[] = { sides->ours, sides->theirs };
+    /* Nothing is said beside a row that failed before its conflicts were read —
+     * its relation, or an open some other refusal ended: a path may name one of
+     * those */
+    for (size_t r = 0; r < rows->count; r++) {
+        if (rows->entries[r].error && rows->entries[r].conflicts.count == 0) return;
+    }
+
+    const pathspec_t *const filters[] = { sides->ours, sides->theirs };
 
     size_t missed = 0;
-    for (size_t n = 0; n < sizeof(named) / sizeof(named[0]); n++) {
-        for (size_t i = 0; i < pathspec_count(named[n]); i++) {
-            if (sync_names_conflict(rows, named[n], i)) continue;
+    for (size_t f = 0; f < sizeof(filters) / sizeof(filters[0]); f++) {
+        if (!filters[f]) continue;
 
+        pathspec_coverage_t coverage = pathspec_coverage(filters[f], arena);
+        for (size_t r = 0; r < rows->count; r++) {
+            const sync_row_t *row = &rows->entries[r];
+
+            for (size_t c = 0; c < row->conflicts.count; c++) {
+                const profile_conflict_t *conflict = &row->conflicts.entries[c];
+
+                pathspec_coverage_add(
+                    &coverage, row->profile, conflict->filesystem_path, conflict->storage_path
+                );
+            }
+        }
+
+        for (size_t i = 0; i < coverage.miss_count; i++) {
             /* One block, its boundary asked by its first line */
             if (missed++ == 0) output_gap(out, OUTPUT_NORMAL);
-            const pathspec_entry_t entry = pathspec_entry(named[n], i);
             output_warning(
-                out, OUTPUT_NORMAL, "No conflict matches %s'%s'",
-                entry.rule ? "pattern " : "", entry.text
+                out, OUTPUT_NORMAL, "No conflict matches '%s'", coverage.misses[i].text
             );
         }
     }
@@ -1790,6 +1779,30 @@ static void sync_reconcile_epoch(
 }
 
 /**
+ * The filter a side's paths make, or none where the line gives the side no path
+ * (core/profiles.h profile_sides_t)
+ *
+ * @param paths --ours' or --theirs' paths, as typed (may be NULL where count is 0)
+ * @param count How many
+ * @param arena Arena the filter lives in (must not be NULL)
+ * @param out   The filter; left as it was where the side has none, and on a refusal
+ *              (must not be NULL)
+ * @return Error or NULL on success
+ */
+static error_t sync_read_side(
+    char *const *paths, size_t count, arena_t *arena, pathspec_t **out
+) {
+    if (count == 0) return NULL;
+
+    input_refspec_t *words = arena_calloc(arena, count, sizeof(*words));
+    for (size_t i = 0; i < count; i++) {
+        words[i].path = paths[i];
+    }
+
+    return pathspec_create(words, count, arena, out);
+}
+
+/**
  * Sync command implementation
  */
 error_t cmd_sync(const dotta_ctx_t *ctx, const cmd_sync_options_t *opts) {
@@ -1823,12 +1836,14 @@ error_t cmd_sync(const dotta_ctx_t *ctx, const cmd_sync_options_t *opts) {
      * the rows (core/scope.h scope_resolve_profiles), or every one where it names
      * none — a branch here or none, for a branchless row comes back from the
      * remote */
-    string_array_t named;
+    string_array_t named_profiles;
     err = scope_resolve_profiles(
-        repo, &enabled_profiles, opts->profiles, opts->profile_count, ctx->arena, &named
+        repo, &enabled_profiles, opts->profiles, opts->profile_count, ctx->arena,
+        &named_profiles
     );
     if (err) goto cleanup;
-    const string_array_t *profiles = named.count > 0 ? &named : &enabled_profiles;
+    const string_array_t *profiles = named_profiles.count > 0
+        ? &named_profiles : &enabled_profiles;
 
     /* Nothing to sync: refused, in the words that say nothing is enabled — a
      * row whose branch is gone is in the run */
@@ -1840,10 +1855,10 @@ error_t cmd_sync(const dotta_ctx_t *ctx, const cmd_sync_options_t *opts) {
      * the line before the hook and the network — never at the parse, which comes
      * before the HOME a path is read under (main.c main) */
     profile_sides_t sides = { .rest = opts->conflicts_side };
-    err = pathspec_create(
+    err = sync_read_side(
         opts->ours, opts->ours_count, ctx->arena, &sides.ours
     );
-    if (!err) err = pathspec_create(
+    if (!err) err = sync_read_side(
         opts->theirs, opts->theirs_count, ctx->arena, &sides.theirs
     );
     if (err) goto cleanup;
@@ -1932,7 +1947,7 @@ error_t cmd_sync(const dotta_ctx_t *ctx, const cmd_sync_options_t *opts) {
      * and passed by */
     err = sync_validate_sides(&rows, &sides);
     if (err) goto cleanup;
-    sync_print_misses(out, &rows, &sides);
+    sync_print_misses(out, ctx->arena, &rows, &sides);
 
     /* A dry run ends here, its preview shown, and nothing pulled or pushed: the
      * fetch moved tracking refs forward alone, and a merge's open wrote the blobs

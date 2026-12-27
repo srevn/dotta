@@ -1,38 +1,35 @@
 /**
- * pathspec.h - The filter a line's paths make
+ * pathspec.h - The filter a line makes
  *
- * Every input compiled into one matcher over the two keys a managed path has
- * (infra/input.h) — its filesystem path and its storage path — each entry read
- * against the subject of its own vocabulary. The vocabulary is the input's shape,
- * never an asker's: a filesystem shape is a filesystem path, a storage shape or
- * a bare pattern is a name. An exact entry selects the path it names and everything
- * beneath it. A rule — an input holding a wildcard or opening with '!', in
- * gitignore's grammar — is one line of one ordered program: at each rung of the
- * subject, deepest first, the rules in reverse, each against its own vocabulary's
- * subject, and the first to match decides, a negation deciding "not in scope".
- * A rule matches its own spelling as well as its pattern, a negation's too, as
- * git's pathspec reads an item: `a[1].conf` selects itself and `a1.conf`, and a
- * backslash makes a byte itself, so `a\[1\].conf` is the one path. An exact hit
- * selects whatever any rule says. Every rule stands as typed: the pathspec selects
- * rows and walks nothing, so gitignore's "a parent directory cannot be re-included"
- * — a rule about a traversal git prunes, and the ruleset's own walk where it
- * has a subject — has none here, and each rule is parsed and asked on its own
- * (base/gitignore.h, the rule alone). A filesystem-shaped rule is an anchor and
- * a tail: the components before the first that holds a wildcard or an escape
- * are a directory spelling, normalized and compared literally, as the pattern
- * would read them; the rest is the pattern, rooted there as a `.gitignore` is
- * rooted in its directory. So an escape reads alike in either vocabulary, in a
- * directory as in a name. The rungs are the matcher's own walk.
+ * git's pathspec, over the paths profiles hold. A line is a list of words, each
+ * a profile (`p`), a path (`~/.x`) or a profile's path (`p:~/.x`), and a path
+ * behind a '!', or a run of them, is left out: `!~/.x`, or a profile's, `p:!~/.x`.
+ * The filter takes a profile's path where some word names it and no '!' leaves
+ * it out, and the order says nothing (lib/git/dir.c match_pathspec_with_flags).
  *
- * NULL semantics: a NULL pathspec matches all paths (no filtering). A side's
- * paths in a merge filter nothing — they name the conflicts the side settles —
- * so there a NULL one names none, its reader asking the pointer before the match
- * (core/profiles.h profile_sides_t).
+ * Whose. A profile:path is its profile's alone. Profiles and paths on their own
+ * narrow each other: a path is named in the profiles beside it, or in every one
+ * where there is none, and a profile is named whole where no path narrows it. A
+ * '!' on its own leaves its path out whoever holds it. No '!' names anything,
+ * so beside a word that does, a `p:!x` brings in nothing of p; but a line that
+ * names nothing takes everything, of the profiles its `p:!x` speak of, or of
+ * every one (lib/git/pathspec.c parse_pathspec).
  *
- * The pathspec is opaque. The compiled entries are read in insertion order, each
- * asked alone whether it matches a subject (pathspec_entry_matches), by the scope's
- * coverage (core/scope.h scope_coverage_t) and by sync, for the paths that name
- * no conflict (cmds/sync.c sync_print_misses).
+ * Which. A word reads one of a path's two names, by its shape (infra/input.h
+ * input_resolve). It takes the path it spells and what lies beneath it, each
+ * byte itself, so a path handed back as it was printed names itself. Where it
+ * holds a wildcard or an escape it is a pattern too, and takes every path the
+ * pattern matches whole, `*` and `?` matching a '/' as any byte (lib/git/dir.c
+ * match_pathspec_item). What home or the working directory puts before the word
+ * is no pattern.
+ *
+ * It parts from git over directories, each a path of its own here and none to
+ * git's pathspec. A pattern that matches one takes what lies beneath it too.
+ * One spelled as a directory, by a '/', a `.` or a `..` at its end, takes what
+ * the directories it matches hold, and neither a directory itself nor a file
+ * beside it, since the filter is told no path's kind. What its own bytes spell
+ * it takes whole all the same: `x[1]/`, a directory called x[1]. A path written
+ * out sheds that end, and so does one written out in escapes (`a\[1]/`).
  */
 
 #ifndef DOTTA_PATHSPEC_H
@@ -42,191 +39,146 @@
 #include <stddef.h>
 #include <types.h>
 
+#include "infra/input.h"
+
 typedef struct pathspec pathspec_t;
 
 /**
- * One compiled input, as a miss says it: the input as typed, and whether it is
- * a rule. The input is the one honest echo — a filesystem rule is an anchor and
- * a tail and has no one compiled string — and it is what the user wrote. Borrowed;
- * lives with the pathspec.
- */
-typedef struct {
-    const char *text;
-    bool rule;
-} pathspec_entry_t;
-
-/**
- * Compile a pathspec from a list of user-provided inputs.
+ * Compile a line's words into its filter
  *
- * An input that announces a rule (infra/input.h input_announces_rule) — a wildcard
- * ('*', '?', '[') anywhere, or a leading '!' — is one, and a negation is one
- * whatever it holds: `!~/.config/secret` leaves out that path. Any other is an
- * exact entry in the key it names (input_resolve: a filesystem shape normalized,
- * a storage path validated and kept as typed). A label selects everything of
- * its kind — `custom/` is the namespace's own directory and every custom/ claim
- * beneath it, including those of a profile bound nowhere here, which no filesystem
- * path can reach — and is matched in the storage vocabulary like any name, which
- * after the shed it is. Two inputs naming one key — two spellings of one path,
- * one storage path typed twice — are one exact entry; a name beside a path is
- * two, since they are two keys. Rules are never collapsed: their order is their
- * meaning.
+ * Refused, beside a word no path is read from (input_resolve's own words):
+ *   - `:!x`, `!:x`: a ':' opens it, git's own magic;
+ *   - `!p:~/.x`, and `p:~/.x` where only a path is read: the ':' sets a profile
+ *     apart from what announces a path (infra/input.h input_announces_profile,
+ *     input_announces_path), where `Mail/a:b` and `File::Spec` are paths;
+ *   - `!work`, `!a/b`: behind the '!' nothing announces a path, though `a/b`
+ *     alone is read as one.
  *
- * Rules:
- *   - Basename-only rules ("*.vim", "!.a") match at any depth
- *   - Patterns containing '/' must use storage format (home/, root/, custom/),
- *     start with doublestar (recursive) or single star, or be a filesystem shape
- *     (absolute, tilde, relative dot): the components before the first that holds
- *     a wildcard or an escape are a directory, normalized and compared literally,
- *     and the rest is the pattern rooted there — `~/<star>.conf` is the conf
- *     files directly under HOME, `~/.config/<star><star>/<star>.lua` every lua
- *     beneath `.config`, `~/myd<star>/` the directories directly under HOME whose
- *     name says so (the trailing '/' is gitignore's directory marker, and the
- *     tail is never normalized), and `~/my\ dir/<star>.conf` the conf files in
- *     `my dir`, as `home/my\ dir/<star>.conf` names them. What HOME or the working
- *     directory inserts is never pattern syntax; what the user typed is, every
- *     byte of it. A wildcard or an escape in the first component is rooted where
- *     the first byte says: `/<star>/etc` at the root, `.<star>/x` at the working
- *     directory (a leading dot is relative, as the resolver reads it); `~<star>/x`
- *     is no tilde path and is refused.
- *   - The shape is read past a leading '!', so a negation is a rule in either
- *     vocabulary; one holding nothing the matcher reads as more than itself is
- *     rooted at its last component, a path's negation, and the root's is refused
- *   - A rule the grammar refuses — a comment (a leading '#'), two lines — is
- *     refused in the grammar's words rather than compiled to nothing
- *   - A rule holding a '.' or '..' component is refused as well, since no path
- *     it reads has one: `!./` is spelled as the directory it means
- *
- * NULL / empty inputs short-circuit: `*out` is NULL (matches all). A NULL pathspec
- * passed to pathspec_matches matches all paths.
- *
- * The pathspec and everything in it are the arena's; nothing is freed.
- *
- * @param inputs User-provided strings, each NUL-terminated (may be NULL when
- *               count is 0)
- * @param count  Number of inputs
- * @param arena  Arena backing the pathspec (must not be NULL, must outlive it)
- * @param out    Pathspec or NULL when inputs were empty (must not be NULL)
+ * @param words The line's words: a profile on its own has no path, and a path
+ *              on its own no profile, which of the two a bare word is being the
+ *              caller's to decide. A commit is not read (may be NULL where count
+ *              is 0)
+ * @param count How many
+ * @param arena Arena the filter lives in, and everything it holds (must not be
+ *              NULL)
+ * @param out   The filter (must not be NULL; left as it was on a refusal)
  * @return Error or NULL on success
  */
 error_t pathspec_create(
-    char *const *inputs, size_t count, arena_t *arena, pathspec_t **out
+    const input_refspec_t *words,
+    size_t count,
+    arena_t *arena,
+    pathspec_t **out
 );
 
 /**
- * Return true when the subject is in the matcher's scope.
+ * Does the filter take the profile's path?
  *
- * Every site has both names (a row, an item); a subject the caller has no name
- * for is NULL and is read by no entry of that vocabulary — a delta that stands
- * nowhere here (an unbound custom/ claim) is selected by a storage-shaped entry
- * alone.
+ * A name the path lacks is NULL, and no word that reads it answers. So a claim
+ * this machine places nowhere is reached by its name alone; and a profile's
+ * internal file, which stands nowhere and whose name is under no label, by no
+ * word: it is taken where its profile is taken whole.
  *
- * The exact entries first: the filesystem path against a filesystem entry, itself
- * or beneath it (every absolute path lies beneath an entry of "/"); the storage
- * path against a storage entry likewise, down to its label. An exact hit selects
- * whatever any rule says: two tiers, one policy. Then the rules, one program
- * over both subjects, read rung by rung from the leaf (`kind` says whether the
- * leaf is a directory; every rung above it is): the rules in reverse insertion
- * order, each read at the rung of its own vocabulary — a storage rule the storage
- * rung, a filesystem rule the filesystem rung past its anchor and nothing at or
- * above it — and the first to match, by its pattern or its own spelling, decides.
- * In one sentence, the nearest rung at which any rule matches decides, and at
- * that rung the later input wins, a negation deciding "not in scope". The rungs
- * of the two subjects are counted from the leaf — the tail is one tail under
- * two roots — and the storage subject runs out at its label while the filesystem
- * subject climbs to the root, so `~/etc/<star>.conf` followed by `!<star>.conf`
- * excludes what the first selected whichever vocabulary each is written in, which
- * two rulesets OR'd would have broken. The last storage rung is the label, as
- * gitignore's walk stops at the last component: `*.conf` reaches a conf at any
- * depth, `cache/` a file beneath any cache directory, and a bare rule meets the
- * label itself at the last rung.
- *
- * `kind` is the manifest's kind of the path (a tracked directory squatted by a
- * file is still a directory): gitignore's directory-only rules (`dir/`) match a
- * directory itself only when the caller says it is one; files beneath it match
- * at the rung above regardless. Never fails.
- *
- * @param spec         Pathspec (NULL = match all)
- * @param filesystem_path Where the path stands (NULL: no filesystem entry reads it)
- * @param storage_path The path's storage path (NULL: no storage entry reads it)
- * @param kind         What the path refers to in the manifest
- * @return true when matches
+ * @param spec            The filter (must not be NULL)
+ * @param profile         The path's profile (must not be NULL)
+ * @param filesystem_path Where the path stands, or NULL
+ * @param storage_path    The profile's name for it, or NULL
  */
 bool pathspec_matches(
     const pathspec_t *spec,
-    const char *filesystem_path,
-    const char *storage_path,
-    path_kind_t kind
-);
-
-/**
- * Return true when the matcher may select a path at or beneath a directory.
- *
- * The question a place no look reached asks: a directory the scan could not list
- * answers for every path beneath it, so it is in scope wherever a path there
- * could be. Read entry by entry, each against the directory's name in its own
- * vocabulary:
- *   - an exact entry, where it and the directory lie on one line, either at or
- *     beneath the other: it selects the path it names and everything beneath;
- *   - a filesystem rule likewise by its anchor, beneath which alone it reads,
- *     so a directory off the anchor's line holds nothing it selects;
- *   - a storage rule always: its pattern may match at any depth, and no head of
- *     it is kept to rule a directory out (stated: conservative);
- *   - a negation never, since it selects nothing alone — wholesale, so one that
- *     excludes the directory itself leaves the entries that select around it to
- *     answer, and the answer may be true where every path there is excluded
- *     (stated: "may" allows it).
- * A subject the caller has no name for is read by no entry of that vocabulary.
- * Never fails.
- *
- * Reader: core/scope.c scope_accepts_beneath, asked of a place the scan could
- * not look (cmds/update.c update_partition). A reader not on this list is a bug.
- *
- * @param spec            Pathspec (NULL selects everything: true)
- * @param filesystem_path Where the directory stands (NULL: no filesystem entry
- *                        reads it)
- * @param storage_path    The directory's storage path (NULL: no storage entry
- *                        reads it)
- * @return true when a path at or beneath the directory may be selected
- */
-bool pathspec_matches_beneath(
-    const pathspec_t *spec,
+    const char *profile,
     const char *filesystem_path,
     const char *storage_path
 );
 
 /**
- * Total number of compiled entries (exact paths + rules).
+ * May the filter take a path at or beneath a place nobody looked into?
  *
- * NULL-safe (returns 0 for a NULL pathspec, matching the "no filter" semantics
- * of pathspec_matches).
+ * A '!' that takes the place leaves out all beneath it, and a word that takes
+ * it takes all beneath it. Else a word may name a path there: the one it spells
+ * lies beneath the place, or its pattern opens as the place does, up to its first
+ * wildcard or escape, and may match nothing there (lib/git/dir.c
+ * match_pathspec_item, the leading match).
  */
-size_t pathspec_count(const pathspec_t *spec);
-
-/**
- * The entry at index `i`, in insertion order — the i-th input that made an entry,
- * exact duplicates collapsed into the first. `i` MUST be < pathspec_count(spec);
- * an `i` out of bounds is a caller's bug, and the run dies of it (CHECK_ARG).
- */
-pathspec_entry_t pathspec_entry(const pathspec_t *spec, size_t i);
-
-/**
- * The entry alone, for the coverage (core/scope.h scope_coverage_add) and for a
- * sync's conflicts (cmds/sync.c sync_names_conflict): an exact entry by equality
- * or ancestry in its vocabulary; a rule by whether it matches the subject of
- * its vocabulary at any rung, by its pattern or its own spelling — either polarity,
- * so a negation that excluded something is not reported as matching nothing.
- * `kind` as for pathspec_matches; a subject the caller has no name for is NULL,
- * and an entry of that vocabulary answers false.
- *
- * Returns false for a NULL pathspec. `i` MUST be < pathspec_count(spec); an `i`
- * out of bounds is a caller's bug, and the run dies of it (CHECK_ARG).
- */
-bool pathspec_entry_matches(
+bool pathspec_matches_beneath(
     const pathspec_t *spec,
-    size_t i,
+    const char *profile,
     const char *filesystem_path,
-    const char *storage_path,
-    path_kind_t kind
+    const char *storage_path
+);
+
+/**
+ * May the filter take a path of the profile's: does a word name one in it, or
+ * the line take it whole?
+ */
+bool pathspec_matches_profile(const pathspec_t *spec, const char *profile);
+
+/**
+ * Does a '!' leave the profile's path out?
+ */
+bool pathspec_negates(
+    const pathspec_t *spec,
+    const char *profile,
+    const char *filesystem_path,
+    const char *storage_path
+);
+
+/**
+ * The paths the line names, in the order handed in, each as it was typed but
+ * for a commit, a profile:path's with its profile
+ *
+ * None on a line of profiles, or of '!' alone, which takes everything it does
+ * not leave out: what a run does because a path was named, such a line never
+ * asked for.
+ */
+const string_array_t *pathspec_paths(const pathspec_t *spec);
+
+/**
+ * A word that names a path, and that none of the paths handed in has answered
+ *
+ * With a holder, the path is there and the line asks other profiles for it: a
+ * profile:path the one it names, and a path on its own the ones beside it.
+ */
+typedef struct {
+    const char *text;                     /* The word, as pathspec_paths lends it */
+    const char *profile;                  /* The profile it names, a profile:path's; NULL: a word on its own */
+    const char *holder;                   /* The first profile that holds a path it would take, where no word names that path; NULL: none */
+    const struct pathspec_input *input;   /* What it was read into: pathspec_coverage_add's to ask */
+} pathspec_miss_t;
+
+/**
+ * The coverage of a line: which of its words reach a path a verb hands in
+ *
+ * A path some word names answers every word that would take it, whoever holds
+ * it: on `q p:x`, q's x answers `p:x`, since the line does reach an x. A '!'
+ * takes no answer back, and is never a miss itself, since it asks for nothing
+ * (lib/git/dir.c do_match_pathspec).
+ */
+typedef struct pathspec_coverage {
+    const pathspec_t *spec;
+    pathspec_miss_t *misses;   /* The words no path has answered yet, in pathspec_paths' order */
+    size_t miss_count;
+} pathspec_coverage_t;
+
+/**
+ * A coverage of the filter's words, none answered yet
+ *
+ * @param spec  The filter (must not be NULL; borrowed for the coverage's life)
+ * @param arena Arena the misses live in (must not be NULL)
+ */
+pathspec_coverage_t pathspec_coverage(const pathspec_t *spec, arena_t *arena);
+
+/**
+ * Hand the coverage a profile's path, by its names as pathspec_matches reads
+ * them: a word it answers is a miss no longer
+ *
+ * @param profile The path's profile (borrowed: a miss lends it on)
+ */
+void pathspec_coverage_add(
+    pathspec_coverage_t *coverage,
+    const char *profile,
+    const char *filesystem_path,
+    const char *storage_path
 );
 
 #endif /* DOTTA_PATHSPEC_H */

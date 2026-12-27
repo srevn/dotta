@@ -1,434 +1,244 @@
 /**
- * pathspec.c - The filter a line's paths make
+ * pathspec.c - The filter a line makes
+ *
+ * git's item and git's set (lib/git/pathspec.c init_pathspec_item, lib/git/dir.c
+ * match_pathspec_item, match_pathspec_with_flags), and of its magic the '!' alone:
+ * on this line a ':' sets a profile apart (infra/input.h input_announces_profile).
  */
 
 #include "infra/pathspec.h"
 
-#include <stdlib.h>
 #include <string.h>
 
 #include "base/arena.h"
+#include "base/array.h"
 #include "base/error.h"
-#include "base/gitignore.h"
-#include "base/heap.h"
 #include "base/path.h"
-#include "base/string.h"
 #include "base/wildmatch.h"
-#include "infra/input.h"
-#include "infra/label.h"
 
-/* The ascent's copy of a subject: the stack covers the common case, the heap
- * the rest, so a long path is walked and never silently skipped. The same constant
- * and the same reason as base/gitignore.c's own ascent. */
-#define PATH_STACK_BUFFER 4096
+/* A word that names a path or leaves one out, read: a set of paths, in a set of
+ * profiles. One with no path takes its profiles whole, and none of the fields a
+ * path is read into is asked */
+typedef struct pathspec_input {
+    string_array_t profiles;   /* Whose paths it takes; none: every profile's */
+    const char *profile;       /* The one a profile:path names, its miss's to say; NULL: a word on its own */
+    input_key_t key;           /* Which of a path's two names it reads */
+    const char *path;          /* The path it spells, a wildcard in it a byte like any other; NULL: every path */
+    size_t len;                /* strlen(path) */
+    size_t literal_len;        /* How much of it stands before the pattern, compared as it is */
+    const char *pattern;       /* What a path matches past that much; "": the word is no pattern */
+} pathspec_input_t;
 
-/* One compiled input. `text` is what the coverage line prints — the input as
- * typed, since a filesystem rule is an anchor and a tail and has no one compiled
- * string. `key` is the vocabulary its subject is read in, decided by the input's
- * shape and never by an asker; its domain is two, as the argument's is. A rule
- * keeps its own spelling beside it, asked wherever the rule is (rule_matches).
- * An exact entry keeps the spelling it names in `prefix`, its length hoisted,
- * for the test the matcher and the attribution both ask of it; a filesystem rule
- * keeps its anchor there, the rung past which it reads; a storage rule keeps
- * none. Every byte is the arena's. */
 typedef struct {
-    const char *text;                /* the input as typed: what a coverage line prints */
-    input_key_t key;                 /* the vocabulary its subject is read in: FILESYSTEM or STORAGE */
-    gitignore_rule_t *rule;          /* the rule; NULL for an exact entry */
-    gitignore_rule_t *literal;       /* the rule's own spelling (base/gitignore.h gitignore_rule_literal); NULL for an exact entry */
-    const char *prefix;              /* an exact entry's spelling, or a filesystem rule's anchor; NULL for a storage rule */
-    size_t prefix_len;               /* strlen(prefix), hoisted for the boundary tests */
-} entry_t;
+    pathspec_input_t *entries;
+    size_t count;
+} pathspec_inputs_t;
 
 struct pathspec {
-    entry_t *entries;                /* insertion order; exact duplicates collapsed */
-    size_t count;                    /* how many entries, both tiers */
-    size_t rule_count;               /* how many of them are rules: the program runs only when some are */
+    pathspec_inputs_t named;     /* What names a path: the words that do, then what the line takes whole */
+    pathspec_inputs_t negated;   /* What leaves one out */
+    string_array_t paths;        /* The words that name a path, as typed: paths.entries[i] was read into named.entries[i] */
 };
 
 /* --- Compile ---------------------------------------------------------- */
 
-/* A filesystem path as an entry's prefix, the root directory's as it stands:
- * every absolute path lies under "/" as under any directory, and a rule anchored
- * there reads past it as past any anchor (base/path.h path_under, path_beneath). */
-static void prefix_filesystem(entry_t *e, const char *filesystem_path) {
-    e->key = INPUT_KEY_FILESYSTEM;
-    e->prefix = filesystem_path;
-    e->prefix_len = strlen(filesystem_path);
+/* A word as typed but for its commit: its path, behind its profile and the ':'
+ * where it names one */
+static const char *pathspec_text(arena_t *arena, const input_refspec_t *word) {
+    return word->profile
+        ? arena_str_format(arena, "%s:%s", word->profile, word->path) : word->path;
 }
 
-/* A name as an entry's prefix — the word alone included, which every name of
- * its namespace is beneath. The key is set here rather than copied from the
- * argument, so this sits beside prefix_filesystem as its twin: one writer per
- * vocabulary, and the matcher and the attribution ask only which of the two
- * subjects to read (own_subject). */
-static void prefix_storage(entry_t *e, const char *name) {
-    e->key = INPUT_KEY_STORAGE;
-    e->prefix = name;
-    e->prefix_len = strlen(name);
-}
+/* One word that names a path or leaves one out, read: which paths, and whose.
+ * `profiles` are the ones named on their own beside it */
+static error_t pathspec_compile(
+    const input_refspec_t *word, const string_array_t *profiles, arena_t *arena,
+    pathspec_input_t *out
+) {
+    /* The path, past its '!'. A run of them is one, as git reads it
+     * (lib/git/pathspec.c parse_short_magic): the second taken for a name's own
+     * first byte would leave out a file nobody has, and a '!' that leaves nothing
+     * out goes unsaid */
+    const char *path = word->path + strspn(word->path, "!");
+    const bool negated = path != word->path;
 
-/* A rule, parsed alone in the vocabulary its shape names.
- *
- * A slash-bearing rule speaks one of two vocabularies. Storage space — a label
- * prefix, or a leading `<star><star>`/`<star>` component — compiles as typed. A
- * filesystem shape (absolute, tilde, relative dot) is an anchor and a tail: the
- * components before the first that holds a byte the matcher reads as more than
- * itself — a wildcard, or the backslash of an escape — are a directory spelling,
- * spelled by the argument's reading and compared literally, and the rest is the
- * pattern, rooted there as a .gitignore is rooted in its directory — a leading
- * slash on the tail so gitignore anchors it. The split is what keeps filesystem
- * bytes out of pattern syntax: what HOME or the working directory inserts is
- * never read as a class, a wildcard or an escape, while every byte the user typed
- * reads as the pattern reads it — the head holds none the pattern would read
- * otherwise — so an escape in a directory is an escape there, as it is in a storage
- * rule. A wildcard or an escape in the first component leaves no head: under
- * `/` the anchor is the root, and under `.` the working directory — the resolver's
- * own reading of a leading dot, so `.<star>/x` typed from HOME is the dotdirs'
- * x there — while `~<star>/x` is no tilde path and is refused; anything else —
- * a bare `conf<star>/x` could mean either vocabulary — is refused toward the
- * self-announcing spellings. The shape is read past a leading '!', so a negated
- * rule is a rule in either vocabulary — and a negation holding nothing the matcher
- * reads as more than itself is rooted at its last component, so it leaves out
- * the path it spells. A pattern holding a '.' or '..' component, which no subject
- * has, is refused: `!./` is spelled as the directory it means. */
-static error_t compile_rule(const char *input, arena_t *arena, entry_t *out) {
-    bool negated = input[0] == '!';
-    const char *body = input + (negated ? 1 : 0);
-    const char *line = input; /* what gitignore parses: the input, or the anchored tail */
-
-    *out = (entry_t){ .key = INPUT_KEY_STORAGE };
-
-    if (strchr(body, '/') != NULL &&
-        !label_prefixes(body) &&
-        !str_starts_with(body, "**/") &&
-        !str_starts_with(body, "*/")) {
-        /* The tail starts at the component holding the first byte the matcher
-         * reads as more than itself (base/wildmatch.h wildmatch_literal_length),
-         * or at the last component where none does — which only a negation reaches
-         * (infra/input.h input_announces_rule) — a directory's marker kept behind
-         * it; the head is what stands before that component's slash — or, when
-         * nothing does, the root or the working directory the first byte names. */
-        const char *tail = body + wildmatch_literal_length(body);
-        if (*tail == '\0') {
-            while (tail > body && tail[-1] == '/') tail--;
-        }
-        while (tail > body && tail[-1] != '/') tail--;
-        size_t head_len = (size_t) (tail - body);
-        if (head_len > 0) head_len--;
-
-        if ((body[0] != '/' && body[0] != '~' && body[0] != '.') ||
-            (head_len == 0 && body[0] == '~')) {
-            return error_create(
-                ERR_INVALID_ARG, "Pattern '%s' must be a basename, a storage path "
-                "or a filesystem path (/x, ~/x, ./x)", input
-            );
-        }
-
-        /* The root alone has no last component, and a negation of it would leave
-         * out every path */
-        if (*tail == '/') {
-            return error_create(ERR_INVALID_ARG, "Pattern '%s' leaves out every path", input);
-        }
-
-        /* A wildcard or an escape in the first component leaves no head, and
-         * the first byte says where the pattern is rooted — the guard above has
-         * already refused every byte but these two there. */
-        const char *head = body[0] == '/' ? "/" : ".";
-        if (head_len > 0) {
-            head = arena_strndup(arena, body, head_len);
-        }
-
-        /* The head is a filesystem spelling and nothing else can reach here:
-         * the gate above entered only for a body no label prefixes, and the guard
-         * refused every first byte but '/', '~' and '.'. So it is read as the
-         * path it names, by the argument's reading, which answers no key to
-         * disagree with (infra/input.h input_filesystem_path). */
-        const char *filesystem_path = NULL;
-        error_t err = input_filesystem_path(head, arena, &filesystem_path);
-        if (err) {
-            return error_wrap(err, "Invalid pattern '%s'", input);
-        }
-
-        line = arena_str_format(arena, "%s/%s", negated ? "!" : "", tail);
-        prefix_filesystem(out, filesystem_path);
+    /* Three shapes name no path: `:x`, git's magic; `p:~/.x`, where the caller
+     * reads a path alone or the '!' stands ahead of the profile; and `!work`,
+     * which may have meant a profile. Each would be read as a file nobody has,
+     * and the run go on without what it was typed for. An empty path is the
+     * resolver's to refuse */
+    const char *colon = input_announces_profile(path) ? strchr(path, ':') : NULL;
+    if (colon == path || (colon && input_announces_path(colon + 1)) ||
+        (negated && *path && !input_announces_path(path))) {
+        return error_create(
+            ERR_INVALID_ARG, "'%s' %s no path; a path opens with '/', '~/' or './'",
+            pathspec_text(arena, word), negated ? "leaves out" : "names"
+        );
     }
 
-    /* A component that is '.' or '..' matches no path — every subject the program
-     * reads is normalized — so a rule holding one is refused rather than kept
-     * to select, or leave out, nothing. The pattern alone is walked, as the storage
-     * grammar walks a name (infra/label.h label_validate_storage): a head above
-     * it is a spelling, folded by the argument's reading. */
-    for (const char *comp = line + negated; comp != NULL;) {
-        size_t dots = comp[0] == '.' ? 1 + (comp[1] == '.') : 0;
-        if (dots > 0 && (comp[dots] == '/' || comp[dots] == '\0')) {
-            return error_create(
-                ERR_INVALID_ARG, "Pattern '%s' holds '%.*s', which matches no path: "
-                "spell the directory instead", input, (int) dots, comp
-            );
-        }
+    input_path_t arg;
+    error_t err = input_resolve(path, arena, &arg);
+    if (err) return err;
+    const char *spelled = arg.key == INPUT_KEY_FILESYSTEM
+        ? arg.filesystem_path : arg.storage_path;
+    const size_t len = strlen(spelled);
 
-        const char *slash = strchr(comp, '/');
-        comp = slash ? slash + 1 : NULL;
+    /* The pattern opens at the first byte typed that the matcher reads as more
+     * than itself. It is found in the word folded by itself, which holds nothing
+     * home or the working directory put there, and counted back from the path's
+     * end: a fold takes components whole, so from that byte on the two end alike
+     * (git's prefix, lib/git/path.c normalize_path_copy_len) */
+    const char *fold = path_fold(arena, path, NULL);
+    const char *pattern = fold + wildmatch_literal_length(fold);
+    const size_t literal_len = len - strlen(pattern);
+
+    /* A '/', a `.` or a `..` at its end spells a directory. With a wildcard in
+     * it, the word takes what each directory it matches holds; without, that
+     * end is shed, as every reading of a path sheds it */
+    const char *last = path_basename(path);
+    if (wildmatch_globs(pattern) &&
+        (*last == '\0' || strcmp(last, ".") == 0 || strcmp(last, "..") == 0)) {
+        pattern = arena_str_format(arena, "%s/*", pattern);
     }
 
-    /* The grammar quotes a pattern only where its words are the refusal, which
-     * a rewritten tail — a component behind an anchor — is not, save a name of
-     * spaces alone, trimmed to nothing: what it quotes is the text the user typed,
-     * and the wrap names the kind of input without repeating it. */
-    error_t err = gitignore_rule_parse(arena, line, &out->rule);
-    if (err) {
-        return error_wrap(err, "Invalid pattern");
-    }
+    *out = (pathspec_input_t){
+        .key = arg.key,
+        .path = spelled,
+        .len = len,
+        .literal_len = literal_len,
+        .pattern = pattern,
+    };
 
-    /* And the rule as its own spelling, in its shape: under one anchor, of one
-     * polarity, so a path the input spells is matched whatever its pattern says */
-    out->literal = gitignore_rule_literal(arena, out->rule);
+    /* Whose: the profile a profile:path names; on its own, a path is named in
+     * the profiles beside it, and left out whoever holds it */
+    if (word->profile) {
+        string_array_init(&out->profiles, arena, 1);
+        string_array_push(&out->profiles, word->profile);
+        out->profile = out->profiles.entries[0];
+    } else if (!negated) {
+        out->profiles = *profiles;
+    }
 
     return NULL;
 }
 
-/* Is the key already an exact entry? Two spellings of one path — a tilde form
- * beside its absolute, `./x` beside `~/x` from inside HOME — are one entry, as
- * the count and the coverage lines read them; a name beside a path is two, since
- * they are two keys. A rule's anchor is no entry. */
-static bool listed(const pathspec_t *spec, const entry_t *entry) {
-    for (size_t i = 0; i < spec->count; i++) {
-        const entry_t *e = &spec->entries[i];
-        if (!e->rule && e->key == entry->key && strcmp(e->prefix, entry->prefix) == 0) {
-            return true;
-        }
-    }
-    return false;
-}
-
 error_t pathspec_create(
-    char *const *inputs, size_t count, arena_t *arena, pathspec_t **out
+    const input_refspec_t *words, size_t count, arena_t *arena, pathspec_t **out
 ) {
     CHECK_NULL(arena);
     CHECK_NULL(out);
 
-    /* No inputs -> NULL pathspec (matches all) */
-    if (!inputs || count == 0) {
-        *out = NULL;
-        return NULL;
+    /* The profiles named on their own, ahead of the paths read beside them */
+    string_array_t profiles;
+    string_array_init(&profiles, arena, count);
+    for (size_t i = 0; i < count; i++) {
+        if (!words[i].path) string_array_push(&profiles, words[i].profile);
     }
 
-    /* Each input makes at most one entry, so the inputs bound the list. */
-    pathspec_t *spec = arena_calloc(arena, 1, sizeof(*spec));
-    spec->entries = arena_calloc(arena, count, sizeof(*spec->entries));
+    /* The words that name a path, and the ones that leave one out. Room among
+     * the named for one more, what the line takes whole */
+    pathspec_inputs_t named = {
+        .entries = arena_calloc(arena, count + 1, sizeof(*named.entries))
+    };
+    pathspec_inputs_t negated = {
+        .entries = arena_calloc(arena, count, sizeof(*negated.entries))
+    };
+    string_array_t paths;
+    string_array_t apart;    /* The profiles a `p:!x` speaks of */
+    string_array_init(&paths, arena, count);
+    string_array_init(&apart, arena, count);
+    size_t narrowing = 0;    /* The paths named on their own, each in `profiles` alone */
 
     for (size_t i = 0; i < count; i++) {
-        const char *input = inputs[i];
-        entry_t entry = { 0 };
+        const input_refspec_t *word = &words[i];
+        if (!word->path) continue;
 
-        if (input_announces_rule(input)) {
-            error_t err = compile_rule(input, arena, &entry);
-            if (err) return err;
-            spec->rule_count++;
+        pathspec_input_t input;
+        error_t err = pathspec_compile(word, &profiles, arena, &input);
+        if (err) return err;
+
+        if (word->path[0] == '!') {
+            negated.entries[negated.count++] = input;
+            if (word->profile) string_array_push(&apart, word->profile);
         } else {
-            /* An exact entry in the key the input names, one per key however
-             * many inputs spell it. A namespace's own directory is a name like
-             * any other, and naming it selects every name beneath it — the only
-             * reading that reaches a claim standing nowhere on this machine. */
-            input_path_t arg;
-            error_t err = input_resolve(input, arena, &arg);
-            if (err) return err;
-            switch (arg.key) {
-                case INPUT_KEY_FILESYSTEM:
-                    prefix_filesystem(&entry, arg.filesystem_path);
-                    break;
-
-                case INPUT_KEY_STORAGE:
-                    prefix_storage(&entry, arg.storage_path);
-                    break;
-            }
-            if (listed(spec, &entry)) {
-                continue;
-            }
+            named.entries[named.count++] = input;
+            string_array_push(&paths, pathspec_text(arena, word));
+            if (!word->profile) narrowing++;
         }
-
-        entry.text = arena_strdup(arena, input);
-        spec->entries[spec->count++] = entry;
     }
 
+    /* What the line takes whole: the profiles on their own, where no path on
+     * its own narrows them; else, where it names nothing, the ones its negations
+     * speak of, or every one (lib/git/pathspec.c parse_pathspec, a line of
+     * negations alone) */
+    if (profiles.count > 0 && narrowing == 0) {
+        named.entries[named.count++] = (pathspec_input_t){ .profiles = profiles };
+    } else if (named.count == 0) {
+        named.entries[named.count++] = (pathspec_input_t){ .profiles = apart };
+    }
+
+    pathspec_t *spec = arena_alloc(arena, sizeof(*spec));
+    *spec = (pathspec_t){ .named = named, .negated = negated, .paths = paths };
     *out = spec;
     return NULL;
 }
 
 /* --- Match ------------------------------------------------------------ */
 
-/* The subject an entry reads: the one in its own vocabulary, or NULL when the
- * caller has no name of that kind for the path. */
-static const char *own_subject(
-    const entry_t *e, const char *filesystem_path, const char *storage_path
+/* The one of a path's names an input reads, or NULL where the path has none of
+ * that key */
+static const char *pathspec_subject(
+    const pathspec_input_t *input, const char *filesystem_path, const char *storage_path
 ) {
-    return e->key == INPUT_KEY_FILESYSTEM ? filesystem_path : storage_path;
+    return input->key == INPUT_KEY_FILESYSTEM ? filesystem_path : storage_path;
 }
 
-/* What a rule reads at a rung of its own subject: a storage rule the rung itself;
- * a filesystem rule what lies beneath its anchor — the pattern is rooted there
- * (base/path.h path_beneath) — and nothing at or above the anchor. */
-static const char *rule_subject(const entry_t *e, const char *rung) {
-    if (!rung) {
-        return NULL;
-    }
-    if (e->key == INPUT_KEY_STORAGE) {
-        return rung;
-    }
-    return path_beneath(rung, e->prefix, e->prefix_len);
+/* Does the input take paths of the profile's? */
+static bool pathspec_input_matches_profile(const pathspec_input_t *input, const char *profile) {
+    return input->profiles.count == 0 || string_array_contains(&input->profiles, profile);
 }
 
-/* A rule entry at one rung of its own subject: what it reads there (rule_subject),
- * matched by its pattern or by its own spelling — git's literal compare beside
- * its fnmatch, for an exclude as for any item (lib/git/dir.c match_pathspec_item).
- * The two share one polarity, so either answers the entry's verdict. */
-static bool rule_matches(const entry_t *e, const char *rung, bool is_dir) {
-    const char *subject = rule_subject(e, rung);
-    return gitignore_rule_matches(e->rule, subject, is_dir) ||
-           gitignore_rule_matches(e->literal, subject, is_dir);
-}
-
-/* One subject's rungs above the leaf, deepest first: a copy of the subject,
- * shortened in place at each parent separator. The leaf is read from the subject
- * as given — most subjects decide there — so the copy is made only for an ascent,
- * on the stack where it fits and on the heap past it. A subject the caller has
- * none of stays absent: no rung, and nothing to copy. */
-typedef struct {
-    char *rung;                      /* the current rung: the copy, shortened in place; NULL when absent or spent */
-    char *heap;                      /* the copy when it outgrew the stack */
-    char stack[PATH_STACK_BUFFER];   /* where it fits, which is nearly always */
-} rungs_t;
-
-/* The copy, where it fits; rungs_close frees what the heap held. */
-static void rungs_open(rungs_t *r, const char *subject) {
-    r->heap = NULL;
-    r->rung = NULL;
-    if (!subject) {
-        return;
-    }
-
-    size_t n = strlen(subject);
-    r->rung = n < sizeof(r->stack) ? r->stack : (r->heap = heap_alloc(n + 1));
-    memcpy(r->rung, subject, n + 1);
-}
-
-/* Up one rung. False past the last, and the subject is then spent — no rule reads
- * it at a rung above: the parent of a single component is no rung (path_parent_len
- * answers 0 — the label of a storage path), and neither is the root of an absolute
- * one (1 — "/" is nothing a rule reads). */
-static bool rungs_up(rungs_t *r) {
-    if (!r->rung) {
-        return false;
-    }
-    size_t n = path_parent_len(r->rung);
-    if (n <= 1) {
-        r->rung = NULL;
-        return false;
-    }
-    r->rung[n] = '\0';
-    return true;
-}
-
-static void rungs_close(rungs_t *r) {
-    free(r->heap);
-}
-
-/* What the program answers at one rung. */
-typedef enum {
-    VERDICT_NONE,               /* no rule matched: the rung above decides, or none does */
-    VERDICT_OUT,                /* a negation matched: not in scope */
-    VERDICT_IN                  /* a rule matched: in scope */
-} verdict_t;
-
-/* The scan at one rung: the rules in reverse insertion order, each read at the
- * rung of its own vocabulary, and the first to match decides. The ruleset's own
- * scan (base/gitignore.c) is this over one subject; the walk is the caller's
- * there as it is here. */
-static verdict_t scan_rung(
-    const pathspec_t *spec, const char *filesystem_path, const char *storage_path,
-    bool is_dir
+/* Does the input take the path, whoever holds it: the one it spells, one its
+ * pattern matches, or one beneath either? */
+static bool pathspec_input_matches_path(
+    const pathspec_input_t *input, const char *filesystem_path, const char *storage_path
 ) {
-    for (size_t i = spec->count; i > 0; --i) {
-        const entry_t *e = &spec->entries[i - 1];
-        if (!e->rule) {
-            continue;
-        }
+    if (!input->path) return true;
 
-        if (rule_matches(e, own_subject(e, filesystem_path, storage_path), is_dir)) {
-            return gitignore_rule_negated(e->rule) ? VERDICT_OUT : VERDICT_IN;
-        }
-    }
+    const char *subject = pathspec_subject(input, filesystem_path, storage_path);
+    if (!subject) return false;
 
-    return VERDICT_NONE;
+    return path_under(subject, input->path, input->len) ||
+           (*input->pattern && strncmp(subject, input->path, input->literal_len) == 0 &&
+           wildmatch(input->pattern, subject + input->literal_len, WM_LEADING_DIR) == WM_MATCH);
 }
 
-bool pathspec_matches(
-    const pathspec_t *spec, const char *filesystem_path, const char *storage_path,
-    path_kind_t kind
+/* May the input take a path at or beneath the place, whoever holds it: it takes
+ * the place, the path it spells lies beneath it, or its pattern opens as the
+ * place does? */
+static bool pathspec_input_matches_beneath(
+    const pathspec_input_t *input, const char *filesystem_path, const char *storage_path
 ) {
-    /* NULL pathspec matches all (no filter applied). */
-    if (!spec) return true;
-
-    /* The exact tier: the path, or one beneath an entry, in the entry's own key
-     * (base/path.h path_under). */
-    for (size_t i = 0; i < spec->count; i++) {
-        const entry_t *e = &spec->entries[i];
-        const char *subject = own_subject(e, filesystem_path, storage_path);
-        if (!e->rule && subject && path_under(subject, e->prefix, e->prefix_len)) {
-            return true;
-        }
+    if (pathspec_input_matches_path(input, filesystem_path, storage_path)) {
+        return true;
     }
-    if (spec->rule_count == 0) return false;
 
-    /* The leaf as given: most subjects decide there, and nothing is copied. */
-    verdict_t verdict = scan_rung(
-        spec, filesystem_path, storage_path, kind == PATH_KIND_DIRECTORY
-    );
-    if (verdict != VERDICT_NONE) return verdict == VERDICT_IN;
+    const char *subject = pathspec_subject(input, filesystem_path, storage_path);
+    if (!subject) return false;
 
-    /* Up the rungs. The two subjects climb together — rung k of each is one
-     * directory as far as the tail goes. */
-    rungs_t l, s;
-    rungs_open(&l, filesystem_path);
-    rungs_open(&s, storage_path);
-    while (verdict == VERDICT_NONE) {
-        bool up_l = rungs_up(&l);
-        bool up_s = rungs_up(&s);
-        if (!up_l && !up_s) {
-            break;
-        }
-        verdict = scan_rung(spec, l.rung, s.rung, true);
-    }
-    rungs_close(&l);
-    rungs_close(&s);
-
-    return verdict == VERDICT_IN;
+    return path_beneath(input->path, subject, strlen(subject)) ||
+           (*input->pattern && strncmp(subject, input->path, input->literal_len) == 0);
 }
 
-bool pathspec_matches_beneath(
-    const pathspec_t *spec, const char *filesystem_path, const char *storage_path
+/* Does some input of the list take the profile's path? */
+static bool pathspec_inputs_match(
+    const pathspec_inputs_t *inputs, const char *profile, const char *filesystem_path,
+    const char *storage_path
 ) {
-    /* NULL pathspec selects everything (no filter applied). */
-    if (!spec) return true;
-
-    for (size_t i = 0; i < spec->count; i++) {
-        const entry_t *e = &spec->entries[i];
-        const char *subject = own_subject(e, filesystem_path, storage_path);
-
-        /* No name in the entry's vocabulary, or a negation, which selects nothing
-         * alone */
-        if (!subject || (e->rule && gitignore_rule_negated(e->rule))) continue;
-
-        /* A storage rule keeps no head to rule the directory out: its pattern
-         * may match at any depth */
-        if (e->rule && e->key == INPUT_KEY_STORAGE) return true;
-
-        /* An exact entry's spelling, or a filesystem rule's anchor, on one line
-         * with the directory: either at or beneath the other (base/path.h
-         * path_under) */
-        if (path_under(subject, e->prefix, e->prefix_len) ||
-            path_under(e->prefix, subject, strlen(subject))) {
+    for (size_t i = 0; i < inputs->count; i++) {
+        const pathspec_input_t *input = &inputs->entries[i];
+        if (pathspec_input_matches_profile(input, profile) &&
+            pathspec_input_matches_path(input, filesystem_path, storage_path)) {
             return true;
         }
     }
@@ -436,45 +246,92 @@ bool pathspec_matches_beneath(
     return false;
 }
 
-size_t pathspec_count(const pathspec_t *spec) {
-    return spec ? spec->count : 0;
-}
-
-pathspec_entry_t pathspec_entry(const pathspec_t *spec, size_t i) {
-    CHECK_NULL(spec);
-    CHECK_ARG(i < spec->count, "i is past the pathspec's entries");
-    const entry_t *e = &spec->entries[i];
-    return (pathspec_entry_t){ .text = e->text, .rule = e->rule != NULL };
-}
-
-bool pathspec_entry_matches(
-    const pathspec_t *spec,
-    size_t i,
-    const char *filesystem_path,
-    const char *storage_path,
-    path_kind_t kind
+bool pathspec_matches(
+    const pathspec_t *spec, const char *profile, const char *filesystem_path,
+    const char *storage_path
 ) {
-    if (!spec) return false;
-    CHECK_ARG(i < spec->count, "i is past the pathspec's entries");
-    const entry_t *e = &spec->entries[i];
-    const char *subject = own_subject(e, filesystem_path, storage_path);
-    if (!subject) return false;
+    return pathspec_inputs_match(&spec->named, profile, filesystem_path, storage_path) &&
+           !pathspec_negates(spec, profile, filesystem_path, storage_path);
+}
 
-    if (!e->rule) {
-        return path_under(subject, e->prefix, e->prefix_len) != NULL;
+bool pathspec_negates(
+    const pathspec_t *spec, const char *profile, const char *filesystem_path,
+    const char *storage_path
+) {
+    return pathspec_inputs_match(&spec->negated, profile, filesystem_path, storage_path);
+}
+
+bool pathspec_matches_beneath(
+    const pathspec_t *spec, const char *profile, const char *filesystem_path,
+    const char *storage_path
+) {
+    /* A '!' over the place leaves out all beneath it, whatever a word may name
+     * there */
+    if (pathspec_negates(spec, profile, filesystem_path, storage_path)) return false;
+
+    for (size_t i = 0; i < spec->named.count; i++) {
+        const pathspec_input_t *input = &spec->named.entries[i];
+        if (pathspec_input_matches_profile(input, profile) &&
+            pathspec_input_matches_beneath(input, filesystem_path, storage_path)) {
+            return true;
+        }
     }
 
-    /* The rule at the leaf, then at every rung above it; a match either way is
-     * the entry doing something to the subject. */
-    if (rule_matches(e, subject, kind == PATH_KIND_DIRECTORY)) {
-        return true;
+    return false;
+}
+
+bool pathspec_matches_profile(const pathspec_t *spec, const char *profile) {
+    for (size_t i = 0; i < spec->named.count; i++) {
+        if (pathspec_input_matches_profile(&spec->named.entries[i], profile)) {
+            return true;
+        }
     }
-    bool matched = false;
-    rungs_t rungs;
-    rungs_open(&rungs, subject);
-    while (!matched && rungs_up(&rungs)) {
-        matched = rule_matches(e, rungs.rung, true);
+
+    return false;
+}
+
+/* --- The words -------------------------------------------------------- */
+
+const string_array_t *pathspec_paths(const pathspec_t *spec) {
+    return &spec->paths;
+}
+
+pathspec_coverage_t pathspec_coverage(const pathspec_t *spec, arena_t *arena) {
+    CHECK_NULL(spec);
+    CHECK_NULL(arena);
+
+    pathspec_miss_t *misses = arena_calloc(arena, spec->paths.count, sizeof(*misses));
+    for (size_t i = 0; i < spec->paths.count; i++) {
+        misses[i] = (pathspec_miss_t){
+            .text = spec->paths.entries[i],
+            .profile = spec->named.entries[i].profile,
+            .input = &spec->named.entries[i],
+        };
     }
-    rungs_close(&rungs);
-    return matched;
+
+    return (pathspec_coverage_t){ .spec = spec, .misses = misses, .miss_count = spec->paths.count };
+}
+
+void pathspec_coverage_add(
+    pathspec_coverage_t *coverage, const char *profile, const char *filesystem_path,
+    const char *storage_path
+) {
+    /* Named by some word, the path answers every word that would take it; by
+     * none, its profile is the holder a miss names, the first. The misses left
+     * close up over the ones answered */
+    size_t left = 0;
+    for (size_t i = 0; i < coverage->miss_count; i++) {
+        pathspec_miss_t miss = coverage->misses[i];
+
+        if (pathspec_input_matches_path(miss.input, filesystem_path, storage_path)) {
+            if (pathspec_inputs_match(
+                &coverage->spec->named, profile, filesystem_path, storage_path
+                )) {
+                continue;
+            }
+            if (!miss.holder) miss.holder = profile;
+        }
+        coverage->misses[left++] = miss;
+    }
+    coverage->miss_count = left;
 }

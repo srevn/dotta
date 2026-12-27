@@ -36,8 +36,8 @@
  * — a key cut short at a separator, which is a root's spelling and a shorter
  * tail whichever label named it, so an ancestor's key is never manufactured a
  * second way (core/manifest.c manifest_ascend and manifest_blob_above,
- * core/cleanup.c, infra/pathspec.c). So two spellings are one path iff they are
- * one string, and a symlink anywhere in a path is a component like any other:
+ * core/cleanup.c). So two spellings are one path iff they are one string, and a
+ * symlink anywhere in a path is a component like any other:
  * nothing here reads through one, `~/.config -> ~/dotfiles/config` stays the
  * entry it is, and two claims through and around it are two claims. A filesystem
  * that folds case or normalization can stand one entry at two strings; the two
@@ -429,13 +429,13 @@ const mount_root_t *mount_root_of(
  * profile_step), an argument at its resolver (infra/input.h input_resolve), and
  * the state's column by its own constraint (core/state.c storage_spelling). Three
  * readers join a tree's name no shape rule read, past the content gate alone
- * (infra/label.h label_prefixes) — a commit range's names under a path filter,
- * its deltas and its two trees' entries (cmds/diff.c diff_select_delta_cb,
- * diff_cover_entry_cb), and a merge's content conflicts under its sides' paths
- * (core/profiles.c profile_conflict_seed) — and may: the path they join is only
- * matched against the filter, never touched, so a name a hand spelled with a
- * '..' component is matched under a spelling it escapes, and nothing more. One
- * under no label is a caller's bug, and dies.
+ * (infra/label.h label_prefixes) — a commit range's names, its deltas and its
+ * two trees' entries (cmds/diff.c diff_select_delta_cb, diff_cover_entry_cb),
+ * and a merge's content conflicts under its sides' paths (core/profiles.c
+ * profile_conflict_seed) — and may: the path they join is only matched against
+ * the filter, never touched, so a name a hand spelled with a '..' component is
+ * matched under a spelling it escapes, and nothing more. One under no label is
+ * a caller's bug, and dies.
  *
  * @param arena        Arena the answer is spelled in (must not be NULL)
  * @param table        Mount table (must not be NULL)

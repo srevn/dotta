@@ -21,16 +21,16 @@
  * — output_color_t — by two besides its own.
  *
  * path_kind_t, path_type_t, fs_occupant_t and merge_side_t cross layers besides:
- * infra/pathspec matches on the kind core/manifest produces; the type is read
- * by manifest.h and policy.h, neither of which can hold it for the other, and
- * mapped onto the node it stands as by workspace.h; the occupant sys/filesystem's
- * look produces is the node core/state keeps a record of, which core/workspace
- * and core/deploy hold against the next look; and the side a line names is the
- * one core/profiles settles a merge's conflicts for, which sys/gitops says in
- * Git's words. The two modes cross modules: the sheet's item and the claim a
- * profile decodes from it carry them (core/metadata.h metadata_item_t,
- * core/profiles.h profile_claim_t), so a reader of the decoded claim reads them
- * without the sheet's codec.
+ * every screen marks the kind core/manifest produces; the type is read by
+ * manifest.h and policy.h, neither of which can hold it for the other, and mapped
+ * onto the node it stands as by workspace.h; the occupant sys/filesystem's look
+ * produces is the node core/state keeps a record of, which core/workspace and
+ * core/deploy hold against the next look; and the side a line names is the one
+ * core/profiles settles a merge's conflicts for, which sys/gitops says in Git's
+ * words. The two modes cross modules: the sheet's item and the claim a profile
+ * decodes from it carry them (core/metadata.h metadata_item_t, core/profiles.h
+ * profile_claim_t), so a reader of the decoded claim reads them without the sheet's
+ * codec.
  *
  * <stdint.h> and <stdbool.h> have no user here: base/gitignore.h reaches uint8_t
  * and a dozen headers reach bool through this file. Not unused.
@@ -122,8 +122,8 @@ typedef struct {
  * The manifest's kind, not the on-disk kind: a tracked directory currently squatted
  * by a regular file is still PATH_KIND_DIRECTORY. Symlinks are files (matching
  * gitignore's treatment — a symlink is never descended). Layer-neutral: carried
- * by workspace items and consumed by the infra matchers, whose directory-only
- * patterns (`dir/`) need it.
+ * by workspace items and consumed by the ignore rules (core/ignore.h), whose
+ * directory-only patterns (`dir/`) need it.
  *
  * Two divisions are called a kind, and this is the coarse one. The ladder's keeps
  * a link apart from a file: the node a type stands as (fs_occupant_t below,
@@ -166,10 +166,10 @@ static inline path_kind_t path_type_kind(path_type_t type) {
  * The suffix a path's kind adds when the path is written out
  *
  * A directory reads as one: `~/.config/nvim/`. The trailing slash is the marker
- * dotta already spells on the pattern side — gitignore's directory-only rules
- * (base/gitignore.h), the globs infra/pathspec compiles from them — now given
- * to the paths those rules match, so a screen whose tags name the divergence
- * rather than the kind still says which lines are directories. A file adds nothing.
+ * the pattern side spells — gitignore's directory-only rules (base/gitignore.h)
+ * — given to the paths those rules match, so a screen whose tags name the
+ * divergence rather than the kind still says which lines are directories. A file
+ * adds nothing.
  *
  * The kind is the claim's, never the occupant's: a tracked directory currently
  * squatted by a regular file keeps its slash, and the tag beside it is what names

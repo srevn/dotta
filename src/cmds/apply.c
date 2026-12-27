@@ -29,6 +29,7 @@
 #include "core/state.h"
 #include "core/workspace.h"
 #include "infra/input.h"
+#include "infra/pathspec.h"
 #include "sys/identity.h"
 #include "utils/hooks.h"
 
@@ -156,7 +157,7 @@ static void apply_print_health(output_t *out, const scope_t *scope, const manife
     size_t unplaced = 0;
     for (size_t i = 0; i < unbound.count; i++) {
         const manifest_unbound_claim_t *claim = &unbound.entries[i];
-        if (scope_accepts_path(scope, claim->profile, NULL, claim->storage_path, claim->kind)) {
+        if (scope_accepts_path(scope, claim->profile, NULL, claim->storage_path)) {
             unplaced++;
         }
     }
@@ -166,9 +167,7 @@ static void apply_print_health(output_t *out, const scope_t *scope, const manife
         size_t shown = 0;
         for (size_t i = 0; i < unbound.count && shown < LIST_LIMIT; i++) {
             const manifest_unbound_claim_t *claim = &unbound.entries[i];
-            if (!scope_accepts_path(
-                scope, claim->profile, NULL, claim->storage_path, claim->kind
-                )) {
+            if (!scope_accepts_path(scope, claim->profile, NULL, claim->storage_path)) {
                 continue;
             }
 
@@ -205,7 +204,7 @@ static void apply_print_health(output_t *out, const scope_t *scope, const manife
     for (size_t i = 0; i < unkept.count; i++) {
         const manifest_unkept_claim_t *claim = &unkept.entries[i];
         if (scope_accepts_path(
-            scope, claim->profile, claim->filesystem_path, claim->storage_path, claim->kind
+            scope, claim->profile, claim->filesystem_path, claim->storage_path
             )) {
             unused++;
         }
@@ -217,7 +216,7 @@ static void apply_print_health(output_t *out, const scope_t *scope, const manife
         for (size_t i = 0; i < unkept.count && shown < LIST_LIMIT; i++) {
             const manifest_unkept_claim_t *claim = &unkept.entries[i];
             if (!scope_accepts_path(
-                scope, claim->profile, claim->filesystem_path, claim->storage_path, claim->kind
+                scope, claim->profile, claim->filesystem_path, claim->storage_path
                 )) {
                 continue;
             }
@@ -257,7 +256,7 @@ static void apply_print_health(output_t *out, const scope_t *scope, const manife
     size_t voided = 0;
     for (size_t i = 0; i < contradicted.count; i++) {
         const manifest_contradicted_claim_t *claim = &contradicted.entries[i];
-        if (scope_accepts_path(scope, claim->profile, NULL, claim->storage_path, claim->kind)) {
+        if (scope_accepts_path(scope, claim->profile, NULL, claim->storage_path)) {
             voided++;
         }
     }
@@ -267,9 +266,7 @@ static void apply_print_health(output_t *out, const scope_t *scope, const manife
         size_t shown = 0;
         for (size_t i = 0; i < contradicted.count && shown < LIST_LIMIT; i++) {
             const manifest_contradicted_claim_t *claim = &contradicted.entries[i];
-            if (!scope_accepts_path(
-                scope, claim->profile, NULL, claim->storage_path, claim->kind
-                )) {
+            if (!scope_accepts_path(scope, claim->profile, NULL, claim->storage_path)) {
                 continue;
             }
 
@@ -298,10 +295,10 @@ static void apply_print_health(output_t *out, const scope_t *scope, const manife
      * nothing, so what it deployed is an orphan no branch backs, which cleanup
      * releases — named here, where a release would otherwise read as having no
      * cause. A row is the profile, so the repairs name it as generically as the
-     * three above. Asked by the profile filter alone, the scope's rule for a
-     * subject that carries no path (core/scope.h scope_accepts_profile): a path
-     * named on its own narrows no profile, and a -p — which never names one with
-     * no branch — or a lone profile:path leaves each out. */
+     * three above. Asked of the profile alone, the scope's question for a subject
+     * that carries no path (core/scope.h scope_accepts_profile): a path named
+     * on its own narrows no profile, and a -p — which never names one with no
+     * branch — or a lone profile:path leaves each out. */
     manifest_missing_t missing = manifest_missing(view);
 
     size_t branchless = 0;
@@ -1428,18 +1425,19 @@ static void apply_print_reassignments(
  * done" — the user's own flags, decided at plan time, which is what "withheld"
  * names against preflight's "skipped". The orphans are both plans': the scope
  * exit's, and the landing's — dotta's nodes above rows, the copies beneath blob
- * rows — which deploy's plan spares (core/deploy.h deploy_ceded_t); and with
- * one, the row in its way, which lands only with every removal its way needs,
- * one line of their own whichever flag spared it. The line's own narrowing
- * withholds too: an orphan in scope whose fate waits on a path the run does not
- * reach — a landing's, which goes only with the landing of the row in its way
- * (deploy_ceded_t's unreached), and one whose own note displaces orphans the
- * run does not reach, which goes only with them (core/cleanup.h cleanup_plan_t's
- * displacing). The three flags take three lines, the rows a spared orphan keeps
- * a fourth, the narrowing's two orphans a fifth and a sixth, each by what it
- * waits on, and -e's splits its count at verbose: each row by the act its plan
- * holds it for, the orphans apart, and the landing's apart from them by what
- * they stand in the way of.
+ * rows — which deploy's plan spares (core/deploy.h deploy_ceded_t). The rows
+ * that wait on one, since a row lands only with every removal its way needs,
+ * are counted apart from it, whatever keeps it: where a '!' of the line does,
+ * the orphan is outside the run, and that count is all the screen says of it.
+ * The line's own narrowing withholds too: an orphan in scope whose fate waits
+ * on a path the run does not reach — a landing's, which goes only with the landing
+ * of the row in its way (deploy_ceded_t's unreached), and one whose own note
+ * displaces orphans the run does not reach, which goes only with them
+ * (core/cleanup.h cleanup_plan_t's displacing). The three flags take three lines,
+ * the rows a spared orphan keeps a fourth, the narrowing's two orphans a fifth
+ * and a sixth, each by what it waits on, and -e's splits its count at verbose:
+ * each row by the act its plan holds it for, the orphans apart, and the landing's
+ * apart from them by what they stand in the way of.
  *
  * Every bucket the two plans hold for work the run leaves is one of these — each
  * partition's excluded, skipped_existing and skipped_kept, deploy's ceded orphans,
@@ -1543,10 +1541,11 @@ static void apply_print_withheld(
         );
     }
 
-    /* The rows a landing's orphan either flag spared stands in the way of — dotta's
-     * node above them, a copy beneath a blob row: a row lands only with every
-     * removal its way needs (core/deploy.h deploy_partition_t), so they stay
-     * with it, and one line says so at every verbosity, after the flags' own. */
+    /* The rows that wait on an orphan in their way — dotta's node above them, a
+     * copy beneath a blob row — which either flag spared or a '!' of the line
+     * left out: a row lands only with every removal its way needs (core/deploy.h
+     * deploy_partition_t). One line says so at every verbosity, after the flags'
+     * own. */
     size_t skipped_kept = deploy_plan->files.skipped_kept.count +
         deploy_plan->directories.skipped_kept.count;
     if (skipped_kept > 0) {
@@ -3332,23 +3331,9 @@ error_t cmd_apply(const dotta_ctx_t *ctx, const cmd_apply_options_t *opts) {
 
     /* Build operation scope
      *
-     *   scope_profiles — operation face (the verbose listing, hook context).
-     *
-     *   scope_path_count — how many paths the line names, at verbose.
-     *   the coverage   — each path argument answered alone over the managed
-     *                    paths and the claims no row stands for, the profiles
-     *                    its word names read beside it (scope_coverage_t).
-     *
-     * The per-iteration predicates are the two planners' (deploy_plan_build,
-     * cleanup_plan_build) and the health's (apply_print_health), which asks them
-     * of what no row stands for: apply reads the scope through these and applies
-     * no gate of its own.
-     *
-     * scope_build borrows the enabled set off the run's view — lenient on empty,
-     * a valid convergence target: every record becomes an orphan and apply cleans
-     * them up, the "disable the last profile, then apply" workflow — checks every
-     * profile the line names against it, and compiles the paths — those named
-     * on their own, and each profile:path profile's — and the excludes. */
+     * An empty enabled set is no refusal but a valid convergence target: every
+     * record becomes an orphan and apply cleans them up, the "disable the last
+     * profile, then apply" workflow. */
     scope_inputs_t scope_inputs = {
         .profiles         = opts->profiles,
         .profile_count    = opts->profile_count,
@@ -3375,12 +3360,11 @@ error_t cmd_apply(const dotta_ctx_t *ctx, const cmd_apply_options_t *opts) {
         );
     }
 
-    const size_t path_count = scope_path_count(scope);
-    if (path_count > 0) {
+    if (scope_paths(scope)->count > 0) {
         output_gap(out, OUTPUT_VERBOSE);
         output_print(
             out, OUTPUT_VERBOSE, "Path filter: %zu path%s specified\n",
-            path_count, path_count == 1 ? "" : "s"
+            scope_paths(scope)->count, scope_paths(scope)->count == 1 ? "" : "s"
         );
     }
 
@@ -3452,7 +3436,7 @@ error_t cmd_apply(const dotta_ctx_t *ctx, const cmd_apply_options_t *opts) {
      * computed fresh divergence for every active path; the planner gates each
      * item on scope and classifies it by deploy's work predicate into pending /
      * clean, or into one of the three skipped buckets (-e, a landing's orphan
-     * in its way a flag keeps, --skip-existing) — and holds the landing's orphans,
+     * in its way that stays, --skip-existing) — and holds the landing's orphans,
      * dotta's nodes above the rows and the copies beneath the blob rows, where
      * the user's flags spare them or not. */
     output_gap(out, OUTPUT_VERBOSE);
@@ -3463,10 +3447,9 @@ error_t cmd_apply(const dotta_ctx_t *ctx, const cmd_apply_options_t *opts) {
     );
 
     /* Per-item trace of the work the planner skipped, by reason: -e for both
-     * kinds, --skip-existing for files, and the rows a landing's orphan a flag
-     * spared stands in the way of; then the landing's orphans the run leaves,
-     * by why. output_print gates on the verbosity level, so normal runs pay only
-     * the loop cost. */
+     * kinds, --skip-existing for files, and an orphan in the way that stays;
+     * then the landing's orphans the run leaves, by why. output_print gates on
+     * the verbosity level, so normal runs pay only the loop cost. */
     for (size_t i = 0; i < deploy_plan->files.excluded.count; i++) {
         output_print(
             out, OUTPUT_VERBOSE, "  Skipping (excluded): %s\n",
@@ -3558,10 +3541,9 @@ error_t cmd_apply(const dotta_ctx_t *ctx, const cmd_apply_options_t *opts) {
 
     /* PLAN: decide once which orphans cleanup may touch, from (workspace, scope).
      *
-     * Coherent Scope — the same operation-scope triplet the deployment planner
-     * applies: orphans outside the profile / path dimensions are invisible; orphans
-     * an -e pattern names are skipped and reported. The filter shapes that reach
-     * the planner:
+     * Coherent Scope — the same two gates the deployment planner applies: orphans
+     * the line's filter does not take are invisible; orphans an -e pattern names
+     * are skipped and reported. The filter shapes that reach the planner:
      *
      *   full sync (no filter)   every orphan converges — a disabled
      *                           profile's files, and files deleted from Git under
@@ -3625,91 +3607,66 @@ error_t cmd_apply(const dotta_ctx_t *ctx, const cmd_apply_options_t *opts) {
         );
     }
 
-    /* Each path argument answered alone, over apply's universe: the managed paths
-     * — the workspace's items, active and orphaned, whatever bucket a plan holds
-     * each in — and the claims no row stands for, each of the names its health
-     * section asks it by (apply_print_health) — so what a flag withholds counts
-     * as reached, an argument a section answers is no miss, and an entry that
-     * reached only what its word's profiles leave out names the first one's profile
-     * (core/scope.h scope_coverage_t): a path's miss beside the filter that hid
-     * it, -p, and a profile:path's alone, its own word naming another profile.
-     * One block, its boundary asked by its first line. */
+    /* The paths the line names, held against what apply answers for: the managed
+     * paths — the workspace's items, active and orphaned, whatever bucket a plan
+     * holds each in, so what a flag withholds counts as reached — and the claims
+     * its health sections list, by the names each section asks them by
+     * (apply_print_health). */
     {
-        scope_coverage_t *coverage = scope_coverage_create(scope, ctx->arena);
+        pathspec_coverage_t coverage = scope_coverage(scope, ctx->arena);
 
         workspace_items_t active = workspace_active(ws);
         for (size_t i = 0; i < active.count; i++) {
             const workspace_item_t *item = active.entries[i];
-            if (!scope_coverage_add(
-                coverage, item->profile, item->filesystem_path, item->storage_path,
-                item->item_kind
-                )) {
-                break;
-            }
+            pathspec_coverage_add(
+                &coverage, item->profile, item->filesystem_path, item->storage_path
+            );
         }
 
         workspace_items_t orphans = workspace_orphans(ws);
         for (size_t i = 0; i < orphans.count; i++) {
             const workspace_item_t *item = orphans.entries[i];
-            if (!scope_coverage_add(
-                coverage, item->profile, item->filesystem_path, item->storage_path,
-                item->item_kind
-                )) {
-                break;
-            }
+            pathspec_coverage_add(
+                &coverage, item->profile, item->filesystem_path, item->storage_path
+            );
         }
 
         manifest_unbound_t unbound = manifest_unbound(manifest);
         for (size_t i = 0; i < unbound.count; i++) {
             const manifest_unbound_claim_t *claim = &unbound.entries[i];
-            if (!scope_coverage_add(
-                coverage, claim->profile, NULL, claim->storage_path, claim->kind
-                )) {
-                break;
-            }
+            pathspec_coverage_add(&coverage, claim->profile, NULL, claim->storage_path);
         }
 
         manifest_unkept_t unkept = manifest_unkept(manifest);
         for (size_t i = 0; i < unkept.count; i++) {
             const manifest_unkept_claim_t *claim = &unkept.entries[i];
-            if (!scope_coverage_add(
-                coverage, claim->profile, claim->filesystem_path, claim->storage_path,
-                claim->kind
-                )) {
-                break;
-            }
+            pathspec_coverage_add(
+                &coverage, claim->profile, claim->filesystem_path, claim->storage_path
+            );
         }
 
         manifest_contradicted_t contradicted = manifest_contradicted(manifest);
         for (size_t i = 0; i < contradicted.count; i++) {
             const manifest_contradicted_claim_t *claim = &contradicted.entries[i];
-            if (!scope_coverage_add(
-                coverage, claim->profile, NULL, claim->storage_path, claim->kind
-                )) {
-                break;
-            }
+            pathspec_coverage_add(&coverage, claim->profile, NULL, claim->storage_path);
         }
 
-        scope_misses_t misses = scope_coverage_misses(coverage);
-        if (misses.count > 0) output_gap(out, OUTPUT_NORMAL);
+        if (coverage.miss_count > 0) output_gap(out, OUTPUT_NORMAL);
 
-        for (size_t i = 0; i < misses.count; i++) {
-            const scope_miss_t *miss = &misses.entries[i];
-            if (miss->hidden && miss->profile) {
+        for (size_t i = 0; i < coverage.miss_count; i++) {
+            const pathspec_miss_t *miss = &coverage.misses[i];
+            if (!miss->holder) {
+                output_warning(out, OUTPUT_NORMAL, "No managed path matches '%s'", miss->text);
+            } else if (miss->profile) {
                 output_warning(
-                    out, OUTPUT_NORMAL, "No managed path matches %s'%s' (%s's)",
-                    miss->entry.rule ? "pattern " : "", miss->entry.text, miss->hidden
-                );
-            } else if (miss->hidden) {
-                output_warning(
-                    out, OUTPUT_NORMAL,
-                    "No managed path matches %s'%s' (%s's, hidden by the profile filter)",
-                    miss->entry.rule ? "pattern " : "", miss->entry.text, miss->hidden
+                    out, OUTPUT_NORMAL, "No managed path matches '%s' (%s's)",
+                    miss->text, miss->holder
                 );
             } else {
                 output_warning(
-                    out, OUTPUT_NORMAL, "No managed path matches %s'%s'",
-                    miss->entry.rule ? "pattern " : "", miss->entry.text
+                    out, OUTPUT_NORMAL,
+                    "No managed path matches '%s' (%s's, hidden by the profile filter)",
+                    miss->text, miss->holder
                 );
             }
         }
@@ -4436,21 +4393,21 @@ static args_class_t apply_classify(const char *tok) {
  *
  * A word that names a profile and reads its rows names the revision it reads
  * them at — the commit it carries, or the profile's head where it carries none
- * — and a negation, which reads none, names one only where it carries a commit.
- * A path named on its own names no profile, so it reads each at the revision
- * the line names it at: `apply ~/.c p:~/.b@C` takes p's ~/.c from C, as `apply
- * p@C ~/.c` does. A profile is read at one (core/manifest.h manifest_build, its
- * map): one named at two is refused before anything is read. The map's readers
- * are the dispatcher's build of the run's view, off apply's row (src/main.c
- * open_run), and the skips' remedies, which name apply's own way at a commit
- * (apply_print_deploy_skips, apply_print_cleanup_skips). Each token is read once,
- * as every verb reads one (infra/input.h input_refspec): one that sets a profile
- * apart is the scope's, the token raw (core/scope.h scope_inputs_t); one that
- * sets none apart is a profile's name, named on its own, so `apply p@C X` is
- * p's X, or a path, which at a commit is refused. The profiles and the refspecs
- * are laid out anew in `arena`, the profiles named on their own first and each
- * word after them in the line's order: the options point at the new arrays and
- * the map, and the engine's are never written.
+ * — and a negation, which names no path to read, names one only where it carries
+ * a commit. A path named on its own names no profile, so it reads each at the
+ * revision the line names it at: `apply ~/.c p:~/.b@C` takes p's ~/.c from C,
+ * as `apply p@C ~/.c` does. A profile is read at one (core/manifest.h
+ * manifest_build, its map): one named at two is refused before anything is read.
+ * The map's readers are the dispatcher's build of the run's view, off apply's
+ * row (src/main.c open_run), and the skips' remedies, which name apply's own
+ * way at a commit (apply_print_deploy_skips, apply_print_cleanup_skips). Each
+ * token is read once, as every verb reads one (infra/input.h input_refspec):
+ * one that sets a profile apart is the scope's, the token raw (core/scope.h
+ * scope_inputs_t); one that sets none apart is a profile's name, named on its
+ * own, so `apply p@C X` is p's X, or a path, which at a commit is refused. The
+ * profiles and the refspecs are laid out anew in `arena`, the profiles named on
+ * their own first and each word after them in the line's order: the options point
+ * at the new arrays and the map, and the engine's are never written.
  */
 static error_t apply_post_parse(void *opts_v, arena_t *arena, const args_command_t *cmd) {
     (void) cmd;
@@ -4523,8 +4480,8 @@ static error_t apply_post_parse(void *opts_v, arena_t *arena, const args_command
             profiles[profile_count++] = arena_strdup(arena, rs.path);
         }
 
-        /* A negation leaves out what another rule of its profile selected
-         * (infra/pathspec.h) and reads none of the profile's rows itself */
+        /* A negation reads none of its profile's paths, so it names no revision
+         * unless it carries one */
         if (rs.commit == NULL && rs.path[0] == '!') continue;
 
         /* The revision its word names its profile at — the profile its ':' sets
@@ -4707,13 +4664,13 @@ const args_command_t spec_apply = {
         "  A path narrows the run to what lies at or beneath it: files there\n"
         "  are deployed and old copies there cleaned up. Write it as on disk\n"
         "  (~/.bashrc) or as the profile stores it (home/.bashrc). A path\n"
-        "  holding *, ? or [ is also a pattern, and a \\ before each names it\n"
-        "  alone. A leading ! leaves it out.\n"
+        "  holding *, ? or [ is also a pattern, matched as git does: * reaches\n"
+        "  into directories. A \\ before each names it alone. A leading ! leaves\n"
+        "  a path out.\n"
         "\n"
         "Profile Paths:\n"
         "  'work:~/.ssh' narrows the run to work's files in ~/.ssh. A ! after\n"
-        "  the ':' leaves a path out of them, and -e leaves it out of the\n"
-        "  whole run.\n"
+        "  the ':' leaves a path out of work's files only.\n"
         "\n"
         "Edited Files:\n"
         "  A file edited locally keeps the edit, merged with what its profile\n"

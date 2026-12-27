@@ -271,13 +271,12 @@ typedef struct {
 /**
  * Partition the workspace's diverged items for update
  *
- * The scope first: the profiles and paths the user named — a place the scan could
- * not look reached by a path the filter may select beneath it — then the patterns
- * they excluded, the order every scope reader asks in (core/scope.h
- * scope_accepts_entry). Then the state rule under the flags, and for a deployed
- * item the route, and --force's consent where an edit stands: the partition
- * (update_partition_t). It decides in silence: what it answers, the command says
- * (cmd_update traces the excluded, as apply traces its plans').
+ * The scope first, the profiles and the paths the user named, then the patterns
+ * they excluded: the order every scope reader asks in (core/scope.h). Then the
+ * state rule under the flags, and for a deployed item the route, and --force's
+ * consent where an edit stands: the partition (update_partition_t). It decides
+ * in silence: what it answers, the command says (cmd_update traces the excluded,
+ * as apply traces its plans').
  *
  * @param ws Workspace (must not be NULL)
  * @param opts Update options (must not be NULL)
@@ -310,17 +309,17 @@ static void update_partition(
         const workspace_item_t *item = diverged.entries[i];
 
         /* Outside the profiles and the paths the user named: invisible, as to
-         * every scope reader — the path filter reads both names. A place the
-         * scan could not look answers for every path beneath it, so one where a
-         * path the scope may accept lies beneath it is reached too (core/scope.h
-         * scope_accepts_beneath): nothing beneath it was looked at, a named one
-         * included */
-        if (!scope_accepts_path(
-            scope, item->profile, item->filesystem_path, item->storage_path, item->item_kind
-            ) &&
-            !(item->state == WORKSPACE_STATE_UNSCANNED && scope_accepts_beneath(
+         * every scope reader. A place the scan could not look stands for every
+         * path beneath it, so it is in scope where any of them may be */
+        if (item->state == WORKSPACE_STATE_UNSCANNED) {
+            if (!scope_accepts_beneath(
                 scope, item->profile, item->filesystem_path, item->storage_path
-            ))) {
+                )) {
+                continue;
+            }
+        } else if (!scope_accepts_path(
+            scope, item->profile, item->filesystem_path, item->storage_path
+            )) {
             continue;
         }
 
@@ -545,11 +544,9 @@ static void update_partition(
  * @param items The profile's share of the run's work, in filter order (empty
  *              where the profile has only chains to re-derive)
  * @param rows The named run's in-scope view rows for this profile, each the leaf
- *             of a chain re-derived where `path_filter` selects it, none beneath
- *             a squatter the view keeps (empty on a bare run, which names no
- *             paths, and under --only-new, which asks about new files alone)
- * @param path_filter The run's path filter (core/scope.h scope_paths), read with
- *                    the rows alone; NULL on a bare run
+ *             of a chain to re-derive (cmd_update; may be empty)
+ * @param scope Operation scope (must not be NULL): its filter selects the rungs
+ *              of each chain the run re-derives
  * @param opts Update options (must not be NULL)
  * @param commit The commit's bookkeeping, zero-filled by the caller; the walk
  *               fills it (must not be NULL)
@@ -561,13 +558,14 @@ static error_t update_profile(
     const char *profile,
     workspace_items_t items,
     manifest_rows_t rows,
-    const pathspec_t *path_filter,
+    const scope_t *scope,
     const cmd_update_options_t *opts,
     update_commit_t *commit
 ) {
     CHECK_NULL(ctx);
     CHECK_NULL(draft);
     CHECK_NULL(profile);
+    CHECK_NULL(scope);
     CHECK_NULL(opts);
     CHECK_NULL(commit);
 
@@ -778,7 +776,7 @@ static error_t update_profile(
      * twice for free: the derivation counts only differences. */
     for (size_t i = 0; i < rows.count; i++) {
         error_t err = profile_derive_ancestors(
-            draft, ctx->run.mounts, rows.entries[i]->storage_path, path_filter,
+            draft, ctx->run.mounts, rows.entries[i]->storage_path, scope_filter(scope),
             &commit->ancestors_captured, &commit->ancestors_retired
         );
         if (err) return err;
@@ -977,9 +975,7 @@ cleanup:
  * is built from it), so the per-profile gathers drop nothing. A profile is visited
  * when it has items to commit or chains to re-derive: a named run's row slice
  * reaches profiles whose items all held still, which is what makes the derivation's
- * consent trigger — and the remedy it carries — work on a quiet tree at all. A
- * bare run hands no rows, nor does a run under --only-new, and each visits exactly
- * the profiles its items name.
+ * consent trigger — and the remedy it carries — work on a quiet tree at all.
  *
  * The commits that landed cross the error boundary: out_commits receives one
  * bookkeeping entry per landed commit, written as the commit lands, so the caller
@@ -990,18 +986,16 @@ cleanup:
  * stops the run at its profile, and its error says so over the cause: the profiles
  * before it committed, the ones after it are never visited.
  *
- * @param ctx Dispatch context (must not be NULL; the drafts are opened on the
- *            run's repository, the capture reads the key and the encryption policy)
- * @param enabled The enabled set, in order (must not be NULL)
+ * @param ctx Dispatch context (must not be NULL; the enabled set is its view's,
+ *            the drafts are opened on its repository, the capture reads the key
+ *            and the encryption policy)
+ * @param scope Operation scope (must not be NULL): read by the walk alone, for
+ *              the chains it re-derives (update_profile)
  * @param work The run's work: the accepted items, less the new files where the
  *             question left them out (empty where a named run has only chains
  *             to re-derive)
- * @param derive_rows The named run's in-scope view rows, the chains to re-derive,
- *                    none beneath a squatter the view keeps (empty on a bare
- *                    run and under --only-new)
- * @param path_filter The run's path filter, which selects the rungs of each row's
- *                    chain the run re-derives (core/scope.h scope_paths; NULL
- *                    on a bare run)
+ * @param derive_rows The named run's in-scope view rows, each the leaf of a chain
+ *                    to re-derive (cmd_update; may be empty)
  * @param opts Update options (must not be NULL)
  * @param out_commits Output: one commit's bookkeeping per landed commit, in the
  *                    command arena; set on every return (must not be NULL)
@@ -1011,21 +1005,21 @@ cleanup:
  */
 static error_t update_execute(
     const dotta_ctx_t *ctx,
-    const string_array_t *enabled,
+    const scope_t *scope,
     workspace_items_t work,
     manifest_rows_t derive_rows,
-    const pathspec_t *path_filter,
     const cmd_update_options_t *opts,
     update_commit_t **out_commits,
     size_t *out_commit_count
 ) {
     CHECK_NULL(ctx);
-    CHECK_NULL(enabled);
+    CHECK_NULL(scope);
     CHECK_NULL(opts);
     CHECK_NULL(out_commits);
     CHECK_NULL(out_commit_count);
 
     git_repository *repo = ctx->run.repo;
+    const string_array_t *profiles = manifest_profiles(ctx->run.manifest);
     output_t *out = ctx->out;
 
     *out_commit_count = 0;
@@ -1033,7 +1027,7 @@ static error_t update_execute(
     /* One bookkeeping slot per enabled profile — an upper bound; only landed
      * commits fill one, each as it lands, so the caller holds every commit that
      * landed whichever profile stops the run. */
-    update_commit_t *commits = arena_calloc(ctx->arena, enabled->count, sizeof(*commits));
+    update_commit_t *commits = arena_calloc(ctx->arena, profiles->count, sizeof(*commits));
     *out_commits = commits;
 
     /* One profile's items and chains, gathered afresh for each profile into two
@@ -1050,8 +1044,8 @@ static error_t update_execute(
      * What each landed commit took is said once the walks are done, by the
      * receipt's own sections (update_print_receipt). */
     output_gap(out, OUTPUT_NORMAL);
-    for (size_t p = 0; p < enabled->count; p++) {
-        const char *profile = enabled->entries[p];
+    for (size_t p = 0; p < profiles->count; p++) {
+        const char *profile = profiles->entries[p];
 
         /* This profile's items, in filter order */
         size_t item_count = 0;
@@ -1085,7 +1079,7 @@ static error_t update_execute(
                 ctx, draft, profile,
                 (workspace_items_t){ .entries = items, .count = item_count },
                 (manifest_rows_t){ .entries = rows, .count = row_count },
-                path_filter, opts, &bookkeeping
+                scope, opts, &bookkeeping
             );
         }
         profile_draft_free(draft);
@@ -1498,18 +1492,7 @@ error_t cmd_update(const dotta_ctx_t *ctx, const cmd_update_options_t *opts) {
     const config_t *config = ctx->config;
     output_t *out = ctx->out;
 
-    /* Build operation scope
-     *
-     *   scope_enabled  — the persistent enabled set, the CLI filter's bound.
-     *   scope_profiles — update operation face (hook context string).
-     *
-     *   scope_accepts_path — or of a place the scan could not look,
-     *   scope_accepts_beneath — then scope_excludes: the per-item gates,
-     *   update_partition's, and the named run's rows' (scope_accepts_entry)
-     *
-     *   the coverage — each path argument answered alone over the paths the run
-     *   can commit, -p read beside it (scope_coverage_t)
-     */
+    /* Build operation scope */
     scope_inputs_t scope_inputs = {
         .profiles         = opts->profiles,
         .profile_count    = opts->profile_count,
@@ -1524,7 +1507,7 @@ error_t cmd_update(const dotta_ctx_t *ctx, const cmd_update_options_t *opts) {
 
     /* Nothing to capture into: refused, in the words that say whether nothing
      * is enabled or no enabled profile has its branch */
-    err = scope_require_enabled(state, scope_enabled(scope), ctx->arena);
+    err = scope_require_enabled(state, manifest_profiles(manifest), ctx->arena);
     if (err) return err;
 
     /* Load workspace for update analysis
@@ -1577,11 +1560,11 @@ error_t cmd_update(const dotta_ctx_t *ctx, const cmd_update_options_t *opts) {
             "Filter: Including new files from tracked directories (--include-new)"
         );
     }
-    if (opts->path_count > 0) {
+    if (scope_paths(scope)->count > 0) {
         output_info(
             out, OUTPUT_VERBOSE,
             "Filter: Limiting to %zu specified path%s",
-            opts->path_count, opts->path_count == 1 ? "" : "s"
+            scope_paths(scope)->count, scope_paths(scope)->count == 1 ? "" : "s"
         );
     }
     if (opts->exclude_count > 0) {
@@ -1592,26 +1575,20 @@ error_t cmd_update(const dotta_ctx_t *ctx, const cmd_update_options_t *opts) {
         );
     }
 
-    /* Each path argument answered alone, over the paths the run can commit: every
-     * active path, and where the scan ran, each new file it found and each place
-     * it could not look — so what a flag withholds counts as reached, and an
-     * entry that reached only what -p leaves out names the first one's profile
-     * (core/scope.h scope_coverage_t). One block, its boundary asked by its first
-     * line. An argument naming a path inside a place the scan could not look
-     * reaches no item there, and warns beside that place's own line below
-     * (stated). */
+    /* The paths the line names, held against what the run can commit: every active
+     * path and, where the scan ran, each new file it found and each place it
+     * could not look — so what a flag withholds counts as reached. A path inside
+     * a place the scan could not look reaches no item there, and warns beside
+     * that place's own line below (stated). */
     {
-        scope_coverage_t *coverage = scope_coverage_create(scope, ctx->arena);
+        pathspec_coverage_t coverage = scope_coverage(scope, ctx->arena);
 
         workspace_items_t active = workspace_active(ws);
         for (size_t i = 0; i < active.count; i++) {
             const workspace_item_t *item = active.entries[i];
-            if (!scope_coverage_add(
-                coverage, item->profile, item->filesystem_path, item->storage_path,
-                item->item_kind
-                )) {
-                break;
-            }
+            pathspec_coverage_add(
+                &coverage, item->profile, item->filesystem_path, item->storage_path
+            );
         }
 
         /* The scan's items, among the diverged, which lend the active ones too */
@@ -1622,30 +1599,23 @@ error_t cmd_update(const dotta_ctx_t *ctx, const cmd_update_options_t *opts) {
                 item->state != WORKSPACE_STATE_UNSCANNED) {
                 continue;
             }
-            if (!scope_coverage_add(
-                coverage, item->profile, item->filesystem_path, item->storage_path,
-                item->item_kind
-                )) {
-                break;
-            }
+            pathspec_coverage_add(
+                &coverage, item->profile, item->filesystem_path, item->storage_path
+            );
         }
 
         const char *what = ws_opts.analyze_untracked ? "active path or new file" : "active path";
-        scope_misses_t misses = scope_coverage_misses(coverage);
-        if (misses.count > 0) output_gap(out, OUTPUT_NORMAL);
+        if (coverage.miss_count > 0) output_gap(out, OUTPUT_NORMAL);
 
-        for (size_t i = 0; i < misses.count; i++) {
-            const scope_miss_t *miss = &misses.entries[i];
-            if (miss->hidden) {
+        for (size_t i = 0; i < coverage.miss_count; i++) {
+            const pathspec_miss_t *miss = &coverage.misses[i];
+            if (miss->holder) {
                 output_warning(
-                    out, OUTPUT_NORMAL, "No %s matches %s'%s' (%s's, hidden by the profile filter)",
-                    what, miss->entry.rule ? "pattern " : "", miss->entry.text, miss->hidden
+                    out, OUTPUT_NORMAL, "No %s matches '%s' (%s's, hidden by the profile filter)",
+                    what, miss->text, miss->holder
                 );
             } else {
-                output_warning(
-                    out, OUTPUT_NORMAL, "No %s matches %s'%s'", what,
-                    miss->entry.rule ? "pattern " : "", miss->entry.text
-                );
+                output_warning(out, OUTPUT_NORMAL, "No %s matches '%s'", what, miss->text);
             }
         }
     }
@@ -1689,7 +1659,7 @@ error_t cmd_update(const dotta_ctx_t *ctx, const cmd_update_options_t *opts) {
     }
 
     /* A named path re-derives its subtree's chains. Naming is consent, so a run
-     * given paths climbs the chain of every in-scope row under them, captured
+     * that names paths climbs the chain of every in-scope row under them, captured
      * or not, and re-derives each rung at and beneath a path it named
      * (update_profile) — the explicit backfill, and the remedy for a rung the
      * world moved under. The slice is the leaves: blob rows and tracked directory
@@ -1698,15 +1668,15 @@ error_t cmd_update(const dotta_ctx_t *ctx, const cmd_update_options_t *opts) {
      * rule guarantees exist. The exclude gate binds here (the user excluded the
      * path from this operation), where the chain riding a captured leaf stays
      * scope-blind like add's — an exclusion names a path, never the way to it.
-     * A bare run names nothing and derives nothing; nor does a run under
-     * --only-new, where the user asked about new files alone and a re-derivation
-     * is a move of the way, never a new file — a new file's own capture still
-     * climbs its way, the first capture's rule (update_profile). The rows are
-     * walked as the active items, one a row, each carrying the look the load
-     * took at it; the leaves grow as the walk finds them rather than into room
-     * for the whole view: a named path picks a few rows out of all of them. */
+     * A run that names no path derives nothing; nor does a run under --only-new,
+     * where the user asked about new files alone and a re-derivation is a move
+     * of the way, never a new file — a new file's own capture still climbs its
+     * way, the first capture's rule (update_profile). The rows are walked as
+     * the active items, one a row, each carrying the look the load took at it;
+     * the leaves grow as the walk finds them rather than into room for the whole
+     * view: a named path picks a few rows out of all of them. */
     manifest_rows_t derive_rows = { 0 };
-    if (opts->path_count > 0 && !opts->only_new) {
+    if (scope_paths(scope)->count > 0 && !opts->only_new) {
         workspace_items_t active = workspace_active(ws);
         const manifest_row_t **leaves = NULL;
         size_t leaf_count = 0;
@@ -1718,10 +1688,12 @@ error_t cmd_update(const dotta_ctx_t *ctx, const cmd_update_options_t *opts) {
             if (manifest_is_derived(item->row)) {
                 continue;
             }
-            if (!scope_accepts_entry(
-                scope, item->profile, item->filesystem_path, item->storage_path,
-                item->item_kind
+            if (!scope_accepts_path(
+                scope, item->profile, item->filesystem_path, item->storage_path
                 )) {
+                continue;
+            }
+            if (scope_excludes(scope, item->storage_path, item->item_kind)) {
                 continue;
             }
 
@@ -1853,8 +1825,8 @@ error_t cmd_update(const dotta_ctx_t *ctx, const cmd_update_options_t *opts) {
     const hook_invocation_t hook_inv = {
         .cmd        = HOOK_CMD_UPDATE,
         .profile    = string_array_join(ctx->arena,scope_profiles(scope),  " "),
-        .paths      = opts->paths,
-        .path_count = opts->path_count,
+        .paths      = scope_paths(scope)->entries,
+        .path_count = scope_paths(scope)->count,
         .dry_run    = opts->dry_run,
     };
 
@@ -1878,10 +1850,7 @@ error_t cmd_update(const dotta_ctx_t *ctx, const cmd_update_options_t *opts) {
      * ctx->run.keymgr is borrowed by the capture inside per-profile iteration. */
     update_commit_t *commits = NULL;
     size_t commit_count = 0;
-    err = update_execute(
-        ctx, scope_enabled(scope), work, derive_rows, scope_paths(scope), opts, &commits,
-        &commit_count
-    );
+    err = update_execute(ctx, scope, work, derive_rows, opts, &commits, &commit_count);
 
     /* What each landed commit took, at verbose, whatever stopped the run: the
      * bookkeeping holds every commit that landed */
@@ -2117,7 +2086,7 @@ static const args_opt_t update_opts[] = {
 const args_command_t spec_update = {
     .name         = "update",
     .summary      = "Commit filesystem changes back to profiles",
-    .usage        = "%s update [options] [profile|path]...",
+    .usage        = "%s update [options] [profile] [path]...",
     .description  =
         "Commit filesystem modifications to the matching profile branches\n"
         "(the reverse direction of 'apply'). Mode is captured alongside\n"
@@ -2129,8 +2098,9 @@ const args_command_t spec_update = {
         "a file but keep it, use 'dotta remove'.\n",
     .notes        =
         "Path Arguments:\n"
-        "  A path holding *, ? or [ is also a pattern, and a \\ before each\n"
-        "  names it alone. A leading ! leaves it out.\n"
+        "  A path holding *, ? or [ is also a pattern, matched as git does: *\n"
+        "  reaches into directories. A \\ before each names it alone. A leading\n"
+        "  ! leaves a path out.\n"
         "\n"
         "File Detection:\n"
         "  New files inside tracked directories are included based on\n"

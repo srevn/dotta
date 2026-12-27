@@ -1181,13 +1181,13 @@ error_t cmd_export(const dotta_ctx_t *ctx, const cmd_export_options_t *opts) {
          * typed and carries no trailing slash; a filesystem shape was normalized.
          *
          * Every refusal is the resolver's, in the resolver's words: a `..` in a
-         * tail, a tilde it cannot expand, an empty path — and a word standing
-         * alone, which is neither shape and has no reading here either. The three
-         * words are names, and the resolver reads them; anything else standing
-         * alone is a word this verb knows nothing more about than the resolver
-         * does, so export says nothing of its own about one. The branch's own
-         * files beside the labels are not content and `dotta git` reads them
-         * (the help). */
+         * tail, a tilde it cannot expand, an empty path — and a plain word standing
+         * alone, which announces no path and has no reading here either. The
+         * three words are names, and the resolver reads them; any other plain
+         * word is one this verb knows nothing more about than the resolver does,
+         * so export says nothing of its own about it. The branch's own files
+         * beside the labels are not content and `dotta git` reads them (the
+         * help). */
         input_path_t arg;
         err = input_resolve(opts->file_path, arena, &arg);
         if (err) goto cleanup;

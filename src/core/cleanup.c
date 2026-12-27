@@ -36,7 +36,7 @@
 
 /**
  * Does the run reach every one of these orphans — each in scope by profile and
- * path, and no -e sparing it (core/scope.h scope_accepts_entry)?
+ * path, and no -e sparing it?
  *
  * The plan's own gates, asked of the orphans an orphan's note displaces
  * (cleanup_plan_build): each one the run reaches is planned beside the note's
@@ -47,12 +47,12 @@ static bool cleanup_reaches_all(const scope_t *scope, workspace_items_t orphans)
     for (size_t i = 0; i < orphans.count; i++) {
         const workspace_item_t *orphan = orphans.entries[i];
 
-        if (!scope_accepts_entry(
-            scope, orphan->profile, orphan->filesystem_path, orphan->storage_path,
-            orphan->item_kind
+        if (!scope_accepts_path(
+            scope, orphan->profile, orphan->filesystem_path, orphan->storage_path
             )) {
             return false;
         }
+        if (scope_excludes(scope, orphan->storage_path, orphan->item_kind)) return false;
     }
 
     return true;
@@ -106,10 +106,9 @@ cleanup_plan_t *cleanup_plan_build(
         }
 
         /* Coherent Scope principle: the same operation-scope gates the deploy
-         * planner applies. The profile and the path, asked as one, reject silently
-         * — the orphan is outside the user's declared operation scope. */
+         * planner applies. An orphan outside the scope is passed over unsaid. */
         if (!scope_accepts_path(
-            scope, item->profile, item->filesystem_path, item->storage_path, item->item_kind
+            scope, item->profile, item->filesystem_path, item->storage_path
             )) {
             continue;
         }
@@ -290,7 +289,7 @@ static int cleanup_depth_order(const void *a, const void *b) {
  * at the load, or one this run prunes — the files of the pass before, and the
  * directories beneath it, decided before it, deepest first. One that is not —
  * skipped, refused, or one the plan does not reach: -e spared, outside -p or
- * the path filter, or waiting with the orphans it displaces — stays in it, and
+ * the line's paths, or waiting with the orphans it displaces — stays in it, and
  * the directory waits with it: scope decides reach, never verdict, so the run
  * that removes them all removes the directory too.
  *

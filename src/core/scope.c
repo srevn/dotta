@@ -4,8 +4,6 @@
 
 #include "core/scope.h"
 
-#include <string.h>
-
 #include "base/arena.h"
 #include "base/array.h"
 #include "base/error.h"
@@ -20,30 +18,33 @@
 #include "sys/gitops.h"
 #include "sys/revision.h"
 
-/**
- * Internal scope representation.
- *
- * A value of the arena scope_build is handed, as everything it holds is but the
- * enabled set, which is the view's own, borrowed: the names it lists and the
- * filters it compiles. One field a dimension, a profile:path's two paired with
- * the words named on their own — its profiles beside the filter, and beside the
- * path filter one matcher a profile, aligned with them by index. The excludes
- * are the -e layer core/ignore compiles (ignore_excludes_compile) — the rules
- * add's builder takes as its top layer, asked alone here (scope_excludes).
- */
+/* The excludes are the -e layer core/ignore compiles (ignore_excludes_compile):
+ * the rules add's builder takes as its top layer, asked alone here
+ * (scope_excludes) */
 struct scope {
-    const string_array_t *enabled;               /* Persistent enabled set, the view's; may be empty */
-    string_array_t filter;                       /* Profiles named on their own, each enabled; empty: none named */
-    string_array_t refspec_profiles;             /* Each profile a profile:path names, once, each enabled */
-    pathspec_t *paths;                           /* Paths named on their own; NULL: none named */
-    pathspec_t **refspec_paths;                  /* refspec_profiles.entries[i]'s paths: one matcher a profile */
-    const gitignore_ruleset_t *excludes_ruleset; /* The -e layer; NULL when no excludes */
-    string_array_t profiles;                     /* The face: the enabled profiles the line names, in precedence order */
+    const pathspec_t *filter;              /* What the line's words take of the enabled set */
+    const gitignore_ruleset_t *excludes;   /* What -e withholds from that; NULL where the line gives none */
+    string_array_t profiles;               /* scope_profiles' answer */
 };
 
 /* -------------------------------------------------------------------- */
 /* Construction                                                         */
 /* -------------------------------------------------------------------- */
+
+/* The refusal a profile the line names earns where the set lacks it, or NULL
+ * where the set holds it: a line that narrowed to nothing would touch nothing
+ * and say nothing. A profile not enabled is told from a typo by asking the refusing
+ * verb, one lookup paid only here: where it does not refuse, the branch is here
+ * and the fact is that it is not enabled */
+static error_t scope_require_profile(
+    git_repository *repo, const string_array_t *enabled, const char *name
+) {
+    if (string_array_contains(enabled, name)) return NULL;
+
+    error_t err = profile_require(repo, name);
+    if (err) return err;
+    return error_create(ERR_INVALID_ARG, "Profile '%s' is not enabled", name);
+}
 
 error_t scope_build(
     git_repository *repo, const manifest_t *view, const scope_inputs_t *in,
@@ -55,92 +56,123 @@ error_t scope_build(
     CHECK_NULL(arena);
     CHECK_NULL(out);
 
-    /* The scope and everything it holds are the arena's: nothing frees one, and
-     * a refusal below leaves only the arena's bytes behind */
-    scope_t *s = arena_calloc(arena, 1, sizeof(*s));
+    /* 1. The enabled set, the view's own, so the scope and the view answer one
+     *    instant's question with one list */
+    const string_array_t *enabled = manifest_profiles(view);
 
-    /* 1. The enabled set: the view's own — the enabled rows whose branch the
-     *    build found (core/manifest.h manifest_profiles) — borrowed, so the scope
-     *    and the view answer one instant's question with one list. May be empty:
-     *    an empty scope is not an error ("Empty-enabled policy", scope.h). */
-    s->enabled = manifest_profiles(view);
-
-    /* 2. The profile:path arguments, each read whole (infra/input.h input_refspec):
-     *    its profile and its path. Its commit is the view's (core/manifest.h
-     *    manifest_build) and never read here, and the token is never cut at its
-     *    '@' first, which would read another commit. One that names no profile
-     *    is its caller's bug. */
-    input_refspec_t *refspecs = arena_calloc(arena, in->refspec_count, sizeof(*refspecs));
-    string_array_t names;
-    string_array_init(&names, arena, in->refspec_count);
+    /* 2. The line's words: each profile and each path named on its own, as typed,
+     *    and each profile:path read whole (infra/input.h input_refspec), its
+     *    commit the view's (core/manifest.h manifest_build) and never read here */
+    const size_t count = in->profile_count + in->path_count + in->refspec_count;
+    input_refspec_t *words = arena_calloc(arena, count, sizeof(*words));
+    size_t n = 0;
+    for (size_t i = 0; i < in->profile_count; i++) {
+        words[n++].profile = in->profiles[i];
+    }
+    for (size_t i = 0; i < in->path_count; i++) {
+        words[n++].path = in->paths[i];
+    }
     for (size_t i = 0; i < in->refspec_count; i++) {
-        error_t err = input_refspec(in->refspecs[i], arena, &refspecs[i]);
+        input_refspec_t *word = &words[n++];
+        error_t err = input_refspec(in->refspecs[i], arena, word);
         if (err) return err;
-        CHECK_ARG(refspecs[i].profile != NULL, "a profile:path argument names its profile");
-        string_array_push(&names, refspecs[i].profile);
+        CHECK_ARG(word->profile != NULL, "a profile:path argument names its profile");
     }
 
-    /* 3. The profiles the line names, every one checked against that set
-     *    (scope_resolve_profiles): the view read the branches on the way in, so
-     *    a name in it is a branch. -p's names into the filter, the profile:path
-     *    arguments' into theirs. */
-    error_t err = scope_resolve_profiles(
-        repo, s->enabled, in->profiles, in->profile_count, arena, &s->filter
-    );
-    if (err) return err;
-    err = scope_resolve_profiles(
-        repo, s->enabled, names.entries, names.count, arena, &s->refspec_profiles
-    );
-    if (err) return err;
+    /* 3. Every profile a word names is in the set: the view read the branches
+     *    on the way in, so a name in it is a branch */
+    for (size_t i = 0; i < count; i++) {
+        if (!words[i].profile) continue;
 
-    /* 4. The paths. The positional ones into the path filter: one matcher over
-     *    both keys a managed path has, each input read in the key its own shape
-     *    names (infra/pathspec) — and none, every path in, where no positional
-     *    was given. Then each profile:path profile's, in the order given, into
-     *    a matcher of its own: a matcher is one ordered program, so no profile's
-     *    negation runs against another's paths. Each profile has a path at least
-     *    — the reading refuses one naming no file — so none has the matcher that
-     *    takes every path. */
-    err = pathspec_create(in->paths, in->path_count, arena, &s->paths);
-    if (err) return err;
-
-    s->refspec_paths = arena_calloc(arena, s->refspec_profiles.count, sizeof(*s->refspec_paths));
-    string_array_t inputs;
-    string_array_init(&inputs, arena, in->refspec_count);
-    for (size_t i = 0; i < s->refspec_profiles.count; i++) {
-        string_array_clear(&inputs);
-        for (size_t j = 0; j < in->refspec_count; j++) {
-            if (strcmp(refspecs[j].profile, s->refspec_profiles.entries[i]) == 0) {
-                string_array_push(&inputs, refspecs[j].path);
-            }
-        }
-
-        err = pathspec_create(inputs.entries, inputs.count, arena, &s->refspec_paths[i]);
+        error_t err = scope_require_profile(repo, enabled, words[i].profile);
         if (err) return err;
     }
 
-    /* 5. The -e layer, compiled once (core/ignore): a pattern the grammar refuses
-     *    refuses the scope, under the flag's name. */
+    /* 4. What they take of the set, one filter */
+    pathspec_t *filter = NULL;
+    error_t err = pathspec_create(words, count, arena, &filter);
+    if (err) return err;
+
+    /* 5. What -e withholds from that: a pattern the grammar refuses refuses the
+     *    scope, under the flag's name */
+    const gitignore_ruleset_t *excludes = NULL;
     err = ignore_excludes_compile(
-        in->exclude_patterns, in->exclude_count, arena, &s->excludes_ruleset
+        in->exclude_patterns, in->exclude_count, arena, &excludes
     );
     if (err) return err;
 
-    /* 6. The face, once every word is read — scope_profiles' answer: each enabled
-     *    profile the line names, on its own or by a profile:path, in the set's
-     *    order whatever order the line named it in, so every screen that lists
-     *    the scope's profiles lists them as the view layers them. A list of the
-     *    scope's own, whatever the line named. */
-    string_array_init(&s->profiles, arena, s->enabled->count);
-    for (size_t i = 0; i < s->enabled->count; i++) {
-        if (scope_accepts_profile(s, s->enabled->entries[i]) ||
-            string_array_contains(&s->refspec_profiles, s->enabled->entries[i])) {
-            string_array_push(&s->profiles, s->enabled->entries[i]);
+    /* 6. The profiles the filter may take a path of, in the set's order */
+    string_array_t profiles;
+    string_array_init(&profiles, arena, enabled->count);
+    for (size_t i = 0; i < enabled->count; i++) {
+        if (pathspec_matches_profile(filter, enabled->entries[i])) {
+            string_array_push(&profiles, enabled->entries[i]);
         }
     }
 
+    scope_t *s = arena_alloc(arena, sizeof(*s));
+    *s = (scope_t){
+        .filter = filter, .excludes = excludes, .profiles = profiles,
+    };
     *out = s;
     return NULL;
+}
+
+/* -------------------------------------------------------------------- */
+/* What it holds                                                        */
+/* -------------------------------------------------------------------- */
+
+const string_array_t *scope_profiles(const scope_t *s) {
+    return &s->profiles;
+}
+
+const string_array_t *scope_paths(const scope_t *s) {
+    return pathspec_paths(s->filter);
+}
+
+pathspec_coverage_t scope_coverage(const scope_t *s, arena_t *arena) {
+    return pathspec_coverage(s->filter, arena);
+}
+
+const pathspec_t *scope_filter(const scope_t *s) {
+    return s->filter;
+}
+
+/* -------------------------------------------------------------------- */
+/* What it takes                                                        */
+/* -------------------------------------------------------------------- */
+
+bool scope_accepts_profile(const scope_t *s, const char *profile) {
+    return pathspec_matches_profile(s->filter, profile);
+}
+
+bool scope_accepts_path(
+    const scope_t *s, const char *profile, const char *filesystem_path,
+    const char *storage_path
+) {
+    return pathspec_matches(s->filter, profile, filesystem_path, storage_path);
+}
+
+bool scope_accepts_beneath(
+    const scope_t *s, const char *profile, const char *filesystem_path,
+    const char *storage_path
+) {
+    return pathspec_matches_beneath(s->filter, profile, filesystem_path, storage_path);
+}
+
+bool scope_negates(
+    const scope_t *s, const char *profile, const char *filesystem_path,
+    const char *storage_path
+) {
+    return pathspec_negates(s->filter, profile, filesystem_path, storage_path);
+}
+
+bool scope_excludes(
+    const scope_t *s, const char *storage_path, path_kind_t kind
+) {
+    return gitignore_is_ignored(
+        s->excludes, label_tail(storage_path), kind == PATH_KIND_DIRECTORY
+    );
 }
 
 /* -------------------------------------------------------------------- */
@@ -192,23 +224,13 @@ error_t scope_resolve_profiles(
     CHECK_NULL(arena);
     CHECK_NULL(out);
 
-    /* Every name must be in the set. That is the one question: a name not in it
-     * is refused whether it is a profile not enabled or a typo — a line that
-     * narrowed to nothing would touch nothing and say nothing. The refusal tells
-     * the two apart by asking the refusing verb, one lookup paid only here: when
-     * it does not refuse, the branch is here and the fact is that it is not
-     * enabled. A name given twice, by -p or as a positional, is one profile,
-     * kept where it was first given: every reader of the answer acts on each
-     * profile once. */
     string_array_t profiles;
     string_array_init(&profiles, arena, count);
     for (size_t i = 0; i < count; i++) {
         if (string_array_contains(&profiles, names[i])) continue;
-        if (!string_array_contains(enabled, names[i])) {
-            error_t err = profile_require(repo, names[i]);
-            if (err) return err;
-            return error_create(ERR_INVALID_ARG, "Profile '%s' is not enabled", names[i]);
-        }
+
+        error_t err = scope_require_profile(repo, enabled, names[i]);
+        if (err) return err;
         string_array_push(&profiles, names[i]);
     }
 
@@ -513,217 +535,4 @@ error_t scope_resolve_name(
     if (!err && out_view) *out_view = view;
 
     return err;
-}
-
-/* -------------------------------------------------------------------- */
-/* Definitional accessors                                               */
-/* -------------------------------------------------------------------- */
-
-const string_array_t *scope_enabled(const scope_t *s) {
-    return s->enabled;
-}
-
-const string_array_t *scope_profiles(const scope_t *s) {
-    return &s->profiles;
-}
-
-const pathspec_t *scope_paths(const scope_t *s) {
-    return s->paths;
-}
-
-size_t scope_path_count(const scope_t *s) {
-    size_t count = pathspec_count(s->paths);
-    for (size_t i = 0; i < s->refspec_profiles.count; i++) {
-        count += pathspec_count(s->refspec_paths[i]);
-    }
-
-    return count;
-}
-
-/* -------------------------------------------------------------------- */
-/* Per-iteration predicates                                             */
-/* -------------------------------------------------------------------- */
-
-bool scope_accepts_profile(const scope_t *s, const char *profile) {
-    /* The CLI filter's names where it holds any; else every profile where a word
-     * on its own reaches every one — a path, or a line naming nothing — and none
-     * beside profile:path arguments alone, each of which names its own */
-    if (s->filter.count > 0) return string_array_contains(&s->filter, profile);
-    return s->paths != NULL || s->refspec_profiles.count == 0;
-}
-
-bool scope_accepts_path(
-    const scope_t *s, const char *profile, const char *filesystem_path,
-    const char *storage_path, path_kind_t kind
-) {
-    /* A profile:path: its profile's paths there, by that profile's own matcher */
-    for (size_t i = 0; i < s->refspec_profiles.count; i++) {
-        if (strcmp(s->refspec_profiles.entries[i], profile) == 0 &&
-            pathspec_matches(s->refspec_paths[i], filesystem_path, storage_path, kind)) {
-            return true;
-        }
-    }
-
-    /* The words named on their own: the profiles and the paths narrow each other */
-    return scope_accepts_profile(s, profile)
-           && pathspec_matches(s->paths, filesystem_path, storage_path, kind);
-}
-
-bool scope_accepts_beneath(
-    const scope_t *s, const char *profile, const char *filesystem_path,
-    const char *storage_path
-) {
-    /* A profile:path: a path of its profile there may lie beneath the place */
-    for (size_t i = 0; i < s->refspec_profiles.count; i++) {
-        if (strcmp(s->refspec_profiles.entries[i], profile) == 0 &&
-            pathspec_matches_beneath(s->refspec_paths[i], filesystem_path, storage_path)) {
-            return true;
-        }
-    }
-
-    /* The words named on their own: one the path filter may select there */
-    return scope_accepts_profile(s, profile)
-           && pathspec_matches_beneath(s->paths, filesystem_path, storage_path);
-}
-
-bool scope_excludes(
-    const scope_t *s, const char *storage_path, path_kind_t kind
-) {
-    return gitignore_is_ignored(
-        s->excludes_ruleset, label_tail(storage_path),
-        kind == PATH_KIND_DIRECTORY
-    );
-}
-
-bool scope_accepts_entry(
-    const scope_t *s, const char *profile, const char *filesystem_path,
-    const char *storage_path, path_kind_t kind
-) {
-    return scope_accepts_path(s, profile, filesystem_path, storage_path, kind)
-           && !scope_excludes(s, storage_path, kind);
-}
-
-/* -------------------------------------------------------------------- */
-/* The coverage of the paths a line names                               */
-/* -------------------------------------------------------------------- */
-
-/**
- * Internal coverage representation.
- *
- * Two answers per entry of the paths the line names, in the coverage's order —
- * the paths named on their own, then each profile:path profile's — two arrays
- * as long as the entries are, none where the line names no path: whether a subject
- * reached the entry, and else the first profile whose subject it matched, its
- * word leaving that profile out. A value of the arena it was made in, the misses
- * made there too.
- */
-struct scope_coverage {
-    const scope_t *scope;               /* The filters every subject is asked under */
-    arena_t *arena;                     /* Where the misses are made */
-    bool *reached;                      /* Per entry: a subject of a profile its word names, or one the run takes, reached it */
-    const char **hidden;                /* Per entry: else the first profile whose subject it matched */
-    size_t remaining;                   /* How many no subject reached yet: at birth, every one (scope_path_count) */
-};
-
-scope_coverage_t *scope_coverage_create(const scope_t *s, arena_t *arena) {
-    CHECK_NULL(s);
-    CHECK_NULL(arena);
-
-    scope_coverage_t *c = arena_calloc(arena, 1, sizeof(*c));
-    c->scope = s;
-    c->arena = arena;
-    c->remaining = scope_path_count(s);
-    c->reached = arena_calloc(arena, c->remaining, sizeof(*c->reached));
-    c->hidden = arena_calloc(arena, c->remaining, sizeof(*c->hidden));
-
-    return c;
-}
-
-bool scope_coverage_add(
-    scope_coverage_t *c, const char *profile, const char *filesystem_path,
-    const char *storage_path, path_kind_t kind
-) {
-    CHECK_NULL(c);
-
-    /* Each entry alone, and only one no subject reached yet: a match is the entry's
-     * work whatever the subject's profile, and the profile decides whether it
-     * answers the entry or only names whose subject it reached. The entries run
-     * on through both loops, in the coverage's order. */
-    size_t entry = 0;
-
-    /* The paths named on their own: answered by a subject of a profile the words
-     * on their own reach, or one the run takes by another word */
-    for (size_t i = 0; i < pathspec_count(c->scope->paths); i++, entry++) {
-        if (c->reached[entry] || !pathspec_entry_matches(
-            c->scope->paths, i, filesystem_path, storage_path, kind
-            )) {
-            continue;
-        }
-
-        if (scope_accepts_profile(c->scope, profile) ||
-            scope_accepts_path(c->scope, profile, filesystem_path, storage_path, kind)) {
-            c->reached[entry] = true;
-            c->remaining--;
-        } else if (!c->hidden[entry]) {
-            c->hidden[entry] = profile;
-        }
-    }
-
-    /* Each profile:path profile's: answered by a subject of that profile, or
-     * one the run takes by another word */
-    for (size_t i = 0; i < c->scope->refspec_profiles.count; i++) {
-        for (size_t j = 0; j < pathspec_count(c->scope->refspec_paths[i]); j++, entry++) {
-            if (c->reached[entry] || !pathspec_entry_matches(
-                c->scope->refspec_paths[i], j, filesystem_path, storage_path, kind
-                )) {
-                continue;
-            }
-
-            if (strcmp(c->scope->refspec_profiles.entries[i], profile) == 0 ||
-                scope_accepts_path(c->scope, profile, filesystem_path, storage_path, kind)) {
-                c->reached[entry] = true;
-                c->remaining--;
-            } else if (!c->hidden[entry]) {
-                c->hidden[entry] = profile;
-            }
-        }
-    }
-
-    return c->remaining > 0;
-}
-
-scope_misses_t scope_coverage_misses(const scope_coverage_t *c) {
-    CHECK_NULL(c);
-
-    /* Each entry left unreached, with the profile kept for it, in the coverage's
-     * order: the paths named on their own as typed, then each profile:path
-     * profile's as its word typed it — its profile and its path, the commit being
-     * the view's — the profile its word names beside it, so a screen tells the
-     * profile its own word left out from one a filter did */
-    scope_miss_t *misses = arena_calloc(c->arena, c->remaining, sizeof(*misses));
-    size_t count = 0;
-    size_t entry = 0;
-    for (size_t i = 0; i < pathspec_count(c->scope->paths); i++, entry++) {
-        if (c->reached[entry]) continue;
-        misses[count++] = (scope_miss_t){
-            .entry = pathspec_entry(c->scope->paths, i), .hidden = c->hidden[entry]
-        };
-    }
-
-    for (size_t i = 0; i < c->scope->refspec_profiles.count; i++) {
-        for (size_t j = 0; j < pathspec_count(c->scope->refspec_paths[i]); j++, entry++) {
-            if (c->reached[entry]) continue;
-            pathspec_entry_t typed = pathspec_entry(c->scope->refspec_paths[i], j);
-            typed.text = arena_str_format(
-                c->arena, "%s:%s", c->scope->refspec_profiles.entries[i], typed.text
-            );
-            misses[count++] = (scope_miss_t){
-                .entry = typed,
-                .profile = c->scope->refspec_profiles.entries[i],
-                .hidden = c->hidden[entry],
-            };
-        }
-    }
-
-    return (scope_misses_t){ .entries = misses, .count = count };
 }

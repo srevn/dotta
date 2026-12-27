@@ -1,7 +1,7 @@
 /*
  * gitignore.c - gitignore ruleset parsing and evaluation.
  *
- * Every rule here is git's. The parse is dir.c's (trim_trailing_spaces,
+ * Every rule here is git's. The parse is lib/git/dir.c's (trim_trailing_spaces,
  * parse_path_pattern), the walk over a path's ancestors is prep_exclude's, the
  * scan at one rung is last_matching_pattern_from_list's, and the matcher is
  * match_basename and match_pathname. tests/test-gitignore-parity.c is the
@@ -51,9 +51,10 @@
  * `~` and its writer as home (gitignore_validate_pattern; gitignore.h says why).
  *
  * What git has and this file must not take, for want of a subject: per-pattern
- * base/baselen (git reads a .gitignore per directory; dotta stores one at each
- * root), the exclude_list_group / exclude_stack / untracked cache, resolve_dtype
- * (the caller says which kind a path is), and the cone-mode hashmaps.
+ * base/baselen (a set's rules have one root, and its caller hands it the rungs
+ * of that root: sys/source reads a .gitignore per directory so), the
+ * exclude_list_group / exclude_stack / untracked cache, resolve_dtype (the caller
+ * says which kind a path is), and the cone-mode hashmaps.
  *
  * icase is taken, per ruleset where git has it per run (core.ignoreCase): a set's
  * creator says how it compares letters, and every rule it holds is read so —
@@ -71,7 +72,7 @@
  *
  * Adaptations of shape only: drops macros, attributes and assignments
  * (gitignore-only, no gitattributes), drops the file-source abstraction — rules
- * come from caller-supplied content strings, pre-split on `\n` by the caller,
+ * come from caller-supplied content strings, split on `\n` ahead of the parse,
  * so the body scan runs to end-of-line and leading whitespace stays pattern content
  * — and replaces git_pool with base/arena and git_vector with a small inline
  * dynamic array.
@@ -132,7 +133,7 @@ static inline bool is_ws(char c) {
            || c == '\f' || c == '\r' || c == '\v';
 }
 
-/* --- Trailing-space counting (dir.c:1029) --------------------------- */
+/* --- Trailing-space counting ---------------------------------------- */
 
 /* Spaces, and only spaces: gitignore(5) says a trailing space, and git trims
  * that alone (trim_trailing_spaces resets on every other byte). A tab is pattern
@@ -157,7 +158,7 @@ static size_t trailing_space_length(const char *p, size_t len) {
     return len - n;
 }
 
-/* --- Space-unescape in place (attr_file.c:684) ---------------------- */
+/* --- Space-unescape in place ---------------------------------------- */
 
 /* Resolves the escapes wildmatch would resolve anyway — `\ ` becomes a space,
  * and every other escape keeps its backslash — so a pattern that cannot glob is
@@ -224,7 +225,7 @@ static void push_rule(
  * be trimmed. Off the back go one `\r` (the CRLF terminator, which the caller's
  * `\n` split leaves as the last byte) and then the trailing spaces
  * trailing_space_length counts — in that order, so a mixed `pattern\r   ` does
- * not swallow the `\r` inside the pattern (parity with attr_file.c:791-798).
+ * not swallow the `\r` inside the pattern (libgit2's git_attr_fnmatch__parse).
  * Zero for a line that makes no rule: empty, a comment, a head with nothing left
  * behind it, or a directory marker with nothing to mark — and zero is exactly
  * where the parse makes none. */
@@ -281,9 +282,9 @@ static gitignore_rule_t parse_line(arena_t *arena, const char *line, size_t line
     }
 
     /* Body scan: every `/` over the rule, an escaped one included — git reads
-     * the separators without reading escapes at all (dir.c:715), and what an
-     * escape protects is the wildmatch later. Whitespace is pattern content and
-     * breaks nothing; what trails it is already outside the span. */
+     * the separators without reading escapes at all (parse_path_pattern), and
+     * what an escape protects is the wildmatch later. Whitespace is pattern content
+     * and breaks nothing; what trails it is already outside the span. */
     int slash_count = 0;
     const char *end = body + length;
 
@@ -316,8 +317,8 @@ static gitignore_rule_t parse_line(arena_t *arena, const char *line, size_t line
     /* What the matcher can answer without asking wildmatch: how much of the pattern
      * is a literal, and whether it is a `*` with a literal behind it. Both read
      * the copy after the escapes are resolved, where `a\ b` is the three-byte
-     * literal it will be compared as. git's parse_path_pattern (dir.c:697), whose
-     * no_wildcard is the second test spelled out. */
+     * literal it will be compared as. git's parse_path_pattern, whose no_wildcard
+     * is the second test spelled out. */
     if (copy[0] == '*' && copy[1 + wildmatch_literal_length(copy + 1)] == '\0')
         flags |= GITIGNORE_FLAG_ENDSWITH;
 
@@ -352,9 +353,9 @@ static bool literal_equal(const char *a, const char *b, size_t n, unsigned int w
     return true;
 }
 
-/* A bare rule against one basename — git's match_basename (dir.c:1328). A rule
- * that cannot glob is a length and a literal compare, `*literal` a compare of
- * the tail, and only what neither answers reaches wildmatch. */
+/* A bare rule against one basename — git's match_basename. A rule that cannot
+ * glob is a length and a literal compare, `*literal` a compare of the tail, and
+ * only what neither answers reaches wildmatch. */
 static bool match_basename(
     const gitignore_rule_t *r, const char *basename, size_t basename_len
 ) {
@@ -374,14 +375,13 @@ static bool match_basename(
     return wildmatch(r->body, basename, wm) == WM_MATCH;
 }
 
-/* An anchored rule against a whole rung — git's match_pathname (dir.c:1352),
- * without the base it carries for a per-directory .gitignore: every rule here
- * is relative to one root. The literal head rejects early, and what survives it
- * goes to wildmatch one byte short of that head — the byte git retains so a `**`
- * standing at the cut can still see the separator in front of it. Dropping it
- * changes answers: a rule whose head runs into a doublestar would read that
- * doublestar as standing at the start of the pattern, and start spanning separators
- * it must not. */
+/* An anchored rule against a whole rung — git's match_pathname, without the base
+ * it carries for a per-directory .gitignore: every rule here is relative to one
+ * root. The literal head rejects early, and what survives it goes to wildmatch
+ * one byte short of that head — the byte git retains so a `**` standing at the
+ * cut can still see the separator in front of it. Dropping it changes answers:
+ * a rule whose head runs into a doublestar would read that doublestar as standing
+ * at the start of the pattern, and start spanning separators it must not. */
 static bool match_fullpath(
     const gitignore_rule_t *r, const char *rung, size_t rung_len
 ) {
@@ -514,9 +514,9 @@ const char *gitignore_file_lines(const char *content) {
     /* A byte-order mark belongs to the file, not to the rule its bytes sit in
      * front of — an editor that writes one would otherwise cost the file its
      * first rule, silently. One at the head is shed and any other is content,
-     * which is git's own rule (dir.c:1226 add_patterns_from_buffer, calling
-     * skip_utf8_bom once over the whole buffer). strncmp, not memcmp: a content
-     * shorter than the mark is a content that does not carry one. */
+     * which is git's own rule (add_patterns_from_buffer, calling skip_utf8_bom
+     * once over the whole buffer). strncmp, not memcmp: a content shorter than
+     * the mark is a content that does not carry one. */
     return strncmp(content, "\xEF\xBB\xBF", 3) == 0 ? content + 3 : content;
 }
 

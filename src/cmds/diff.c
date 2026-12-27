@@ -27,7 +27,6 @@
 #include "infra/input.h"
 #include "infra/label.h"
 #include "infra/mount.h"
-#include "infra/pathspec.h"
 #include "sys/filesystem.h"
 #include "sys/gitops.h"
 
@@ -1274,23 +1273,24 @@ static bool diff_vouched(
  *
  * @param view The commit's view (must not be NULL; its rows are the command arena's
  *             and live until command end)
- * @param path_filter Path filter for CLI (can be NULL for no filter)
- * @param opts Command options (must not be NULL)
  * @param cache Shared content cache (the run's, must not be NULL)
  * @param records The record's snapshot (core/state.h state_records; NULL when
  *                record_count is 0)
  * @param record_count Records in it
+ * @param scope Operation scope (profile + path dimensions; diff has no excludes)
+ * @param opts Command options (must not be NULL)
  * @param out Output context (must not be NULL)
  * @return Error or NULL on success
  */
 static error_t diff_print_view(
-    const manifest_t *view, const pathspec_t *path_filter, const cmd_diff_options_t *opts,
-    content_cache_t *cache, const state_record_t *records, size_t record_count,
+    const manifest_t *view, content_cache_t *cache, const state_record_t *records,
+    size_t record_count, const scope_t *scope, const cmd_diff_options_t *opts,
     output_t *out
 ) {
     CHECK_NULL(view);
-    CHECK_NULL(opts);
     CHECK_NULL(cache);
+    CHECK_NULL(scope);
+    CHECK_NULL(opts);
     CHECK_NULL(out);
 
     size_t listed = 0;
@@ -1307,9 +1307,9 @@ static error_t diff_print_view(
         /* A directory row: no content to diff */
         if (row->type == PATH_TYPE_DIRECTORY) continue;
 
-        /* Check the path filter */
-        if (!pathspec_matches(
-            path_filter, row->filesystem_path, row->storage_path, PATH_KIND_FILE
+        /* The profile and the path filters, asked as one */
+        if (!scope_accepts_path(
+            scope, row->profile, row->filesystem_path, row->storage_path, PATH_KIND_FILE
             )) {
             continue;
         }
@@ -1467,7 +1467,7 @@ static error_t diff_print_view(
     if (listed == 0 && opts->form != DIFF_FORM_NAMES) {
         output_summary(
             out, OUTPUT_NORMAL,
-            path_filter
+            scope_filters_paths(scope)
                 ? "No differences in scope"
                 : "No differences between commit and workspace"
         );
@@ -1479,25 +1479,25 @@ static error_t diff_print_view(
 /**
  * Write a commit's patches for a program: diff_print_view's twin
  *
- * The file rows in the filter, each by the screen's ladder off its one look: a
- * look that fails is said on the report's stream, stderr under --raw, as the
- * screen's row says it; an absence, another kind and a copy the record vouches
- * for have no patch; every other row is read and its patch written, the commit's
- * side first (diff_write_patch). The rows in the commit's tree order, as the
- * screen lists them; then the patch's end.
+ * The file rows in scope, each by the screen's ladder off its one look: a look
+ * that fails is said on the report's stream, stderr under --raw, as the screen's
+ * row says it; an absence, another kind and a copy the record vouches for have
+ * no patch; every other row is read and its patch written, the commit's side
+ * first (diff_write_patch). The rows in the commit's tree order, as the screen
+ * lists them; then the patch's end.
  *
  * @param view The commit's view (must not be NULL)
- * @param path_filter Path filter for CLI (can be NULL for no filter)
  * @param cache Shared content cache (the run's, must not be NULL)
  * @param records The record's snapshot (core/state.h state_records; NULL when
  *                record_count is 0)
  * @param record_count Records in it
+ * @param scope Operation scope (profile + path dimensions; diff has no excludes)
  * @param out Output context, the report's (must not be NULL)
  * @return Error or NULL on success
  */
 static error_t diff_write_view(
-    const manifest_t *view, const pathspec_t *path_filter, content_cache_t *cache,
-    const state_record_t *records, size_t record_count, output_t *out
+    const manifest_t *view, content_cache_t *cache, const state_record_t *records,
+    size_t record_count, const scope_t *scope, output_t *out
 ) {
     int failed = 0;
 
@@ -1508,9 +1508,9 @@ static error_t diff_write_view(
         /* A directory row: no content to diff */
         if (row->type == PATH_TYPE_DIRECTORY) continue;
 
-        /* Check the path filter */
-        if (!pathspec_matches(
-            path_filter, row->filesystem_path, row->storage_path, PATH_KIND_FILE
+        /* The profile and the path filters, asked as one */
+        if (!scope_accepts_path(
+            scope, row->profile, row->filesystem_path, row->storage_path, PATH_KIND_FILE
             )) {
             continue;
         }
@@ -1648,9 +1648,8 @@ static bool diff_validate_filter(
  * The commit is looked for in the enabled set, narrowed to the profiles -p names
  * where it names any (core/scope.h scope_resolve_commit): -p is how a spelling
  * every profile holds — HEAD, HEAD~N — names the profile it means, as `show -p`
- * names it, and a commit of a profile -p left out is not found. The path filter
- * is derived from scope_paths (raw CLI positional args, never narrowed), and
- * its coverage over the commit's view is answered before anything else is printed,
+ * names it, and a commit of a profile -p left out is not found. The path filter's
+ * coverage over the commit's view is answered before anything else is printed,
  * a filter under which nothing can diff ending the diff at its answers
  * (diff_validate_filter).
  *
@@ -1683,7 +1682,6 @@ static error_t diff_commit_to_workspace(
      * set, and its shape says whether it names any: diff names no profile:path). */
     const string_array_t *searched = scope_profiles(scope);
     const string_array_t *filter = scope_filters_profiles(scope) ? searched : NULL;
-    const pathspec_t *path_filter = scope_paths(scope);
 
     error_t err = NULL;
     git_commit *commit = NULL;
@@ -1739,7 +1737,7 @@ static error_t diff_commit_to_workspace(
         case DIFF_FORM_RAW:
             /* libgit2's patches alone, for a program */
             err = diff_write_view(
-                historical, path_filter, cache, records, record_count, out
+                historical, cache, records, record_count, scope, out
             );
             break;
 
@@ -1766,7 +1764,7 @@ static error_t diff_commit_to_workspace(
 
             /* The comparison saying its own empty line */
             err = diff_print_view(
-                historical, path_filter, opts, cache, records, record_count, out
+                historical, cache, records, record_count, scope, opts, out
             );
             break;
     }
@@ -1790,7 +1788,7 @@ cleanup:
  */
 typedef struct {
     scope_coverage_t *coverage;     /* the entries a name of either tree reaches */
-    const pathspec_t *filter;       /* never NULL: both readers run under a filter alone */
+    const scope_t *scope;           /* whether the line takes a delta */
     const mount_table_t *mounts;
     const char *profile;
     arena_t *arena;                 /* the paths' lifetime: the command's */
@@ -1840,15 +1838,14 @@ static error_t diff_cover_entry_cb(
  *
  * libgit2's notify callback, called for every delta before it is inserted into
  * the diff (an unmodified pair never reaches it): 0 keeps the delta, a positive
- * return drops it. The one matcher every other filter site reads decides here
- * too, by both of the delta's names — its storage path, and the filesystem path
- * the profile's binding gives it, NULL for a claim this machine cannot place,
- * which a storage-shaped entry alone then selects — so a commit range and the
- * workspace read one filter alike: a filesystem filter selects the deltas standing
- * beneath it whatever label they carry, a pattern is anchored where gitignore
- * anchors it, and `*` stops at a slash. Handing libgit2 the entries as its own
- * pathspec read them by fnmatch instead, where `home/<star>.lua` reached
- * `home/dir/b.lua`.
+ * return drops it. The scope decides, as it does of the other arms' rows, by
+ * both of the delta's names — its storage path, and the filesystem path the
+ * profile's binding gives it, NULL for a claim this machine cannot place, which
+ * a storage-shaped entry alone then selects — so a commit range and the workspace
+ * read one filter alike: a filesystem filter selects the deltas standing beneath
+ * it whatever label they carry, a pattern is anchored where gitignore anchors
+ * it, and `*` stops at a slash. Handing libgit2 the entries as its own pathspec
+ * read them by fnmatch instead, where `home/<star>.lua` reached `home/dir/b.lua`.
  *
  * Installed only when a filter was given: the diff under none holds every delta,
  * the repository's own files included, and prints as it always has. Under a filter
@@ -1878,8 +1875,8 @@ static int diff_select_delta_cb(
 
     const char *filesystem_path = mount_resolve(sel->arena, sel->mounts, sel->profile, path);
 
-    return pathspec_matches(
-        sel->filter, filesystem_path, path, PATH_KIND_FILE
+    return scope_accepts_path(
+        sel->scope, sel->profile, filesystem_path, path, PATH_KIND_FILE
     ) ? 0 : 1;
 }
 
@@ -1889,10 +1886,9 @@ static int diff_select_delta_cb(
  * The two commits are one search's (core/scope.h scope_resolve_range): the first
  * profile holding both, in the enabled set narrowed to the profiles -p names
  * where it names any, as the workspace arm looks for its one. The path filter
- * is derived from scope_paths (raw CLI positional args, never narrowed) and applied
- * delta by delta as the diff is generated (diff_select_delta_cb, each delta by
- * both its names under this machine's table), so the diff printed — names, stats,
- * patch — is the selection and nothing else.
+ * is applied delta by delta as the diff is generated (diff_select_delta_cb, each
+ * delta by both its names under this machine's table), so the diff printed —
+ * names, stats, patch — is the selection and nothing else.
  *
  * Each entry of the filter is answered before the diff is generated, over the
  * range's own paths: every name either commit holds that a delta could be, placed
@@ -1935,7 +1931,6 @@ static error_t diff_commits(
      * its shape, diff naming no profile:path */
     const string_array_t *filter = scope_filters_profiles(scope)
         ? scope_profiles(scope) : NULL;
-    const pathspec_t *path_filter = scope_paths(scope);
 
     error_t err = NULL;
     git_commit *commit1 = NULL;
@@ -1978,7 +1973,7 @@ static error_t diff_commits(
      * which reads the payload only while generating */
     diff_selection_t selection = {
         .coverage = scope_coverage_create(scope, arena),
-        .filter   = path_filter,
+        .scope    = scope,
         .mounts   = mounts,
         .profile  = profile,
         .arena    = arena
@@ -1991,7 +1986,7 @@ static error_t diff_commits(
      * selecting each delta on its way in. */
     git_diff_options diff_opts;
     git_diff_options_init(&diff_opts, GIT_DIFF_OPTIONS_VERSION);
-    if (path_filter) {
+    if (scope_filters_paths(scope)) {
         err = gitops_tree_walk(tree1, diff_cover_entry_cb, &selection);
         if (!err) err = gitops_tree_walk(tree2, diff_cover_entry_cb, &selection);
         if (err) goto cleanup;
@@ -2186,15 +2181,14 @@ error_t cmd_diff(const dotta_ctx_t *ctx, const cmd_diff_options_t *opts) {
      *                    the order the historical arms' search asks in).
      *   scope_profiles — the profiles that search asks: -p's where it names any
      *                    (scope_filters_profiles), else the enabled set.
-     *   scope_paths    — CLI positional path filter (the range arm's delta
-     *                    selection, the commit arm's comparison).
-     *   the coverage   — each entry of that filter answered alone over the paths
-     *                    an arm compares, -p read beside it: a view's rows, a
-     *                    range's two trees (scope_coverage_t: diff_validate_filter,
-     *                    diff_commits).
-     *   the predicates — the workspace arm's presentation (scope_accepts_path,
-     *                    the profile asked with the path) and what its empty
-     *                    line claims (scope_filters_profiles, scope_filters_paths).
+     *   the coverage   — each entry of the path filter answered alone over the
+     *                    paths an arm compares, -p read beside it: a view's rows,
+     *                    a range's two trees (scope_coverage_t:
+     *                    diff_validate_filter, diff_commits).
+     *   the predicates — what every arm compares, a row or a delta
+     *                    (scope_accepts_path, the profile asked with the path),
+     *                    and what its empty line claims (scope_filters_profiles,
+     *                    scope_filters_paths).
      */
     scope_inputs_t scope_inputs = {
         .profiles      = opts->profiles,
@@ -2218,15 +2212,12 @@ error_t cmd_diff(const dotta_ctx_t *ctx, const cmd_diff_options_t *opts) {
      * regardless of which path decodes them first. */
     switch (opts->mode) {
         case DIFF_COMMIT_TO_COMMIT:
-            /* Diff two commits — historical mode, path filter only */
             return diff_commits(ctx, opts->commit1, opts->commit2, scope, opts);
 
         case DIFF_COMMIT_TO_WORKSPACE:
-            /* Commit-to-workspace — historical mode, path filter only */
             return diff_commit_to_workspace(ctx, opts->commit1, scope, opts);
 
         case DIFF_WORKSPACE:
-            /* Workspace diff — full scope (profile + path dimensions) */
             return diff_workspace(ctx, scope, opts);
     }
 

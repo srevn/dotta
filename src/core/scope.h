@@ -64,17 +64,11 @@
  *              world."
  *   paths    — the paths named on their own (NULL when none were), one matcher
  *              over the two keys a managed path has: its filesystem path and
- *              its storage path (infra/pathspec). Exposed for diff, which selects
- *              a commit range delta by delta and compares a commit's view under
- *              it, and for update's named re-derivation, which asks it of each
- *              rung of the chains it climbs (core/profiles.h
- *              profile_derive_ancestors); none of them has a profile or exclude
- *              semantics to honor — the rungs above a leaf the scope accepted
- *              are in no -e's way, an excluded directory excluding everything
- *              beneath it — and neither verb names a profile:path. In-workspace
- *              sites should prefer scope_accepts_path, and what each entry reached
- *              is the coverage's to answer, each word's profiles read beside it
- *              (scope_coverage_t).
+ *              its storage path (infra/pathspec). Whether the line takes a path
+ *              is the scope's to answer (scope_accepts_path) and what each entry
+ *              reached the coverage's (scope_coverage_t), each word's profiles
+ *              read beside it; the matcher itself is lent to one reader
+ *              (scope_paths).
  *   refspecs — the profile:path arguments, each read whole: its profile checked
  *              as -p's names are, its paths gathered into one matcher a profile,
  *              its commit the view's (core/manifest.h manifest_build) and never
@@ -545,16 +539,15 @@ const string_array_t *scope_profiles(const scope_t *s);
  * The paths named on their own, raw: the positional arguments' filter (NULL when
  * none were given), never a profile:path's.
  *
- * Consumers that read the filter itself — diff (a commit range selected delta
- * by delta, a commit's view compared under it: cmds/diff.c diff_select_delta_cb,
- * diff_print_view, diff_write_view) and update's named re-derivation, which hands
- * it to the draft, which asks it of each rung of the chains it climbs
- * (cmds/update.c cmd_update, core/profiles.h profile_derive_ancestors). Neither
- * verb names a profile:path; one that does reads its paths through the per-item
- * questions and the coverage, never here. Per-iteration checks of a path itself
- * should use scope_accepts_path instead, and of a place no look reached
- * scope_accepts_beneath; how many paths the line names is scope_path_count's
- * answer, and what each entry reached the coverage's (scope_coverage_t).
+ * Reader: update's named re-derivation, which hands it to the draft, which asks
+ * it of each rung of the chains it climbs (cmds/update.c cmd_update,
+ * core/profiles.h profile_derive_ancestors) and has no profile or exclude semantics
+ * to honor there: the rungs above a leaf the scope accepted are in no -e's way,
+ * an excluded directory excluding everything beneath it, and update names no
+ * profile:path. A reader not on this list is a bug: whether the line takes a
+ * path is scope_accepts_path's answer, and a place no look reached
+ * scope_accepts_beneath's; how many paths the line names is scope_path_count's,
+ * and what each entry reached the coverage's (scope_coverage_t).
  *
  * Borrowed from the scope.
  */

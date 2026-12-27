@@ -944,13 +944,12 @@ typedef struct {
  * of the preflight's two (deploy_preflight_t's replaces, clears). `replaced`
  * holds dotta's nodes the way replaced, each unlinked with a directory standing
  * in its place; `cleared` the copies the clearances took, each removed on its
- * row's way. The record phase retires each one's record, and a node's takes with
- * it the record of every row beneath it, which a capture through the node wrote
- * and no look did (cmds/apply.c apply_write_record) — no row stands beneath a
- * copy. A replace stopped short — its way refused, its unlink, or the create in
- * its place — is on neither: the act that met it carries its cause, and every
- * later act beneath it fails naming the node (deploy_execute); and a copy is on
- * `cleared` once its own removal has landed, whatever its row does after.
+ * row's way. The record phase retires each one's record (cmds/apply.c
+ * apply_write_record). A replace stopped short — its way refused, its unlink,
+ * or the create in its place — is on neither: the act that met it carries its
+ * cause, and every later act beneath it fails naming the node (deploy_execute);
+ * and a copy is on `cleared` once its own removal has landed, whatever its row
+ * does after.
  *
  * `taken` and `held` are the holds' (deploy_hold_t). `taken` is execute's: every
  * hold the run took, in the order taken, each directory still at its working

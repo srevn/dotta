@@ -790,7 +790,8 @@ workspace_fault_t workspace_code_fault(error_code_t code);
  * check_ancestry, all three — the path, to find the fate this run gave the squatted
  * directory's row, the length, to name it on the skip of a row it holds
  * (core/deploy.h deploy_skip_t), and the claim, for the remedy where the run
- * gave that row no fate; cmds/update.c cmd_update, its class and its path, above
+ * gave that row no fate; cmds/apply.c apply_write_record, its path, to ask whether
+ * the run replaced it; cmds/update.c cmd_update, its class and its path, above
  * a named leaf the user's squatter displaces; and workspace_displaced_orphans,
  * which reads the block's first orphan's against the note at an item's own path.
  * A reader not on this list is a bug.
@@ -1388,9 +1389,8 @@ typedef struct {
  * or that Git has moved past since, never does either; only where a look was
  * taken, so a path whose absence the squatter above it caused is a displaced
  * DEPLOYED item instead (workspace_displaced_t); and only over a record no act
- * of dotta's own made untrue — the replace of dotta's node above a row retires
- * the record of every row beneath it, which no look wrote, nor any capture once
- * a row stood beneath the node (cmds/add.c add_refuse_ancestry; cmds/apply.c
+ * of dotta's own made untrue — the replace of a squatter, dotta's node or the
+ * user's, retires the record of every row beneath it (cmds/apply.c
  * apply_write_record), and a commit that changed the claim at a path whose node
  * was gone retires the record there, the reclaim (cmds/update.c
  * update_write_record, cmds/remove.c remove_write_record, cmds/revert.c

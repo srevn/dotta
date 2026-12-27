@@ -968,18 +968,19 @@ error_t state_write(state_t *state, const state_record_t *record);
  * Retire a managed path's record
  *
  * The record goes — DELETE by filesystem_path. Whatever ended the record — a
- * prune, a reclaim, an absence, a let-go, a deletion committed — and whatever
- * stands at the path, the path is forgotten: a claim that later returns to it
- * starts from its first look, as at a path dotta never saw. So the write is blind:
- * whoever ends the record has asked what it needed first — apply its verdict, a
- * reclaim its look.
+ * prune, a reclaim, an absence, a let-go, a replace, a deletion committed — and
+ * whatever stands at the path, the path is forgotten: a claim that later returns
+ * to it starts from its first look, as at a path dotta never saw. So the write
+ * is blind: whoever ends the record has asked what it needed first — apply its
+ * verdict, a reclaim its look.
  *
  * A missing record is success, the DELETE matching nothing. Readers: apply's
- * record phase, for every orphan it settles (cmds/apply.c apply_write_record);
- * and the reclaims, each of the record of a node already gone at a claim its
- * commit changed — update's committed deletions, remove's taken claims, revert's
- * restored and removed claims (cmds/update.c update_write_record, cmds/remove.c
- * remove_write_record, cmds/revert.c revert_write_record).
+ * record phase, for every orphan it settles and every row beneath a squatter it
+ * replaced (cmds/apply.c apply_write_record); and the reclaims, each of the record
+ * of a node already gone at a claim its commit changed — update's committed
+ * deletions, remove's taken claims, revert's restored and removed claims
+ * (cmds/update.c update_write_record, cmds/remove.c remove_write_record,
+ * cmds/revert.c revert_write_record).
  *
  * @param state State (must not be NULL, must have active transaction)
  * @param filesystem_path Path whose record retires (must not be NULL)

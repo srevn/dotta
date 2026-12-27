@@ -2963,15 +2963,36 @@ static output_answer_t apply_ask(
 }
 
 /**
+ * Did the run replace the squatter at `path`?
+ *
+ * Dotta's node above rows is on the receipt's replaced; any other squatter stands
+ * at a directory row, which converged only by replacing it.
+ */
+static bool apply_replaced(const deploy_receipt_t *receipt, const char *path) {
+    for (size_t i = 0; i < receipt->replaced.count; i++) {
+        if (strcmp(receipt->replaced.entries[i]->filesystem_path, path) == 0) {
+            return true;
+        }
+    }
+    for (size_t i = 0; i < receipt->converged.count; i++) {
+        if (strcmp(receipt->converged.entries[i].verdict->item->filesystem_path, path) == 0) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/**
  * Write the record of what the run did, whole or not at all
  *
  * The run's second transaction (taken back past cmd_apply's early exit) holds
  * these writes alone, and this phase ends it — committed by state_save, or rolled
  * back here — so the post-apply hook meets the database the run leaves, and not
- * a lock nothing will use again. The orphans' records retire — cleanup's, dotta's
- * nodes the run replaced, with the record of every row beneath them, and the
- * copies its landings cleared — then each path the run wrote is recorded, and
- * every write lands or none does.
+ * a lock nothing will use again. The orphans' records retire — cleanup's, and
+ * those of the nodes and copies of dotta's the landings removed — and with them
+ * the record of every row beneath a squatter the run replaced; then each path
+ * the run wrote is recorded, and every write lands or none does.
  *
  * A refused statement ends the phase at the first one. The phase's writes are
  * one transaction and a database that refuses one write may have ended it — SQLite
@@ -2989,11 +3010,11 @@ static output_answer_t apply_ask(
  * and a cleared copy's alike, a released one released again, a fixed claim learned
  * by the flush — all but a directory the run created, which the next load observes,
  * where it can name its owner and group, and never owns (capture is a directory's
- * ownership event, and a look never is), and a node the run replaced, whose record
- * the next load releases, another kind standing there, while a row beneath it
- * the run did not land keeps the record written through the node and reads
- * [deleted] where that record names its profile and confirmed the content the
- * row holds, as a kill before the phase leaves it. The caller renders the fate.
+ * ownership event, and a look never is), a node the run replaced, whose record
+ * the next load releases, another kind standing there, and a row it did not land
+ * beneath a squatter it replaced, which keeps its record and reads [deleted]
+ * where that record names its profile and confirmed the content the row holds,
+ * as a kill before the phase leaves it. The caller renders the fate.
  *
  * @param ctx Dispatch context (must not be NULL; writes the state it holds, in
  *            the run's transaction)
@@ -3069,50 +3090,45 @@ static error_t apply_write_record(
         }
     }
 
-    /* Dotta's nodes the way replaced (core/deploy.h deploy_receipt_t's replaced):
-     * each retires as an orphan's record does — no row stands at a node's path,
-     * so nothing anchors over it — and with it the record of every row beneath
-     * it. Nothing beneath a node is looked at, recorded or captured
-     * (core/workspace.h workspace_displaced_t), so such a record was written
-     * before it was one — by the capture through dotta's link that made the first
-     * row beneath it, or before the link stood there at all — and describes nothing
-     * the directory in its place holds. Retired ahead of the anchors below: a
-     * row the run landed there is recorded by its own write, and one it did not
-     * — withheld, skipped, failed, out of scope — reads [undeployed] at the next
-     * load, never a deletion for update to commit (core/workspace.h
-     * workspace_route_t's DELETED). An orphan beneath a node is cleanup's, released
-     * where the run reaches it and read absent where it does not, a reclaim. A
-     * run killed between a replace and this phase leaves the node's record over
-     * the directory, read [released] [type] and retired by the next apply, and
-     * a row's beneath it, read [deleted] where the row did not land and the record
-     * names its profile and confirmed the row's content (stated). */
-    workspace_items_t active = workspace_active(ws);
-
-    for (size_t r = 0; r < deploy_receipt->replaced.count; r++) {
-        const char *node = deploy_receipt->replaced.entries[r]->filesystem_path;
-        const size_t len = strlen(node);
-
-        err = state_retire(state, node);
-        if (err) goto cleanup;
-
-        for (size_t i = 0; i < active.count; i++) {
-            const workspace_item_t *item = active.entries[i];
-
-            if (item->record && path_beneath(item->filesystem_path, node, len)) {
-                err = state_retire(state, item->filesystem_path);
-                if (err) goto cleanup;
-            }
+    /* What of dotta's own the landings removed (core/deploy.h deploy_receipt_t):
+     * its nodes above rows, a directory in the place of each, and its copies
+     * beneath blobs. No row stands at the path of either, so nothing below anchors
+     * over one. A run killed after a removal and before this phase leaves the
+     * record: a node's over that directory, read [released] [type] and retired
+     * by the next apply, and a copy's read absent, a reclaim. */
+    const workspace_items_t *removed[] = {
+        &deploy_receipt->replaced,
+        &deploy_receipt->cleared,
+    };
+    for (size_t b = 0; b < sizeof(removed) / sizeof(removed[0]); b++) {
+        for (size_t i = 0; i < removed[b]->count; i++) {
+            err = state_retire(state, removed[b]->entries[i]->filesystem_path);
+            if (err) goto cleanup;
         }
     }
 
-    /* The copies the clearances took (deploy_receipt_t's cleared): each retires
-     * as a node's record does, and alone — no row stands beneath a standing blob,
-     * so none was written beneath a copy. A run killed after a copy's removal
-     * and before this phase leaves its record, which the next load reads absent
-     * and reclaims. */
-    for (size_t i = 0; i < deploy_receipt->cleared.count; i++) {
-        err = state_retire(state, deploy_receipt->cleared.entries[i]->filesystem_path);
-        if (err) goto cleanup;
+    /* The record of every row beneath a squatter the run replaced, dotta's node
+     * or the user's. Nothing beneath a squatter is looked at, recorded or captured
+     * (core/workspace.h workspace_displaced_t), so a record there was written
+     * before one stood above it, and describes nothing the directory in the
+     * squatter's place holds. Retired ahead of the anchors below: a row the run
+     * landed there is recorded by its own write, and one it did not — withheld,
+     * skipped, failed, out of scope — reads [undeployed] at the next load, never
+     * a deletion for update to commit (core/workspace.h workspace_route_t's
+     * DELETED). An orphan there is cleanup's, released where the run reaches it
+     * and read absent where it does not, a reclaim. A run killed between the
+     * replace and this phase leaves the row's record, read [deleted] where the
+     * row did not land and the record names its profile and confirmed the row's
+     * content (stated). */
+    workspace_items_t active = workspace_active(ws);
+    for (size_t i = 0; i < active.count; i++) {
+        const workspace_item_t *item = active.entries[i];
+
+        if (item->squatter_above &&
+            apply_replaced(deploy_receipt, item->squatter_above->filesystem_path)) {
+            err = state_retire(state, item->filesystem_path);
+            if (err) goto cleanup;
+        }
     }
 
     /* Then what the run wrote, path by path — for a file, the blob dotta just

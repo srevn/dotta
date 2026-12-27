@@ -132,8 +132,8 @@ size_t path_parent_len_n(const char *path, size_t len);
  * as the family reads a path: a trailing separator is the last one, and nothing
  * follows it — "a/b/" and "/" answer "", where basename(3) sheds the separator
  * and answers "b" and "/". The last component as git reads one (lib/git/dir.c
- * last_matching_pattern), which base/gitignore.c's port asks here. Pure in the
- * string: nothing is copied, and nothing written.
+ * last_matching_pattern). Pure in the string: nothing is copied, and nothing
+ * written.
  *
  * @param path A path, absolute or a name
  * @return The last component, aliasing `path`; "" where a separator ends it

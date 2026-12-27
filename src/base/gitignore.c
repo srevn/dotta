@@ -85,7 +85,6 @@
 #include "base/arena.h"
 #include "base/error.h"
 #include "base/heap.h"
-#include "base/path.h"
 #include "base/wildmatch.h"
 
 /* A subject's copy on the stack; a longer one is copied to the heap. A line and
@@ -402,11 +401,9 @@ static bool match_fullpath(
 }
 
 /* One rule against one rung: the directory marker against is_dir, then the pattern
- * against the whole rung (anchored) or its basename (bare). The core both programs
- * share: exclusion asks every rule of one rung (match_rung), and selection one
- * rule of every rung (rule_reaches). The rung's length is the caller's: a walk
- * that cuts a subject knows it as a difference, and `basename` points inside
- * `rung`, so its own length is one subtraction. */
+ * against the whole rung (anchored) or its basename (bare). The rung's length
+ * is the caller's: a walk that cuts a subject knows it as a difference, and
+ * `basename` points inside `rung`, so its own length is one subtraction. */
 static bool rule_matches(
     const gitignore_rule_t *r, const char *rung, size_t rung_len,
     const char *basename, bool is_dir
@@ -434,34 +431,6 @@ static const gitignore_rule_t *match_rung(
     }
 
     return NULL;
-}
-
-/* Does one rule reach this path — matching the path itself, or a directory above
- * it? A rule that matches a directory reaches everything beneath it. The subject
- * is cut in place at each separator and restored before the answer, so the caller
- * keeps the whole path. */
-static bool rule_reaches(
-    const gitignore_rule_t *rule, char *subject, size_t subject_len,
-    const char *basename, bool is_dir
-) {
-    if (rule_matches(rule, subject, subject_len, basename, is_dir))
-        return true;
-
-    const char *base = subject;
-    for (char *slash = strchr(subject, '/'); slash; slash = strchr(slash + 1, '/')) {
-        if (slash == base) {          /* an empty component is no rung */
-            base = slash + 1;
-            continue;
-        }
-        *slash = '\0';
-        bool hit = rule_matches(rule, subject, (size_t) (slash - subject), base, true);
-        *slash = '/';
-        base = slash + 1;
-        if (hit)
-            return true;
-    }
-
-    return false;
 }
 
 /* --- The subject ----------------------------------------------------- */
@@ -678,25 +647,35 @@ bool gitignore_is_selected(
         p = heap;
     }
 
-    /* The rules in reverse, and the first that reaches the path decides
-     * (last-match-wins over the whole list, a directory rule reaching everything
-     * beneath it). No barrier: a list that picks files prunes no traversal, so
-     * a `!` beneath a directory rule stands — and a later rule outranks an earlier
-     * one wherever the two speak about the same path. */
+    /* gitignore_eval's walk, but no rung is final: a list that picks files prunes
+     * no traversal, so a `!` beneath a directory rule stands. Of the rules that
+     * decide a rung the latest in the list is kept (the set's records are one
+     * array), and it is the last rule to reach the path. */
     const gitignore_rule_t *match = NULL;
 
     size_t len = copy_subject(p, path, &is_dir);
 
     if (len > 0) {
-        const char *basename = path_basename(p);
-
-        for (size_t i = set->count; i > 0; --i) {
-            const gitignore_rule_t *rule = &set->rules[i - 1];
-            if (rule_reaches(rule, p, len, basename, is_dir)) {
-                match = rule;
-                break;
+        const char *base = p;
+        for (char *slash = strchr(p, '/'); slash; slash = strchr(slash + 1, '/')) {
+            if (slash == base) {          /* an empty component is no rung */
+                base = slash + 1;
+                continue;
             }
+            *slash = '\0';
+            const gitignore_rule_t *rule = match_rung(
+                set, p, (size_t) (slash - p), base, true
+            );
+            *slash = '/';
+            base = slash + 1;
+
+            if (rule && (!match || rule > match))
+                match = rule;
         }
+
+        const gitignore_rule_t *leaf = match_rung(set, p, len, base, is_dir);
+        if (leaf && (!match || leaf > match))
+            match = leaf;
     }
 
     free(heap);
@@ -716,7 +695,9 @@ const gitignore_rule_t *gitignore_ruleset_find(
     if (!set || !rung || !*rung)
         return NULL;
 
-    return match_rung(set, rung, strlen(rung), path_basename(rung), is_dir);
+    const char *slash = strrchr(rung, '/');
+
+    return match_rung(set, rung, strlen(rung), slash ? slash + 1 : rung, is_dir);
 }
 
 const gitignore_rule_t *gitignore_ruleset_rule(

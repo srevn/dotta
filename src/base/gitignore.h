@@ -290,14 +290,13 @@ bool gitignore_is_ignored(
 /**
  * Does the ruleset select `path`?
  *
- * Selection, not exclusion: the rules are read in reverse insertion order and
- * the first one that *reaches* the path decides — a rule reaches a path when it
- * matches the path itself or any directory above it. So `.ssh/` selects everything
- * under `~/.ssh`, and a later `!.ssh/id_*.pub` un-selects the public keys,
- * whichever of the two names the deeper rung. Nothing is final: a list that picks
- * files walks no tree, so git's "a parent directory cannot be re-included" — a
- * rule about a traversal git prunes — has no subject here, and every rule the
- * user wrote keeps its say in the order they wrote it.
+ * Selection, not exclusion: the last rule in the set to *reach* the path decides
+ * — a rule reaches a path when it matches the path itself or any directory above
+ * it. So `.ssh/` selects everything under `~/.ssh`, and a later `!.ssh/id_*.pub`
+ * un-selects the public keys, whichever of the two names the deeper rung. Nothing
+ * is final: a list that picks files walks no tree, so git's "a parent directory
+ * cannot be re-included" — a rule about a traversal git prunes — has no subject
+ * here, and every rule the user wrote keeps its say in the order they wrote it.
  *
  * `path`, `is_dir` and the ruleset's root as for gitignore_eval. Safe on NULL
  * ruleset or NULL path (returns false). Never fails.

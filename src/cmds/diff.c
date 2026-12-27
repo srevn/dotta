@@ -1677,11 +1677,10 @@ static error_t diff_commit_to_workspace(
     arena_t *arena = ctx->arena;
     output_t *out = ctx->out;
 
-    /* The profiles the commit is looked for in: the enabled set, narrowed to
-     * the ones -p names where it names any (the scope's face is exactly that
-     * set, and its shape says whether it names any: diff names no profile:path). */
-    const string_array_t *searched = scope_profiles(scope);
-    const string_array_t *filter = scope_filters_profiles(scope) ? searched : NULL;
+    /* The profiles -p names, or NULL: every enabled one — the scope's face and
+     * its shape, diff naming no profile:path */
+    const string_array_t *searched = scope_filters_profiles(scope)
+        ? scope_profiles(scope) : NULL;
 
     error_t err = NULL;
     git_commit *commit = NULL;
@@ -1692,7 +1691,7 @@ static error_t diff_commit_to_workspace(
      * cancels the diff rather than let a later one answer in its place
      * (core/scope.h scope_resolve_commit). */
     err = scope_resolve_commit(
-        repo, scope_enabled(scope), filter, commit_ref, &commit, &name
+        repo, scope_enabled(scope), searched, commit_ref, &commit, &name
     );
     if (err) goto cleanup;
 
@@ -1746,7 +1745,7 @@ static error_t diff_commit_to_workspace(
             /* Warn when more than one profile was searched: only the profile
              * containing the commit is compared against the filesystem. A block
              * of its own, beneath the coverage's answers where any stand. */
-            if (searched->count > 1) {
+            if (scope_profiles(scope)->count > 1) {
                 output_gap(out, OUTPUT_NORMAL);
                 output_info(
                     out, OUTPUT_NORMAL, "Note: comparing commit against profile '%s' only "
@@ -1929,7 +1928,7 @@ static error_t diff_commits(
 
     /* The profiles -p names, or NULL: every enabled one — the scope's face and
      * its shape, diff naming no profile:path */
-    const string_array_t *filter = scope_filters_profiles(scope)
+    const string_array_t *searched = scope_filters_profiles(scope)
         ? scope_profiles(scope) : NULL;
 
     error_t err = NULL;
@@ -1945,7 +1944,7 @@ static error_t diff_commits(
      * A profile that will not read cancels the range rather than let a later
      * one answer for it, and ends held only by different profiles are no range. */
     err = scope_resolve_range(
-        repo, scope_enabled(scope), filter, commit1_ref, commit2_ref, &commit1,
+        repo, scope_enabled(scope), searched, commit1_ref, commit2_ref, &commit1,
         &commit2, &profile
     );
     if (err) goto cleanup;

@@ -12,7 +12,7 @@
  *     branches stand.
  *
  * The questions asked of the set take what they read, whichever way the set was
- * read: the filter a line's profile names make over it (scope_filter), the refusal
+ * read: the profiles a line names in it (scope_resolve_profiles), the refusal
  * an empty set earns (scope_require_enabled) and which of the set holds a commit
  * (scope_resolve_commit, scope_resolve_range) take the set as a value, and the
  * claim a file argument names (scope_resolve_claim) takes the set's view,
@@ -21,10 +21,10 @@
  * is asked: the name that profile gives it (scope_resolve_name) takes the profile,
  * at the tree its reader selected. The commands that build no scope would give
  * one nothing but the set to carry: sync narrows a set of its own, every enabled
- * row whether its branch is here or not, by the same filter (scope_filter), and
- * the paths its line names narrow nothing, a side's answer to a merge's conflicts
- * (core/profiles.h profile_sides_t); and every other one's -p names any local
- * profile, enabled or not, and never reads the set.
+ * row whether its branch is here or not, by the names its line gives in it
+ * (scope_resolve_profiles), and the paths its line names narrow nothing, a side's
+ * answer to a merge's conflicts (core/profiles.h profile_sides_t); and every
+ * other one's -p names any local profile, enabled or not, and never reads the set.
  *
  * A scope answers, for a command that holds the view, "what subset of the view
  * — every enabled profile, each at the revision the run reads it at, precedence
@@ -47,8 +47,8 @@
  *
  * Constructed once per command via scope_build; consulted many times via predicates
  * at filter sites — the profile and the path asked as one (scope_accepts_path),
- * then -e (scope_is_excluded); and asked, entry by entry, what the paths the
- * line names reached among the subjects a verb hands it (scope_coverage_t).
+ * then -e (scope_excludes); and asked, entry by entry, what the paths the line
+ * names reached among the subjects a verb hands it (scope_coverage_t).
  *
  * Vocabulary
  * ----------
@@ -160,9 +160,10 @@ typedef struct scope_inputs {
  *      manifest_build) and never read here, and the token is never cut at its
  *      '@' first, which would read another commit. One that names no profile is
  *      its caller's bug.
- *   3. Check every profile the line names against the enabled set (scope_filter):
- *      -p's names into the filter, the profile:path arguments' into theirs; one
- *      not in the set is refused, and a name given twice is one profile.
+ *   3. Check every profile the line names against the enabled set
+ *      (scope_resolve_profiles): -p's names into the filter, the profile:path
+ *      arguments' into theirs; one not in the set is refused, and a name given
+ *      twice is one profile.
  *   4. Compile the paths: the positional arguments into the path filter
  *      (infra/pathspec) — one matcher over the two keys a managed path has, each
  *      input read in the key its own shape names, and none, every path in, where
@@ -233,14 +234,12 @@ error_t scope_resolve_enabled(
 );
 
 /**
- * The filter a line's profile names make over the set a command reads: each name
- * the set holds, once
+ * The profiles a line names in the set a command reads, each once, in the order
+ * first given
  *
- * Every name checked against `enabled`: one the set lacks is refused, whether
- * it names a profile not enabled ("is not enabled") or none here at all
- * (core/profiles.h profile_require's refusal) — a filter never narrows in silence.
- * A name given twice is one profile, kept where it was first given. No name is
- * no filter: an empty one, which narrows nothing.
+ * One the set lacks is refused, whether it names a profile not enabled ("is not
+ * enabled") or none here at all (core/profiles.h profile_require's refusal): a
+ * line never narrows in silence. No name is an empty answer, which narrows nothing.
  *
  * Readers: scope_build, over the view's set — -p's names, and the profiles the
  * profile:path arguments name; cmds/sync.c cmd_sync, over every enabled row,
@@ -252,12 +251,11 @@ error_t scope_resolve_enabled(
  * @param names The names, raw: -p's, or the profile:path arguments' profiles
  *              (must not be NULL where count > 0)
  * @param count How many
- * @param arena Arena the filter lives in (must not be NULL)
- * @param out The filter, in the order its names were first given (must not be
- *            NULL; left as it was on a refusal)
+ * @param arena Arena the answer lives in (must not be NULL)
+ * @param out The profiles (must not be NULL; left as it was on a refusal)
  * @return Error or NULL on success
  */
-error_t scope_filter(
+error_t scope_resolve_profiles(
     git_repository *repo,
     const string_array_t *enabled,
     char *const *names,
@@ -310,9 +308,9 @@ error_t scope_require_enabled(
  * takes them. A profile behind that one is never asked: the order has already
  * decided.
  *
- * `filter` narrows the search to the profiles it names — the ones -p named, each
- * an enabled profile (scope_build refuses any other) — still asked in the enabled
- * set's order; NULL asks every enabled profile.
+ * `searched` narrows the search to the profiles it names — the ones -p named,
+ * each an enabled profile (scope_build refuses any other) — still asked in the
+ * enabled set's order; NULL asks every enabled profile.
  *
  * Answered for every profile ahead of the answer, or an error. A profile whose
  * history does not hold the revision is an answer, and the search moves on; a
@@ -326,20 +324,20 @@ error_t scope_require_enabled(
  * a falsely unique answer is one a verb acts on).
  *
  * Absence is every searched profile's: ERR_NOT_FOUND naming the commit and what
- * was searched — any enabled profile, or the profiles the filter names — with
- * no cause under it, because one profile's sentence is not this one's. An empty
- * set is that same absence; both readers refuse an empty enabled set in their
- * own words before they ask.
+ * was searched — any enabled profile, or the profiles searched — with no cause
+ * under it, because one profile's sentence is not this one's. An empty set is
+ * that same absence; both readers refuse an empty enabled set in their own words
+ * before they ask.
  *
- * Readers: cmds/diff.c diff_commit_to_workspace (the filter -p's), cmds/show.c
- * cmd_show (a commit named with no profile, no filter). A range's two ends are
+ * Readers: cmds/diff.c diff_commit_to_workspace (searched: -p's), cmds/show.c
+ * cmd_show (a commit named with no profile: every one). A range's two ends are
  * searched for together (scope_resolve_range). A caller that names one profile
  * resolves in it directly (sys/revision.h revision_load) — the question there
  * is not which profile.
  *
  * @param repo Repository (must not be NULL)
  * @param enabled The enabled set, in precedence order (must not be NULL)
- * @param filter The profiles the search may ask, or NULL for all of `enabled`
+ * @param searched The profiles the search may ask, or NULL for all of `enabled`
  * @param commit_ref Commit reference (must not be NULL)
  * @param out_commit The resolved commit (must not be NULL, caller must free with
  *                   git_commit_free); its OID is git_commit_id's
@@ -351,7 +349,7 @@ error_t scope_require_enabled(
 error_t scope_resolve_commit(
     git_repository *repo,
     const string_array_t *enabled,
-    const string_array_t *filter,
+    const string_array_t *searched,
     const char *commit_ref,
     git_commit **out_commit,
     const char **out_profile
@@ -362,8 +360,8 @@ error_t scope_resolve_commit(
  *
  * A range is one profile's history, so its ends are searched for together: both
  * read once, before any profile is asked, then scope_resolve_commit's order and
- * failure rule — from the highest precedence down, among what `filter` names, a
- * head or a history that will not read ending the search — with each head read
+ * failure rule — from the highest precedence down, among what `searched` names,
+ * a head or a history that will not read ending the search — with each head read
  * once and both ends asked of it. The answer is the first profile holding both:
  * `HEAD~1 HEAD` the first history long enough for both, `<id> HEAD` the id's
  * own profile, whatever either end alone would have answered.
@@ -376,7 +374,7 @@ error_t scope_resolve_commit(
  *
  * @param repo Repository (must not be NULL)
  * @param enabled The enabled set, in precedence order (must not be NULL)
- * @param filter The profiles the search may ask, or NULL for all of `enabled`
+ * @param searched The profiles the search may ask, or NULL for all of `enabled`
  * @param commit1_ref The first end, as typed (must not be NULL)
  * @param commit2_ref The second end, as typed (must not be NULL)
  * @param out_commit1 The first end's commit (must not be NULL; git_commit_free)
@@ -388,7 +386,7 @@ error_t scope_resolve_commit(
 error_t scope_resolve_range(
     git_repository *repo,
     const string_array_t *enabled,
-    const string_array_t *filter,
+    const string_array_t *searched,
     const char *commit1_ref,
     const char *commit2_ref,
     git_commit **out_commit1,
@@ -649,7 +647,7 @@ bool scope_accepts_beneath(
  *
  * Returns true when storage_path IS excluded by a CLI -e pattern (asymmetric
  * with scope_accepts_* by design — reads naturally at call sites: `if
- * (scope_is_excluded(s, p, k)) { ... }`).
+ * (scope_excludes(s, p, k)) { ... }`).
  *
  * Uses gitignore semantics via base/gitignore: `!`-negation, directory walk-up
  * (so `-e 'build/'` matches files under `build/`), anchoring, and `**` recursive
@@ -674,7 +672,7 @@ bool scope_accepts_beneath(
  * reads no -e (core/workspace), so on update a new file a lower layer excluded
  * is never nominated, whatever -e says.
  */
-bool scope_is_excluded(
+bool scope_excludes(
     const scope_t *s, const char *storage_path, path_kind_t kind
 );
 
@@ -683,7 +681,7 @@ bool scope_is_excluded(
  *
  * Equivalent to:
  *     scope_accepts_path(s, profile, filesystem_path, storage_path, kind) &&
- *         !scope_is_excluded(s, storage_path, kind)
+ *         !scope_excludes(s, storage_path, kind)
  *
  * Use at sites that do not need by-reason granularity. Sites that count or report
  * exclusion reasons separately should ask the two granular predicates apart.

@@ -456,7 +456,7 @@ static error_t add_verdict(
 ) {
     /* A claim meets the operation's own filter and no rule of discovery: the -e
      * layer alone, as apply and update ask it of what they hold (core/scope.h
-     * scope_is_excluded). So a claim a rule names is re-captured, as update
+     * scope_excludes). So a claim a rule names is re-captured, as update
      * re-captures it and as git stages a tracked file its rules ignore, and a
      * `-e` still leaves it out. No source layer is asked, so nothing can fail. */
     if (held && !manifest_is_derived(held)) {

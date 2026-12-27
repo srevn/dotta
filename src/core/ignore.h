@@ -36,12 +36,12 @@
  * scan may offer — and the subject of discovery is a path its asker does not
  * claim: the profile being added to, for add; any enabled profile, for the scan.
  * A claim is no discovery, and only the operation's own -e reaches it: the filter
- * apply and update ask of what they hold (core/scope.h scope_is_excluded), and
- * add of what its profile holds (cmds/add.c add_verdict). A directory a profile
- * only passes through claims nothing, so naming one is a discovery; it holds
- * claims all the same, so a walk that finds it excluded enters it where the -e
- * layer admits it, and lists it nowhere. Readers of the rule: cmds/add.c cmd_add
- * and add_collect, which look up the profile's claim before any rule is asked;
+ * apply and update ask of what they hold (core/scope.h scope_excludes), and add
+ * of what its profile holds (cmds/add.c add_verdict). A directory a profile only
+ * passes through claims nothing, so naming one is a discovery; it holds claims
+ * all the same, so a walk that finds it excluded enters it where the -e layer
+ * admits it, and lists it nowhere. Readers of the rule: cmds/add.c cmd_add and
+ * add_collect, which look up the profile's claim before any rule is asked;
  * core/workspace.c workspace_scan, which asks the view before any rule.
  *
  * Runtime shape
@@ -197,8 +197,8 @@ typedef struct {
  * IGNORE_ORIGIN_CLI. One the grammar refuses is refused under "Invalid --exclude
  * pattern", in the grammar's words, before the command acts — so a bad -e reads
  * the same on add, apply and update. Its readers: scope_build, whose filter apply
- * and update ask alone (scope_is_excluded says how), and add, which hands the
- * layer to ignore_rules_create as the builder's top layer.
+ * and update ask alone (scope_excludes says how), and add, which hands the layer
+ * to ignore_rules_create as the builder's top layer.
  *
  * @param patterns The -e arguments (may be NULL when count is 0)
  * @param count    Number of patterns

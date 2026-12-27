@@ -121,7 +121,7 @@ cleanup_plan_t *cleanup_plan_build(
          * alone, its record would take the note with it, and a later run would
          * look at them through its node (core/cleanup.h cleanup_plan_t). What
          * none of these leaves alone goes by its kind. */
-        if (scope_is_excluded(scope, item->storage_path, item->item_kind)) {
+        if (scope_excludes(scope, item->storage_path, item->item_kind)) {
             workspace_buckets_add(buckets, item, &plan->excluded);
         } else if (keep_orphans) {
             workspace_buckets_add(buckets, item, &plan->kept);

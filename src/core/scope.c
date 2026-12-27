@@ -29,7 +29,7 @@
  * the words named on their own — its profiles beside the filter, and beside the
  * path filter one matcher a profile, aligned with them by index. The excludes
  * are the -e layer core/ignore compiles (ignore_excludes_compile) — the rules
- * add's builder takes as its top layer, asked alone here (scope_is_excluded).
+ * add's builder takes as its top layer, asked alone here (scope_excludes).
  */
 struct scope {
     const string_array_t *enabled;               /* Persistent enabled set, the view's; may be empty */
@@ -81,14 +81,14 @@ error_t scope_build(
     }
 
     /* 3. The profiles the line names, every one checked against that set
-     *    (scope_filter): the view read the branches on the way in, so a name in
-     *    it is a branch. -p's names into the filter, the profile:path arguments'
-     *    into theirs. */
-    error_t err = scope_filter(
+     *    (scope_resolve_profiles): the view read the branches on the way in, so
+     *    a name in it is a branch. -p's names into the filter, the profile:path
+     *    arguments' into theirs. */
+    error_t err = scope_resolve_profiles(
         repo, s->enabled, in->profiles, in->profile_count, arena, &s->filter
     );
     if (err) return err;
-    err = scope_filter(
+    err = scope_resolve_profiles(
         repo, s->enabled, names.entries, names.count, arena, &s->refspec_profiles
     );
     if (err) return err;
@@ -183,7 +183,7 @@ error_t scope_resolve_enabled(
     return NULL;
 }
 
-error_t scope_filter(
+error_t scope_resolve_profiles(
     git_repository *repo, const string_array_t *enabled, char *const *names,
     size_t count, arena_t *arena, string_array_t *out
 ) {
@@ -193,26 +193,26 @@ error_t scope_filter(
     CHECK_NULL(out);
 
     /* Every name must be in the set. That is the one question: a name not in it
-     * is refused whether it is a profile not enabled or a typo — a filter that
+     * is refused whether it is a profile not enabled or a typo — a line that
      * narrowed to nothing would touch nothing and say nothing. The refusal tells
      * the two apart by asking the refusing verb, one lookup paid only here: when
      * it does not refuse, the branch is here and the fact is that it is not
      * enabled. A name given twice, by -p or as a positional, is one profile,
-     * kept where it was first given: every reader of the filter acts on each
+     * kept where it was first given: every reader of the answer acts on each
      * profile once. */
-    string_array_t filter;
-    string_array_init(&filter, arena, count);
+    string_array_t profiles;
+    string_array_init(&profiles, arena, count);
     for (size_t i = 0; i < count; i++) {
-        if (string_array_contains(&filter, names[i])) continue;
+        if (string_array_contains(&profiles, names[i])) continue;
         if (!string_array_contains(enabled, names[i])) {
             error_t err = profile_require(repo, names[i]);
             if (err) return err;
             return error_create(ERR_INVALID_ARG, "Profile '%s' is not enabled", names[i]);
         }
-        string_array_push(&filter, names[i]);
+        string_array_push(&profiles, names[i]);
     }
 
-    *out = filter;
+    *out = profiles;
     return NULL;
 }
 
@@ -252,28 +252,28 @@ error_t scope_require_enabled(
 
 /*
  * The search's absence, said of what it searched: every enabled profile, or the
- * ones the filter names — a filter that left the holder out has not made the
- * commit "any enabled profile"'s absence. No cause under it: one profile's sentence
- * is not this one's.
+ * ones -p names — a search that left the holder out has not made the commit "any
+ * enabled profile"'s absence. No cause under it: one profile's sentence is not
+ * this one's.
  */
-static error_t scope_unheld(const char *commit_ref, const string_array_t *filter) {
-    if (!filter) {
+static error_t scope_unheld(const char *commit_ref, const string_array_t *searched) {
+    if (!searched) {
         return error_create(
             ERR_NOT_FOUND, "Commit '%s' not found in any enabled profile",
             commit_ref
         );
     }
 
-    /* The names -p gave, joined in the arena the filter keeps them in: an array
-     * remembers its arena (base/array.h) */
+    /* Joined in the arena the names are kept in: an array remembers its arena
+     * (base/array.h) */
     return error_create(
         ERR_NOT_FOUND, "Commit '%s' not found in profile%s '%s'", commit_ref,
-        filter->count == 1 ? "" : "s", string_array_join(filter->arena, filter, "', '")
+        searched->count == 1 ? "" : "s", string_array_join(searched->arena, searched, "', '")
     );
 }
 
 error_t scope_resolve_commit(
-    git_repository *repo, const string_array_t *enabled, const string_array_t *filter,
+    git_repository *repo, const string_array_t *enabled, const string_array_t *searched,
     const char *commit_ref, git_commit **out_commit, const char **out_profile
 ) {
     CHECK_NULL(repo);
@@ -292,7 +292,7 @@ error_t scope_resolve_commit(
      * so its head is the HEAD the view reads. */
     for (size_t i = enabled->count; i-- > 0;) {
         const char *profile = enabled->entries[i];
-        if (filter && !string_array_contains(filter, profile)) continue;
+        if (searched && !string_array_contains(searched, profile)) continue;
 
         /* The profile's head, read once, and the revision asked of it. A head
          * or a history that will not read ends the search where it stands, whatever
@@ -317,11 +317,11 @@ error_t scope_resolve_commit(
     }
 
     /* Every profile searched was asked, and each said the commit is not its. */
-    return scope_unheld(commit_ref, filter);
+    return scope_unheld(commit_ref, searched);
 }
 
 error_t scope_resolve_range(
-    git_repository *repo, const string_array_t *enabled, const string_array_t *filter,
+    git_repository *repo, const string_array_t *enabled, const string_array_t *searched,
     const char *commit1_ref, const char *commit2_ref, git_commit **out_commit1,
     git_commit **out_commit2, const char **out_profile
 ) {
@@ -347,10 +347,10 @@ error_t scope_resolve_range(
     const char *holder2 = NULL;
 
     /* The single search's order: from the highest precedence down, among what
-     * the filter admits. */
+     * is searched. */
     for (size_t i = enabled->count; i-- > 0;) {
         const char *profile = enabled->entries[i];
-        if (filter && !string_array_contains(filter, profile)) continue;
+        if (searched && !string_array_contains(searched, profile)) continue;
 
         /* The head read once and both ends asked of it, so a range is one head's
          * history. A head or a history that will not read ends the search, as
@@ -382,8 +382,8 @@ error_t scope_resolve_range(
 
     /* Every profile searched was asked: an end none holds is its absence, and
      * ends held only apart are no one profile's history. */
-    if (!holder1) return scope_unheld(commit1_ref, filter);
-    if (!holder2) return scope_unheld(commit2_ref, filter);
+    if (!holder1) return scope_unheld(commit1_ref, searched);
+    if (!holder2) return scope_unheld(commit2_ref, searched);
     return error_create(
         ERR_VALIDATION, "Commits belong to different profiles ('%s' and '%s')",
         holder1, holder2
@@ -598,7 +598,7 @@ bool scope_accepts_beneath(
            && pathspec_matches_beneath(s->paths, filesystem_path, storage_path);
 }
 
-bool scope_is_excluded(
+bool scope_excludes(
     const scope_t *s, const char *storage_path, path_kind_t kind
 ) {
     return gitignore_is_ignored(
@@ -612,7 +612,7 @@ bool scope_accepts_entry(
     const char *storage_path, path_kind_t kind
 ) {
     return scope_accepts_path(s, profile, filesystem_path, storage_path, kind)
-           && !scope_is_excluded(s, storage_path, kind);
+           && !scope_excludes(s, storage_path, kind);
 }
 
 /* -------------------------------------------------------------------- */

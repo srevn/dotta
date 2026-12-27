@@ -3230,7 +3230,7 @@ static error_t workspace_analyze_untracked(
      * time). Its source layer is one filter for every root, so every directory
      * and every rule file it reads is read once across them all. No CLI layer:
      * the scan reads no -e, and update's excludes filter the items it nominates,
-     * afterwards (scope_is_excluded). */
+     * afterwards (scope_excludes). */
     ignore_rules_t *ignore_rules = NULL;
     error_t err = ignore_rules_create(ws->repo, config, NULL, ws->arena, &ignore_rules);
     if (err) return err;

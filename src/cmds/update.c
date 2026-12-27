@@ -328,7 +328,7 @@ static void update_partition(
          * because what it spares is answered — every item in scope the pattern
          * hits, whatever the state rule would then say of it — for the command's
          * trace */
-        if (scope_is_excluded(scope, item->storage_path, item->item_kind)) {
+        if (scope_excludes(scope, item->storage_path, item->item_kind)) {
             workspace_buckets_add(buckets, item, &partition->excluded);
             continue;
         }
@@ -1504,7 +1504,7 @@ error_t cmd_update(const dotta_ctx_t *ctx, const cmd_update_options_t *opts) {
      *   scope_profiles — update operation face (hook context string).
      *
      *   scope_accepts_path — or of a place the scan could not look,
-     *   scope_accepts_beneath — then scope_is_excluded: the per-item gates,
+     *   scope_accepts_beneath — then scope_excludes: the per-item gates,
      *   update_partition's, and the named run's rows' (scope_accepts_entry)
      *
      *   the coverage — each path argument answered alone over the paths the run

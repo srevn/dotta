@@ -1820,14 +1820,15 @@ error_t cmd_sync(const dotta_ctx_t *ctx, const cmd_sync_options_t *opts) {
     }
 
     /* The run's profiles: every enabled row the line names, each checked against
-     * the rows (core/scope.h scope_filter), or every one where it names none —
-     * a branch here or none, for a branchless row comes back from the remote */
-    string_array_t filter;
-    err = scope_filter(
-        repo, &enabled_profiles, opts->profiles, opts->profile_count, ctx->arena, &filter
+     * the rows (core/scope.h scope_resolve_profiles), or every one where it names
+     * none — a branch here or none, for a branchless row comes back from the
+     * remote */
+    string_array_t named;
+    err = scope_resolve_profiles(
+        repo, &enabled_profiles, opts->profiles, opts->profile_count, ctx->arena, &named
     );
     if (err) goto cleanup;
-    const string_array_t *profiles = filter.count > 0 ? &filter : &enabled_profiles;
+    const string_array_t *profiles = named.count > 0 ? &named : &enabled_profiles;
 
     /* Nothing to sync: refused, in the words that say nothing is enabled — a
      * row whose branch is gone is in the run */

@@ -351,7 +351,7 @@ deploy_plan_t *deploy_plan_build(
         nodes = arena_grow(arena, nodes, &node_capacity, node_count + 1, sizeof(*nodes));
         nodes[node_count++] = (deploy_node_t){
             .item = item,
-            .spared = scope_is_excluded(scope, item->storage_path, item->item_kind)
+            .spared = scope_excludes(scope, item->storage_path, item->item_kind)
                 ? &plan->ceded.excluded : keep_orphans ? &plan->ceded.kept : NULL,
         };
     }
@@ -399,7 +399,7 @@ deploy_plan_t *deploy_plan_build(
          * --skip-existing does not reach tracked directories (see
          * deploy_partition_t) */
         skip_reason_t skip = SKIP_NONE;
-        if (scope_is_excluded(scope, item->storage_path, PATH_KIND_DIRECTORY)) {
+        if (scope_excludes(scope, item->storage_path, PATH_KIND_DIRECTORY)) {
             skip = SKIP_EXCLUDED;
         } else if (deploy_reach(nodes, node_count, item)) {
             skip = SKIP_KEPT;
@@ -431,7 +431,7 @@ deploy_plan_t *deploy_plan_build(
          * a landing's orphan in the row's way, dotta's node above it or a copy
          * beneath it, which a row -e does not name reaches (deploy_reach). */
         skip_reason_t skip = SKIP_NONE;
-        if (scope_is_excluded(scope, item->storage_path, PATH_KIND_FILE)) {
+        if (scope_excludes(scope, item->storage_path, PATH_KIND_FILE)) {
             skip = SKIP_EXCLUDED;
         } else if (deploy_reach(nodes, node_count, item)) {
             skip = SKIP_KEPT;

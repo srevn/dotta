@@ -262,8 +262,8 @@ gitignore_ruleset_t *gitignore_ruleset_clone(arena_t *arena, const gitignore_rul
  * the answer. The rule is the set's own record, valid until the next append
  * (gitignore_ruleset_find), and says the rest through its accessors: its pattern
  * as written, its origin, its line. Readers: gitignore_is_ignored, for core/scope.c
- * scope_is_excluded; core/ignore.c ignore_verdict, the ladder's four layers,
- * which the source layer is asked beneath only where they exclude nothing.
+ * scope_excludes; core/ignore.c ignore_verdict, the ladder's four layers, which
+ * the source layer is asked beneath only where they exclude nothing.
  *
  * @param ruleset Ruleset (can be NULL: no rule)
  * @param path    Relative path (can be NULL: no rule)

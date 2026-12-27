@@ -223,8 +223,8 @@ label_t label_of(const char *storage_path);
  * core/ignore.h's "The subject" describes without naming. The ladder, of the
  * name each of its readers asks about — add's walk and arguments, the untracked
  * scan, `ignore --test` (core/ignore.c ignore_verdict) — the scope of a name
- * for --exclude, a row's or an orphan's (core/scope.c scope_is_excluded), the
- * policy of a name for auto_encrypt (core/policy.c
+ * for --exclude, a row's or an orphan's (core/scope.c scope_excludes), the policy
+ * of a name for auto_encrypt (core/policy.c
  * encryption_policy_matches_auto_patterns), and `ignore --test`'s trace of the
  * subject it matched (cmds/ignore.c ignore_test). Two readers cut rather than
  * match: the negation that re-opens a verdict's rung, spelled from the tail cut

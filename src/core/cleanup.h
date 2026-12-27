@@ -147,9 +147,9 @@ typedef struct {
  * an exhaustive switch over the state: ORPHANED and RELEASED kept, an OBSTRUCTING
  * node and an OVERRIDDEN copy left to their landing (core/deploy.h). Gates each
  * on scope_accepts_path(kind), the profile asked with the path, then routes it
- * by scope_is_excluded(kind), then keep_orphans, then whether the run reaches
- * every orphan its own note displaces (core/workspace.h
- * workspace_displaced_orphans), then item_kind.
+ * by scope_excludes(kind), then keep_orphans, then whether the run reaches every
+ * orphan its own note displaces (core/workspace.h workspace_displaced_orphans),
+ * then item_kind.
  *
  * @param arena Arena the plan and its buckets live in (must not be NULL)
  * @param ws Workspace loaded with orphan analysis (must not be NULL)

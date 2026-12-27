@@ -1,72 +1,36 @@
 /**
  * gitignore.h - gitignore ruleset parsing and evaluation
  *
- * A self-contained implementation of the `.gitignore` matching grammar with:
- *   - last-match-wins rule ordering
- *   - `!` negation
- *   - directory-only patterns (trailing `/`)
- *   - anchored patterns (leading `/`)
- *   - `**` recursive globs via base/wildmatch
- *   - exact match attribution via per-rule origin tags
+ * git's `.gitignore` grammar, parsed and evaluated in process; its globs are
+ * base/wildmatch's. A ruleset is a *program over the rungs of a path* — each
+ * directory above it, then the path itself — and there are two of them here:
  *
- * The parse is the grammar: the `!` and the anchor, the directory marker, the
- * escapes. Every rule it makes is kept as written. A ruleset is a *program over
- * the rungs of a path*, and there are two of them here:
- *
- *   Exclusion (`gitignore_eval`, `gitignore_is_ignored`) is git's. A rule that
- *   matches a directory excludes everything beneath it and no rule beneath it
- *   can re-include anything — so the ancestors are asked first, shallowest first,
- *   and the first one a rule excludes is the verdict: that rule, at that rung.
+ *   Exclusion (gitignore_eval, gitignore_is_ignored) is git's. A rule that matches
+ *   a directory excludes everything beneath it, and no rule beneath it re-includes
+ *   anything: the first rung from the top that a rule excludes is the verdict.
  *   `.dottaignore`'s layers and `--exclude` read this.
  *
- *   Selection (`gitignore_is_selected`) is not. A rule that matches an ancestor
+ *   Selection (gitignore_is_selected) is not. A rule that matches a directory
  *   *reaches* everything beneath it, and nothing is final: the last rule in the
- *   list that reaches the path decides. A list that picks files prunes no
- *   traversal, so git's barrier — which exists because git does not list an
- *   excluded directory — has no subject. The config's `auto_encrypt` reads this.
+ *   list to reach the path decides. git's barrier stands because git does not
+ *   list an excluded directory, and a list that picks files prunes no traversal.
+ *   The config's `auto_encrypt` reads this.
  *
- * The two agree on every ruleset with no negation in it: both answer "some rung
- * matched". A `!` beneath a rule that matched an ancestor is the whole of what
- * separates them.
+ * With no negation in it a ruleset answers alike under both: a `!` beneath a
+ * rule that matched an ancestor is the whole of what separates them.
  *
- * A rule is one line of the grammar (`gitignore_rule_t`): what a ruleset holds
- * and answers with — the rule deciding one rung, and each rule in order. It knows
- * the pattern it was written as, the line of the file it was read from, and the
- * origin its set gave it.
- *
- * Two kinds of input reach the grammar. A *file* is lines
- * (gitignore_ruleset_append_file): a byte-order mark at its head is the file's,
- * a comment or a blank line makes no rule, and a `\r` that ends a line is its
- * terminator. A *pattern* is one line of that grammar meant as one rule
- * (gitignore_validate_pattern, gitignore_ruleset_append_pattern): it is read as
- * the line it would be in a file — trailing spaces trimmed, a final `\r` a
- * terminator, a leading `#` a comment — and where that line would make no rule,
- * the pattern is refused, never read as nothing. git reads a command-line entry
+ * Two kinds of input reach the grammar. A *file* is its lines
+ * (gitignore_ruleset_append_file). A *pattern* is one line meant as one rule
+ * (gitignore_ruleset_append_pattern): it is read as the line it would be in a
+ * file, and refused where that line makes none. git reads a command-line entry
  * unread (`ls-files -x '#foo'` matches a file named `#foo`); a pattern here cannot
  * be, because `ignore --add` writes it into a file as a line and `--exclude` is
- * promised the file's meaning. So `foo ` means `foo`, and a name that begins
- * with `#` is matched by `\#`. One line that does make a rule is refused as well:
- * a pattern opening with `~/`, past a `!`, which a shell reads as home and the
- * grammar as a directory named `~` — typed quoted to keep a glob from the shell,
- * or written in a file no shell reads, it matches nothing its writer named. `/`
- * anchors the pattern at the top of the rules' directory, and `\~/` names the
- * directory called `~`. A list of patterns is its caller's to walk, each entry
- * one pattern — never the lines of a file: no mark is shed from an entry and no
- * newline splits one. A line may be of any length and a set may hold any number
- * of rules, as git's may: what bounds either is the medium it came in.
+ * promised the file's meaning. A list of patterns is its caller's to walk, each
+ * entry one of them. Neither a line nor a set has a limit here, as in git: what
+ * bounds one is the medium it came in.
  *
- * And a ruleset takes a third input, which the grammar never reads again: the
- * rules another ruleset compiled (gitignore_ruleset_append_rules), copied in
- * order and re-tagged, their strings borrowed — how a caller compiles a layer
- * once and composes it into as many rulesets as it needs. A set copied whole
- * keeps every rule's tag (gitignore_ruleset_clone): a composition's own copy,
- * to append to without reaching the set it came from.
- *
- * Lifetime: every ruleset and rule is arena-backed, and there is no separate
- * free. A rule's strings live in the arena it was parsed into; a ruleset composed
- * from another holds copies of the records and borrows those strings, so every
- * arena a ruleset borrows from must outlive it — resetting or freeing one
- * invalidates every ruleset that borrows it.
+ * Lifetime: a ruleset is its arena's, with its rules, and nothing frees it alone;
+ * one composed from another borrows from it (gitignore_ruleset_append_rules).
  *
  * Thread safety: concurrent readers of a ruleset are safe once every append to
  * it has returned. Concurrent appends are not safe.
@@ -78,20 +42,18 @@
 #include <types.h>
 
 /*
- * Origin tag - an opaque identifier assigned by the caller when appending rules,
- * returned verbatim by gitignore_rule_origin to say which of the caller's inputs
- * a rule came from. Its values are the caller's (core/ignore's ignore_origin_t).
+ * A tag of the caller's own, given with the rules it appends, that says which
+ * of its inputs a rule came from (core/ignore's ignore_origin_t)
  */
 typedef uint8_t gitignore_origin_t;
 
 typedef struct gitignore_ruleset gitignore_ruleset_t;
 
 /*
- * How a ruleset compares a rule's letters with a subject's — git's core.ignoreCase,
+ * How a set compares its rules' letters with a subject's: git's core.ignoreCase,
  * held per set where git holds it per run. A storage path is a key in a tree
  * that travels between machines, and is compared byte for byte; a name on a
- * filesystem that folds case is compared with ASCII's letters folded, as git
- * compares one.
+ * filesystem that folds case is not.
  */
 typedef enum {
     GITIGNORE_CASE_SENSITIVE,      /* Byte for byte */
@@ -99,17 +61,16 @@ typedef enum {
 } gitignore_case_t;
 
 /*
- * One line of the grammar, parsed: what a ruleset holds and answers with. A rule
+ * One line of the grammar, parsed: what a set holds and answers with. A rule
  * lent is the set's own record, valid until the next append to the set, which
  * may move every record (base/arena.h arena_grow).
  */
 typedef struct gitignore_rule gitignore_rule_t;
 
 /*
- * The exclusion program's answer for one path — git's, as check-ignore reports
- * a pattern or none: the rule that excludes it, and the rung it names, counted
- * up from the path itself. A negation is never the answer: a rung it re-includes
- * settles nothing beneath it, and a path no rule excludes has no rule to name.
+ * What excludes a path, as git's check-ignore reports it. Never a negation: a
+ * rung one re-includes settles nothing beneath it, and a path no rule excludes
+ * has no rule to name.
  */
 typedef struct {
     const gitignore_rule_t *rule;  /* The rule that excludes the path; NULL: none does */
@@ -117,13 +78,10 @@ typedef struct {
 } gitignore_match_t;
 
 /**
- * Create an empty ruleset backed by the given arena, comparing letters as `casing`
- * says. Every rule the set holds is matched so, whichever set it was parsed into:
- * a copy (gitignore_ruleset_append_rules) is read as its new set reads its own,
- * as it is tagged with its new set's origin.
+ * An empty ruleset. Every rule it comes to hold compares letters as `casing`
+ * says, whichever set the rule was parsed into.
  *
- * @param arena  Arena providing storage (borrowed; must outlive ruleset)
- * @param casing How the set's rules compare letters with a subject's
+ * @param arena Arena providing storage (borrowed; must outlive the ruleset)
  * @return The ruleset, the arena's; never NULL
  */
 gitignore_ruleset_t *gitignore_ruleset_create(
@@ -132,19 +90,12 @@ gitignore_ruleset_t *gitignore_ruleset_create(
 );
 
 /**
- * Parse `content` as a gitignore file and append the resulting rules, each tagged
- * with `origin`. Safe to call repeatedly to compose layers (e.g. baseline then
- * profile). A file, not a pattern: one string meant as one rule goes through
- * gitignore_ruleset_append_pattern, which refuses what this function would split
- * on a newline or skip as a comment.
+ * Append the rules of a gitignore file, each tagged with `origin` and keeping
+ * its line (gitignore_rule_line).
  *
- * Blank and comment lines are skipped. A UTF-8 byte-order mark at the head of
- * `content` is shed before the first line (gitignore_file_lines) — it is the
- * file's, not its first rule's; one anywhere else is pattern content. A final
- * line needs no terminator. Empty content is accepted (no rules appended). Each
- * rule keeps the line it was read from (gitignore_rule_line), counted as git
- * counts one: from 1, every line counted, comments and blanks among them. Never
- * fails: every line is a rule or none.
+ * A comment or a blank line makes no rule, a `\r` that ends a line is its
+ * terminator, the last line needs none, and a byte-order mark at the head is
+ * the file's (gitignore_file_lines). Never fails: every line is a rule or none.
  *
  * @param ruleset Ruleset to append into (must not be NULL)
  * @param content A gitignore file's text (must not be NULL; may be empty)
@@ -158,27 +109,21 @@ void gitignore_ruleset_append_file(
 
 /**
  * Where a gitignore file's lines begin: past a UTF-8 byte-order mark at its head,
- * which is the file's and not its first rule's (git's skip_utf8_bom, once per
- * buffer); at `content` itself otherwise. A mark anywhere else is pattern content,
- * and so is a head that only begins like one.
+ * which is the file's and not its first rule's, as in git; at `content` otherwise.
+ * A mark anywhere else is pattern content.
  *
- * Every reader of a file's lines starts here — gitignore_ruleset_append_file,
- * and an editor finding or dropping a rule (cmds/ignore) — so no two can disagree
- * about which rule the first line names. An editor that rewrites the file keeps
- * the bytes before the answer: they are the file's.
+ * Whoever reads a file's lines starts here, the parse and an editor alike, so
+ * no two disagree about which rule the first line names. An editor that rewrites
+ * the file keeps the bytes before the answer.
  *
  * @param content A gitignore file's text (must not be NULL)
- * @return The first line, inside `content`
  */
 const char *gitignore_file_lines(const char *content);
 
 /**
- * Append one pattern as one rule, tagged with `origin`.
- *
- * The pattern is read as the line it would be in a file, and refused where it
- * is not one rule (gitignore_validate_pattern). It is not a file: no byte-order
- * mark is shed from it and no newline is split. A refusal stores nothing. The
- * rule's strings are the set's arena's.
+ * Append one pattern as one rule, tagged with `origin`: refused where it is not
+ * one (gitignore_validate_pattern), and nothing stored. No byte-order mark is
+ * shed from it and no newline splits it.
  *
  * @param ruleset Ruleset to append into (must not be NULL)
  * @param pattern One pattern (must not be NULL)
@@ -192,19 +137,17 @@ error_t gitignore_ruleset_append_pattern(
 );
 
 /**
- * Append another ruleset's rules: each record copied, in order, and re-tagged
- * with `origin`.
+ * Append another ruleset's rules, copied in order and re-tagged with `origin`:
+ * a layer is compiled once and composed into as many rulesets as need it.
  *
- * A compiled ruleset is not read again. The strings its records hold are borrowed,
- * not copied — whatever arena backs them must outlive `ruleset`, and transitively:
- * a ruleset that was itself composed lends strings it borrowed. Appending to
- * `from` later does not reach `ruleset`; resetting or freeing a backing arena
- * invalidates it. `from` may be `ruleset` itself, and a NULL `from` is an absent
- * layer that appends nothing. Never fails.
+ * Their strings are borrowed: every arena `from` borrows from, its own among
+ * them, must outlive `ruleset`. A rule appended to `from` later never reaches
+ * `ruleset`.
  *
  * @param ruleset Ruleset to append into (must not be NULL)
- * @param from    Rules to copy (can be NULL: nothing)
- * @param origin  Caller-chosen origin tag applied to every copy
+ * @param from The ruleset to copy from; it may be `ruleset` itself, and NULL is
+ *             an absent layer, which appends nothing
+ * @param origin Caller-chosen origin tag applied to every copy
  */
 void gitignore_ruleset_append_rules(
     gitignore_ruleset_t *ruleset,
@@ -213,52 +156,28 @@ void gitignore_ruleset_append_rules(
 );
 
 /**
- * A copy of `from`: every record, in order, each keeping the origin its set gave
- * it — where gitignore_ruleset_append_rules re-tags — in a set that compares
- * letters as `from` does.
- *
- * A rule appended to the copy never reaches `from`, nor one appended to `from`
- * the copy. The strings are borrowed as an append borrows them: every arena `from`
- * borrows from must outlive the copy. Never fails. Readers: core/ignore.c
- * ignore_compose, which starts every composition from the baseline as compiled;
- * cmds/add.c add_refuse_excluded, which appends the -e's a refusal offers to a
- * copy of the rules the path meets.
+ * A copy of `from`, each rule under the tag it has and its strings borrowed
+ * (gitignore_ruleset_append_rules), to append to without reaching `from`.
  *
  * @param arena Arena the copy lives in (must not be NULL)
  * @param from  Ruleset to copy (must not be NULL)
  * @return The copy, the arena's; never NULL
  */
-gitignore_ruleset_t *gitignore_ruleset_clone(arena_t *arena, const gitignore_ruleset_t *from);
+gitignore_ruleset_t *gitignore_ruleset_clone(
+    arena_t *arena, const gitignore_ruleset_t *from
+);
 
 /**
- * Evaluate `path` against the ruleset: exclusion, as git reads it — the rule
- * that excludes the path and the rung it names, or none.
+ * What excludes `path`, or nothing: exclusion, over each of its rungs from the top.
  *
- * `path` is relative to the ruleset's root — the directory the rules were written
- * for, as a `.gitignore`'s are relative to the directory it sits in. The walk
- * visits every ancestor of `path`, so an absolute path is evaluated against the
- * filesystem root with the whole ancestry taking part, which is never what a
- * caller wants. Leading and trailing slashes are stripped for gitignore parity,
- * and a trailing slash is treated as a directory hint. `is_dir` distinguishes
- * files from directories for directory-only rules.
- *
- * The order is git's (dir.c: prep_exclude, then last_matching_pattern): every
- * ancestor, shallowest first, each read as a directory, and then the path itself,
- * the last rule to match deciding each (gitignore_ruleset_find). An ancestor a
- * rule excludes ends the walk — nothing beneath an excluded directory can be
- * re-included — and is the answer: that rule, and how many rungs of the path
- * lie beneath it. An ancestor a rule un-excludes settles nothing about what lies
- * beneath it, and the walk continues.
- *
- * Never fails. The rule says the rest through its accessors: its pattern as
- * written, its origin, its line. Readers: gitignore_is_ignored, for core/scope.c
- * scope_excludes; core/ignore.c ignore_verdict, the ladder's four layers, which
- * the source layer is asked beneath only where they exclude nothing.
+ * `path` is relative to the ruleset's root, the directory the rules were written
+ * for. Every ancestor takes part, so an absolute path would bring in the whole
+ * filesystem's. A slash at its head is shed, and one at its end says a directory
+ * as `is_dir` does.
  *
  * @param ruleset Ruleset (can be NULL: no rule)
  * @param path    Relative path (can be NULL: no rule)
  * @param is_dir  True if path refers to a directory
- * @return The rule that excludes the path and its rung; NULL and 0 where none does
  */
 gitignore_match_t gitignore_eval(
     const gitignore_ruleset_t *ruleset,
@@ -287,18 +206,9 @@ bool gitignore_is_ignored(
 );
 
 /**
- * Does the ruleset select `path`?
- *
- * Selection, not exclusion: the last rule in the set to *reach* the path decides
- * — a rule reaches a path when it matches the path itself or any directory above
- * it. So `.ssh/` selects everything under `~/.ssh`, and a later `!.ssh/id_*.pub`
- * un-selects the public keys, whichever of the two names the deeper rung. Nothing
- * is final: a list that picks files walks no tree, so git's "a parent directory
- * cannot be re-included" — a rule about a traversal git prunes — has no subject
- * here, and every rule the user wrote keeps its say in the order they wrote it.
- *
- * `path`, `is_dir` and the ruleset's root as for gitignore_eval. Safe on NULL
- * ruleset or NULL path (returns false). Never fails.
+ * Does the ruleset select `path`? The last rule to reach it says, so `.ssh/`
+ * selects everything under `~/.ssh` and a later `!.ssh/id_*.pub` un-selects the
+ * public keys, whichever of the two names the deeper rung.
  *
  * @param ruleset Ruleset (can be NULL)
  * @param path    Relative path (can be NULL)
@@ -325,12 +235,9 @@ bool gitignore_is_selected(
  * sheds them from a path; here one is read, and a rule that matches the path
  * may miss.
  *
- * Never fails, allocates nothing.
- *
  * @param ruleset Ruleset (can be NULL: NULL)
  * @param rung    One rung, relative to the ruleset's root (can be NULL or empty: NULL)
  * @param is_dir  True if the rung refers to a directory
- * @return The deciding rule, borrowed from the set; NULL when no rule matches
  */
 const gitignore_rule_t *gitignore_ruleset_find(
     const gitignore_ruleset_t *ruleset,
@@ -364,18 +271,17 @@ const gitignore_rule_t *gitignore_ruleset_rule(
 /* -------------------------------------------------------------------- */
 
 /**
- * Refuse a pattern that is not one rule.
+ * Refuse a pattern that is not one rule, for a caller that writes the pattern
+ * itself and keeps no rule.
  *
- * What gitignore_ruleset_append_pattern asks before it keeps a rule, for a caller
- * that writes the pattern itself and asks the grammar first (cmds/ignore.c
- * ignore_post_parse, for --add and --remove). In order: a newline (a pattern is
- * one line), a line that would make no rule — a comment, in its own words and
- * with the escape that makes it a pattern; anything else as naming nothing —
- * and a rule spelled from home, a `~/` opening it past a `!`, with its anchored
- * spelling and the escape that names a directory called `~`. A refusal about
- * what the pattern says quotes it, bounded by that order to one line; one about
- * its shape quotes nothing. The caller says where the pattern came from around
- * the refusal, and repeats none of it.
+ * Refused in this order: a newline, since a pattern is one line; a line that
+ * makes no rule, a comment told the escape that makes it a pattern (`\#foo`);
+ * and a `~/` opening the pattern, past any `!`. A shell reads that as home and
+ * the grammar as a directory named `~`, so it matches nothing its writer named,
+ * quoted to keep a glob from the shell or written in a file no shell reads: the
+ * refusal offers both readings, `/x`, anchored at the top of the rules' directory,
+ * and `\~/x`. Every refusal but a newline's quotes the pattern, one line by then,
+ * and the caller says around it where the pattern came from.
  *
  * @param pattern One pattern (must not be NULL)
  * @return Error (ERR_VALIDATION), or NULL when the pattern is one rule
@@ -383,10 +289,8 @@ const gitignore_rule_t *gitignore_ruleset_rule(
 error_t gitignore_validate_pattern(const char *pattern);
 
 /**
- * Is the rule a negation (`!…`)?
- *
- * A match then un-ignores — or, for a selector, un-selects. The polarity is the
- * parser's, not the first byte's: `\!x` is a literal.
+ * Is the rule a negation? The parser's word, not the first byte's: `\!x` is a
+ * literal. False for NULL.
  *
  * @param rule The rule (can be NULL: false)
  * @return true iff the rule negates
@@ -394,11 +298,9 @@ error_t gitignore_validate_pattern(const char *pattern);
 bool gitignore_rule_negated(const gitignore_rule_t *rule);
 
 /**
- * The rule as written: the bytes gitignore_rule_span answers for its line, the
- * `!` and the anchor slash kept (`!build/`, `/.cache/`). A span, not a line: a
- * trailing space the grammar trimmed is not in it, and written back alone it
- * may name another rule. Borrowed from the arena the rule was parsed into,
- * whichever set holds the record now.
+ * The rule as written, its `!` and its anchor slash with it: the span of its
+ * line (gitignore_rule_span). It lives as long as the arena the rule was parsed
+ * into, whichever set holds the record now.
  *
  * @param rule The rule (can be NULL: NULL)
  * @return The pattern; NULL for no rule
@@ -406,10 +308,9 @@ bool gitignore_rule_negated(const gitignore_rule_t *rule);
 const char *gitignore_rule_pattern(const gitignore_rule_t *rule);
 
 /**
- * The line of the file the rule was read from, 1-based as git counts it
- * (gitignore_ruleset_append_file), kept wherever the record is copied — so a
- * composed set's rule still names its line in its own file. 0 for a rule no file
- * gave (gitignore_ruleset_append_pattern).
+ * The line the rule was read from in its own file, whatever set holds it now:
+ * from 1, comments and blanks counted, as git counts them. 0 for a pattern, or
+ * no rule.
  *
  * @param rule The rule (can be NULL: 0)
  * @return The line, or 0
@@ -426,69 +327,42 @@ size_t gitignore_rule_line(const gitignore_rule_t *rule);
 gitignore_origin_t gitignore_rule_origin(const gitignore_rule_t *rule);
 
 /**
- * How many leading bytes of `line` are the rule it makes, as written.
+ * How many leading bytes of `line` are the rule it makes, as written; 0 where
+ * it makes none.
  *
- * The grammar takes nothing off the front of a line — the `!` and the anchor
- * slash are consumed by the parse but are part of the rule the user wrote, and
- * leading whitespace is pattern content. Off the back it takes a `\r` that is
- * the line's last byte — a CRLF terminator; one with spaces behind it is inside
- * the rule, as it is to git — and then a run of trailing spaces (an escaped one,
- * `foo\ `, is kept; a tab is not a space and is kept). What is left is the rule
- * as written — the same bytes gitignore_rule_pattern answers for the rule it makes.
+ * Nothing is taken off the front: leading whitespace is pattern content. Off
+ * the back goes a `\r` that is the line's last byte, a CRLF terminator, and then
+ * the trailing spaces, but not an escaped one (`foo\ `), nor a tab. A `\r` with
+ * spaces behind it is inside the rule, as it is to git.
  *
- * So the span is the *identity* of a rule for anyone editing the file it lives
- * in: two lines name the same rule iff their spans are equal byte for byte,
- * which makes `foo` and `foo   ` one rule and `foo` and `  foo` two. Zero says
- * the line makes no rule at all — empty, a comment (`#` at column 0), a head
- * with nothing left behind it, or a directory marker with nothing to mark (`//`)
- * — and is exactly where the parse makes none; zero equals nothing, itself
- * included.
+ * The span is a rule's identity for whoever edits its file: two lines name one
+ * rule where their spans are equal, byte for byte, and 0 equals nothing. It is
+ * not a line. The span of `foo<CR><SP>` is `foo<CR>`, which read back alone is
+ * the rule `foo`: an editor compares by span, and writes the line it was given.
  *
- * The span is not a line. Read back alone, a span that ends in a `\r` — one a
- * trailing space kept inside the rule, `foo<CR><SP>` — names another rule, the
- * `\r` then its terminator. An editor compares by span and writes the line it
- * was given.
- *
- * `line` is one line: a `\n` inside it is pattern content here, where the ruleset's
- * reading of a file would have split on it. A caller holding a whole file splits
- * first; a caller holding one string it means as a single rule should put it
- * through gitignore_validate_pattern, which refuses an embedded newline and a
- * line that makes no rule, by name.
- *
- * Allocates nothing, never fails. Safe on a NULL line (0).
+ * A newline in `line` is content here. Whoever holds a file splits it first,
+ * and whoever holds one string meant as a rule asks gitignore_validate_pattern.
  *
  * @param line One line, not necessarily NUL-terminated (can be NULL: 0)
  * @param len  Bytes of `line` to read
- * @return Byte count from `line`, or 0 when the line makes no rule
  */
 size_t gitignore_rule_span(const char *line, size_t len);
 
 /**
- * The rule that names `path` and no other: anchored at the top of the rules'
- * directory, every byte the matcher reads as more than itself escaped — its
- * alphabet, asked of it (base/wildmatch.h wildmatch_literal_length) — a final
- * space escaped against the trim, and the directory marker behind it where
- * `is_dir`. `foo[1].md` is `/foo\[1].md` — a `]` with no class open is the
- * matcher's literal — and the directory `.config` is `/.config/`. The grammar
- * reads it back whole (gitignore_rule_span is its length), and it matches the
- * path at its rung and nothing else there, as its set compares letters. A caller
- * passes it as it stands to leave exactly that path out, or behind a `!` to re-open
- * exactly that rung. Readers: core/ignore.c ignore_verdict_negation, behind a
- * `!`; cmds/add.c add_refuse_unjudged, as it stands.
+ * The rule that names `path` and no other: `foo[1].md` is `/foo\[1].md`, and
+ * the directory `.config` is `/.config/`. It leaves exactly that path out as it
+ * stands, and re-opens exactly that rung behind a `!`.
  *
- * `path` is read as gitignore_eval reads one: relative to the rules' directory,
- * its leading slashes shed and a trailing one the directory hint.
+ * `path` is read as gitignore_eval reads one. A leading `#` or `!` needs no escape,
+ * the anchor standing before it.
  *
- * NULL where no line of the grammar holds it: nothing to name (the rules' own
- * directory, which no rule reaches), a newline anywhere (a rule is one line),
- * or a file's final carriage return (a line's terminator takes it; a directory's
- * marker stands behind one and keeps it). A leading `#` or `!` needs nothing:
- * the anchor stands before it, so it is never column 0.
+ * NULL where no line of the grammar holds such a rule: for the rules' own
+ * directory, which no rule reaches; for a path with a newline in it; and for a
+ * file that ends in a `\r`, which the line's terminator would take.
  *
  * @param arena  Arena the rule lives in (must not be NULL)
  * @param path   The path (must not be NULL)
  * @param is_dir True if the path names a directory
- * @return The rule, the arena's; NULL where no line holds one
  */
 const char *gitignore_literal(arena_t *arena, const char *path, bool is_dir);
 

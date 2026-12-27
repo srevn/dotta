@@ -48,7 +48,7 @@
  * `-x 'foo '` keeps the space, `-x ''` is taken and matches nothing), where a
  * pattern here is read as the line it would be in a file, and refused where that
  * line makes no rule, or opens with `~/`, which git reads as a directory named
- * `~` and its writer as home (validate_pattern; gitignore.h says why).
+ * `~` and its writer as home (gitignore_validate_pattern; gitignore.h says why).
  *
  * What git has and this file must not take, for want of a subject: per-pattern
  * base/baselen (git reads a .gitignore per directory; dotta stores one at each
@@ -65,11 +65,9 @@
  * What is this file's own, which git has no need for: the per-rule origin tag,
  * the rule as written, its line and the rung it excluded, kept for the verdict's
  * report, arena lifetime and the composition it allows (a ruleset's compiled
- * rules copied into another, their strings shared), the rule parsed and asked
- * alone, the selection program beside the exclusion one (gitignore.h has both),
- * the rule that names one path (gitignore_literal), the grammar read backwards,
- * and a rule read as its own spelling (gitignore_rule_literal), the matcher's
- * literal compare asked of a whole body.
+ * rules copied into another, their strings shared), the selection program beside
+ * the exclusion one (gitignore.h has both), and the rule that names one path
+ * (gitignore_literal), the grammar read backwards.
  *
  * Adaptations of shape only: drops macros, attributes and assignments
  * (gitignore-only, no gitattributes), drops the file-source abstraction — rules
@@ -111,11 +109,9 @@ struct gitignore_rule {
                                        * marker off, the escapes resolved */
     size_t len;                       /* strlen(body) */
     size_t prefix;                    /* its literal head (git's nowildcardlen);
-                                       * == len when nothing in it can glob, or
-                                       * where the rule is its own spelling
-                                       * (gitignore_rule_literal) */
+                                       * == len when nothing in it can glob */
     unsigned int flags;               /* GITIGNORE_FLAG_* bitmask */
-    gitignore_origin_t origin;        /* the holding ruleset's tag; 0 for a rule alone */
+    gitignore_origin_t origin;        /* the holding ruleset's tag */
     const char *pattern;              /* the rule as written, its line's span */
     size_t line;                      /* its line in the file it was read from; 0: none */
 };
@@ -265,19 +261,15 @@ static size_t rule_span(const char *line, size_t len) {
 
 /* --- Per-line parse ------------------------------------------------- */
 
-/* One line into the rule it makes. A line that makes no rule — rule_span's zero,
- * and nothing else — leaves out_rule->pattern NULL: a file skips it, and a pattern
- * never arrives as one (validate_pattern refused it). The origin and the line
- * are not the parse's: the ruleset tags the rule after it, and the file's reading
- * numbers it, so a rule alone carries neither. */
-static void parse_line(
-    arena_t *arena, const char *line, size_t line_len, gitignore_rule_t *out_rule
-) {
-    out_rule->pattern = NULL;
-
+/* The rule one line makes. A line that makes none — rule_span's zero, and nothing
+ * else — answers one with no pattern: a file skips it, and a pattern never arrives
+ * as one (gitignore_validate_pattern refused it). The origin and the line are
+ * not the parse's: the ruleset tags the rule after it, and the file's reading
+ * numbers it. */
+static gitignore_rule_t parse_line(arena_t *arena, const char *line, size_t line_len) {
     size_t span = rule_span(line, line_len);
     if (span == 0)
-        return;
+        return (gitignore_rule_t){ 0 };
 
     unsigned int flags = 0;
     const char *body = line;
@@ -330,72 +322,13 @@ static void parse_line(
     if (copy[0] == '*' && copy[1 + wildmatch_literal_length(copy + 1)] == '\0')
         flags |= GITIGNORE_FLAG_ENDSWITH;
 
-    out_rule->body = copy;
-    out_rule->len = length;
-    out_rule->prefix = wildmatch_literal_length(copy);
-    out_rule->flags = flags;
-    out_rule->origin = 0;
-    out_rule->pattern = pattern;
-    out_rule->line = 0;
-}
-
-/* --- One pattern ---------------------------------------------------- */
-
-/* One pattern — a string meant as one rule — refused unless it is one. It is
- * read as the line it would be in a file (parse_line reads it so): it must be
- * one line and make a rule. The refusals speak the pattern's noun. One about
- * what the pattern says quotes it — the check before it bounds the quote to one
- * line — and one about its shape does not. `#` is tested beside rule_span's own
- * test of it: one module, one definition of a comment.
- *
- * A rule is refused too where its writer cannot have meant it: a `~/` opening
- * the pattern, past a `!`. A shell reads that as home and the grammar as a
- * directory named `~`, so a pattern spelled from home — quoted to keep its glob
- * from the shell, or written in a file no shell reads — matches nothing its writer
- * named. The refusal's clause spells both readings: the anchor, which starts
- * the pattern at the top of the rules' own directory — `/` alone being no pattern,
- * nothing is offered for `~/` alone — and the escape. A lone `~` is a name like
- * any other. Every caller says where the pattern came from around the refusal,
- * so the refusal names no module of its own. */
-static error_t validate_pattern(const char *pattern, size_t len) {
-    if (memchr(pattern, '\n', len))
-        return error_create(ERR_VALIDATION, "A pattern is one line");
-    if (rule_span(pattern, len) == 0) {
-        if (*pattern == '#')
-            return error_create(
-                ERR_VALIDATION, "'%s' is a comment, not a pattern; '\\%s' matches it",
-                pattern, pattern
-            );
-        return error_create(ERR_VALIDATION, "'%s' names no pattern", pattern);
-    }
-
-    int bang = *pattern == '!';
-    if (pattern[bang] != '~' || pattern[bang + 1] != '/')
-        return NULL;
-
-    if (pattern[bang + 2] == '\0')
-        return error_create(
-            ERR_VALIDATION, "'%s' names a directory called '~', not home; '%.*s\\%s' "
-            "matches that directory", pattern, bang, pattern, pattern + bang
-        );
-    return error_create(
-        ERR_VALIDATION, "'%s' names a directory called '~', not home; '%.*s%s' anchors "
-        "it at the top, and '%.*s\\%s' matches that directory",
-        pattern, bang, pattern, pattern + bang + 1, bang, pattern, pattern + bang
-    );
-}
-
-/* One pattern into one rule: refused as validate_pattern refuses, and a rule
- * whenever it is not — rule_span's zero is exactly "no rule". */
-static error_t parse_rule(
-    arena_t *arena, const char *pattern, gitignore_rule_t *out
-) {
-    size_t len = strlen(pattern);
-    error_t err = validate_pattern(pattern, len);
-    if (err) return err;
-    parse_line(arena, pattern, len, out);
-
-    return NULL;
+    return (gitignore_rule_t){
+        .body = copy,
+        .len = length,
+        .prefix = wildmatch_literal_length(copy),
+        .flags = flags,
+        .pattern = pattern,
+    };
 }
 
 /* --- The match at one rung ------------------------------------------ */
@@ -469,10 +402,11 @@ static bool match_fullpath(
 }
 
 /* One rule against one rung: the directory marker against is_dir, then the pattern
- * against the whole rung (anchored) or its basename (bare). The core both readers
- * share — the ruleset's scan over every rule, and the rule asked alone. The rung's
- * length is the caller's: a walk that cuts a subject knows it as a difference,
- * and `basename` points inside `rung`, so its own length is one subtraction. */
+ * against the whole rung (anchored) or its basename (bare). The core both programs
+ * share: exclusion asks every rule of one rung (match_rung), and selection one
+ * rule of every rung (rule_reaches). The rung's length is the caller's: a walk
+ * that cuts a subject knows it as a difference, and `basename` points inside
+ * `rung`, so its own length is one subtraction. */
 static bool rule_matches(
     const gitignore_rule_t *r, const char *rung, size_t rung_len,
     const char *basename, bool is_dir
@@ -532,20 +466,6 @@ static bool rule_reaches(
 
 /* --- The subject ----------------------------------------------------- */
 
-/* One rung as a single question takes it — gitignore_rule_matches' and
- * gitignore_ruleset_find's: a leading slash is the subject's, never an anchor,
- * and is shed; a trailing one is not read, the caller saying it with is_dir.
- * Answers the rung's length, 0 for one with nothing in it, which no rule matches,
- * and where its last component begins. */
-static size_t rung_subject(const char **rung, const char **basename) {
-    while (**rung == '/')
-        (*rung)++;
-
-    *basename = path_basename(*rung);
-
-    return strlen(*rung);
-}
-
 /* A whole path as a subject — the one a walk cuts, and the one a literal names:
  * the leading slashes are the caller's spelling and are dropped, and a trailing
  * one is read as the directory hint it is — `*is_dir` is set by one, never cleared.
@@ -591,9 +511,8 @@ static size_t rungs_beneath(const char *from) {
 gitignore_ruleset_t *gitignore_ruleset_create(arena_t *arena, gitignore_case_t casing) {
     CHECK_NULL(arena);
 
-    gitignore_ruleset_t *set = arena_calloc(arena, 1, sizeof(*set));
-    set->arena = arena;
-    set->casing = casing;
+    gitignore_ruleset_t *set = arena_alloc(arena, sizeof(*set));
+    *set = (gitignore_ruleset_t){ .arena = arena, .casing = casing };
 
     return set;
 }
@@ -612,8 +531,7 @@ void gitignore_ruleset_append_file(
     for (size_t number = 1; *line; number++) {
         size_t len = strcspn(line, "\n");
 
-        gitignore_rule_t rule = { 0 };
-        parse_line(set->arena, line, len, &rule);
+        gitignore_rule_t rule = parse_line(set->arena, line, len);
         if (rule.pattern) {
             rule.line = number;
             push_rule(set, rule, origin);
@@ -639,10 +557,9 @@ error_t gitignore_ruleset_append_pattern(
     CHECK_NULL(set);
     CHECK_NULL(pattern);
 
-    gitignore_rule_t rule = { 0 };
-    error_t err = parse_rule(set->arena, pattern, &rule);
+    error_t err = gitignore_validate_pattern(pattern);
     if (err) return err;
-    push_rule(set, rule, origin);
+    push_rule(set, parse_line(set->arena, pattern, strlen(pattern)), origin);
 
     return NULL;
 }
@@ -794,13 +711,12 @@ size_t gitignore_ruleset_size(const gitignore_ruleset_t *set) {
 const gitignore_rule_t *gitignore_ruleset_find(
     const gitignore_ruleset_t *set, const char *rung, bool is_dir
 ) {
-    if (!set || !rung)
+    /* An empty rung is the rules' own directory: no rule reaches it, where a
+     * `*` would match it. */
+    if (!set || !rung || !*rung)
         return NULL;
 
-    const char *basename;
-    size_t len = rung_subject(&rung, &basename);
-
-    return len > 0 ? match_rung(set, rung, len, basename, is_dir) : NULL;
+    return match_rung(set, rung, strlen(rung), path_basename(rung), is_dir);
 }
 
 const gitignore_rule_t *gitignore_ruleset_rule(
@@ -812,44 +728,42 @@ const gitignore_rule_t *gitignore_ruleset_rule(
     return &set->rules[index];
 }
 
-/* --- The rule alone -------------------------------------------------- */
+/* --- The rule -------------------------------------------------------- */
 
 error_t gitignore_validate_pattern(const char *pattern) {
     CHECK_NULL(pattern);
 
-    return validate_pattern(pattern, strlen(pattern));
-}
+    if (strchr(pattern, '\n'))
+        return error_create(ERR_VALIDATION, "A pattern is one line");
 
-error_t gitignore_rule_parse(
-    arena_t *arena, const char *pattern, gitignore_rule_t **out
-) {
-    CHECK_NULL(arena);
-    CHECK_NULL(pattern);
-    CHECK_NULL(out);
+    /* `#` is asked beside rule_span's own test of it: one module, one definition
+     * of a comment. */
+    if (rule_span(pattern, strlen(pattern)) == 0) {
+        if (*pattern == '#')
+            return error_create(
+                ERR_VALIDATION, "'%s' is a comment, not a pattern; '\\%s' matches it",
+                pattern, pattern
+            );
+        return error_create(ERR_VALIDATION, "'%s' names no pattern", pattern);
+    }
 
-    *out = NULL;
+    /* A rule its writer cannot have meant: one spelled from home, past any `!`.
+     * The clause offers both readings, the anchor and the escape, but no anchor
+     * for `~/` alone, `/` being no pattern. A lone `~` is a name like any other. */
+    int bang = *pattern == '!';
+    if (pattern[bang] != '~' || pattern[bang + 1] != '/')
+        return NULL;
 
-    gitignore_rule_t rule = { 0 };
-    error_t err = parse_rule(arena, pattern, &rule);
-    if (err) return err;
-
-    gitignore_rule_t *copy = arena_alloc(arena, sizeof(*copy));
-    *copy = rule;
-
-    *out = copy;
-    return NULL;
-}
-
-bool gitignore_rule_matches(
-    const gitignore_rule_t *rule, const char *rung, bool is_dir
-) {
-    if (!rule || !rung)
-        return false;
-
-    const char *basename;
-    size_t len = rung_subject(&rung, &basename);
-
-    return len > 0 && rule_matches(rule, rung, len, basename, is_dir);
+    if (pattern[bang + 2] == '\0')
+        return error_create(
+            ERR_VALIDATION, "'%s' names a directory called '~', not home; '%.*s\\%s' "
+            "matches that directory", pattern, bang, pattern, pattern + bang
+        );
+    return error_create(
+        ERR_VALIDATION, "'%s' names a directory called '~', not home; '%.*s%s' anchors "
+        "it at the top, and '%.*s\\%s' matches that directory",
+        pattern, bang, pattern, pattern + bang + 1, bang, pattern, pattern + bang
+    );
 }
 
 bool gitignore_rule_negated(const gitignore_rule_t *rule) {
@@ -870,22 +784,6 @@ gitignore_origin_t gitignore_rule_origin(const gitignore_rule_t *rule) {
 
 size_t gitignore_rule_span(const char *line, size_t len) {
     return line ? rule_span(line, len) : 0;
-}
-
-gitignore_rule_t *gitignore_rule_literal(arena_t *arena, const gitignore_rule_t *rule) {
-    CHECK_NULL(arena);
-    CHECK_NULL(rule);
-
-    /* The record whole, its body one literal head: the compare the matcher makes
-     * of a rule that cannot glob (match_basename, match_fullpath), asked here
-     * of one that can. Every flag stands but the tail's shortcut, which a literal
-     * never takes. */
-    gitignore_rule_t *literal = arena_alloc(arena, sizeof(*literal));
-    *literal = *rule;
-    literal->prefix = literal->len;
-    literal->flags &= ~GITIGNORE_FLAG_ENDSWITH;
-
-    return literal;
 }
 
 /* --- The rule that names one path ------------------------------------ */

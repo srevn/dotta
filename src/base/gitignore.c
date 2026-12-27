@@ -90,13 +90,11 @@
  * is the medium it came in (gitignore.h). */
 #define PATH_STACK_BUFFER 4096
 
-/* Rule flags — module-private. ICASE is the holding set's, stamped on the rule
- * as it enters (push_rule), and never the parse's. */
+/* Rule flags — module-private, and the parse's. */
 #define GITIGNORE_FLAG_NEGATIVE  (1U << 0)
 #define GITIGNORE_FLAG_DIRECTORY (1U << 1)
 #define GITIGNORE_FLAG_FULLPATH  (1U << 2)
 #define GITIGNORE_FLAG_ENDSWITH  (1U << 3)
-#define GITIGNORE_FLAG_ICASE     (1U << 4)
 
 /* One rule. The record is copied wherever a ruleset takes it — push_rule, and
  * through it gitignore_ruleset_append_rules — and its two strings are not: they
@@ -151,9 +149,7 @@ static size_t trailing_space_length(const char *p, size_t len) {
 /* The one way a rule enters a set: the growth, the copy, the tag. The rule comes
  * by value: the caller's copy, taken before any growth runs, so the array it
  * was read from — this set's own, when a set appends itself — need not outlive
- * the push. The tag is the set's origin and the set's casing both: a copy from
- * another set is read as this one reads its rules, whatever the set it came from
- * folded. */
+ * the push. */
 static void push_rule(
     gitignore_ruleset_t *set, gitignore_rule_t rule, gitignore_origin_t origin
 ) {
@@ -162,9 +158,6 @@ static void push_rule(
     );
 
     rule.origin = origin;
-    rule.flags &= ~GITIGNORE_FLAG_ICASE;
-    if (set->casing == GITIGNORE_CASE_INSENSITIVE)
-        rule.flags |= GITIGNORE_FLAG_ICASE;
     set->rules[set->count++] = rule;
 }
 
@@ -304,11 +297,8 @@ static bool literal_equal(const char *a, const char *b, size_t n, unsigned int w
  * glob is a length and a literal compare, `*literal` a compare of the tail, and
  * only what neither answers reaches wildmatch. */
 static bool match_basename(
-    const gitignore_rule_t *r, const char *basename, size_t basename_len
+    const gitignore_rule_t *r, const char *basename, size_t basename_len, unsigned int wm
 ) {
-    /* The set's casing, stamped on the rule: one word for both compares. */
-    unsigned int wm = (r->flags & GITIGNORE_FLAG_ICASE) ? WM_CASEFOLD : 0;
-
     if (r->prefix == r->len)
         return basename_len == r->len
                && literal_equal(r->body, basename, basename_len, wm);
@@ -330,9 +320,9 @@ static bool match_basename(
  * a rule whose head runs into a doublestar would read that doublestar as standing
  * at the start of the pattern, and start spanning separators it must not. */
 static bool match_fullpath(
-    const gitignore_rule_t *r, const char *rung, size_t rung_len
+    const gitignore_rule_t *r, const char *rung, size_t rung_len, unsigned int wm
 ) {
-    unsigned int wm = WM_PATHNAME | ((r->flags & GITIGNORE_FLAG_ICASE) ? WM_CASEFOLD : 0);
+    wm |= WM_PATHNAME;
 
     if (r->prefix == 0)
         return wildmatch(r->body, rung, wm) == WM_MATCH;
@@ -347,34 +337,29 @@ static bool match_fullpath(
     return wildmatch(r->body + keep, rung + keep, wm) == WM_MATCH;
 }
 
-/* One rule against one rung: the directory marker against is_dir, then the pattern
- * against the whole rung (anchored) or its basename (bare). The rung's length
- * is the caller's: a walk that cuts a subject knows it as a difference, and
- * `basename` points inside `rung`, so its own length is one subtraction. */
-static bool rule_matches(
-    const gitignore_rule_t *r, const char *rung, size_t rung_len,
-    const char *basename, bool is_dir
-) {
-    if ((r->flags & GITIGNORE_FLAG_DIRECTORY) && !is_dir)
-        return false;
-    if (r->flags & GITIGNORE_FLAG_FULLPATH)
-        return match_fullpath(r, rung, rung_len);
-
-    return match_basename(r, basename, rung_len - (size_t) (basename - rung));
-}
-
-/* The rule that decides at one rung: the rules in reverse, the first to match
- * (last-match-wins), and no ancestor consulted — the walk is the caller's. NULL
- * when the ruleset says nothing about this rung. The rung and its basename are
- * the caller's to cut; a walk over a path knows where its separators are. */
+/* The rule that decides at one rung — git's last_matching_pattern_from_list:
+ * the rules in reverse, the first to match (last-match-wins), an anchored one
+ * against the whole rung and a bare one against its basename. No ancestor is
+ * consulted: the walk is the caller's, and it knows where the rung and its basename
+ * begin and end. NULL when the ruleset says nothing about this rung. */
 static const gitignore_rule_t *match_rung(
     const gitignore_ruleset_t *set, const char *rung, size_t rung_len,
     const char *basename, bool is_dir
 ) {
+    size_t basename_len = rung_len - (size_t) (basename - rung);
+    unsigned int wm = set->casing == GITIGNORE_CASE_INSENSITIVE ? WM_CASEFOLD : 0;
+
     for (size_t i = set->count; i > 0; --i) {
         const gitignore_rule_t *r = &set->rules[i - 1];
-        if (rule_matches(r, rung, rung_len, basename, is_dir))
+        if ((r->flags & GITIGNORE_FLAG_DIRECTORY) && !is_dir)
+            continue;
+
+        if (r->flags & GITIGNORE_FLAG_FULLPATH) {
+            if (match_fullpath(r, rung, rung_len, wm))
+                return r;
+        } else if (match_basename(r, basename, basename_len, wm)) {
             return r;
+        }
     }
 
     return NULL;

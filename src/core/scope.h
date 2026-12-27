@@ -551,16 +551,6 @@ const string_array_t *scope_profiles(const scope_t *s);
  */
 const pathspec_t *scope_paths(const scope_t *s);
 
-/* -------------------------------------------------------------------- */
-/* The build's shape                                                    */
-/* -------------------------------------------------------------------- */
-
-/** True if the line names a profile: -p, a bare name, or a profile:path. */
-bool scope_filters_profiles(const scope_t *s);
-
-/** True if the line names a path: a positional path, or a profile:path. */
-bool scope_filters_paths(const scope_t *s);
-
 /**
  * How many paths the line names: the entries of the paths named on their own,
  * then of each profile:path profile's, each spelling of one path once

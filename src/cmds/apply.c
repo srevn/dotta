@@ -3334,9 +3334,7 @@ error_t cmd_apply(const dotta_ctx_t *ctx, const cmd_apply_options_t *opts) {
      *
      *   scope_profiles — operation face (the verbose listing, hook context).
      *
-     *   scope_filters_profiles / scope_filters_paths / scope_path_count — the
-     *                    build's shape, for the verbose path count and the
-     *                    nothing-to-do exit.
+     *   scope_path_count — how many paths the line names, at verbose.
      *   the coverage   — each path argument answered alone over the managed
      *                    paths and the claims no row stands for, the profiles
      *                    its word names read beside it (scope_coverage_t).
@@ -3377,12 +3375,12 @@ error_t cmd_apply(const dotta_ctx_t *ctx, const cmd_apply_options_t *opts) {
         );
     }
 
-    if (scope_filters_paths(scope)) {
-        size_t filter_count = scope_path_count(scope);
+    const size_t path_count = scope_path_count(scope);
+    if (path_count > 0) {
         output_gap(out, OUTPUT_VERBOSE);
         output_print(
             out, OUTPUT_VERBOSE, "Path filter: %zu path%s specified\n",
-            filter_count, filter_count == 1 ? "" : "s"
+            path_count, path_count == 1 ? "" : "s"
         );
     }
 
@@ -4088,7 +4086,7 @@ error_t cmd_apply(const dotta_ctx_t *ctx, const cmd_apply_options_t *opts) {
                 /* The report above named what and why; this only has to avoid
                  * claiming the work was never there. */
                 output_summary(out, OUTPUT_NORMAL, "Nothing left to deploy");
-            } else if (scope_filters_profiles(scope) || scope_filters_paths(scope)) {
+            } else if (opts->profile_count + opts->path_count + opts->refspec_count > 0) {
                 output_summary(out, OUTPUT_NORMAL, "Nothing to deploy in scope");
             } else {
                 output_summary(out, OUTPUT_NORMAL, "Nothing to deploy");

@@ -849,7 +849,7 @@ static void diff_print_direction(
     if (listed == 0 && opts->form != DIFF_FORM_NAMES) {
         output_summary(
             out, OUTPUT_NORMAL,
-            scope_filters_profiles(scope) || scope_filters_paths(scope)
+            opts->profile_count > 0 || opts->path_count > 0
                 ? "No differences in scope"
                 : "No differences"
         );
@@ -1467,7 +1467,7 @@ static error_t diff_print_view(
     if (listed == 0 && opts->form != DIFF_FORM_NAMES) {
         output_summary(
             out, OUTPUT_NORMAL,
-            scope_filters_paths(scope)
+            opts->path_count > 0
                 ? "No differences in scope"
                 : "No differences between commit and workspace"
         );
@@ -1677,10 +1677,8 @@ static error_t diff_commit_to_workspace(
     arena_t *arena = ctx->arena;
     output_t *out = ctx->out;
 
-    /* The profiles -p names, or NULL: every enabled one — the scope's face and
-     * its shape, diff naming no profile:path */
-    const string_array_t *searched = scope_filters_profiles(scope)
-        ? scope_profiles(scope) : NULL;
+    /* The profiles -p names, or NULL: every enabled one */
+    const string_array_t *searched = opts->profile_count > 0 ? scope_profiles(scope) : NULL;
 
     error_t err = NULL;
     git_commit *commit = NULL;
@@ -1926,10 +1924,8 @@ static error_t diff_commits(
     arena_t *arena = ctx->arena;
     output_t *out = ctx->out;
 
-    /* The profiles -p names, or NULL: every enabled one — the scope's face and
-     * its shape, diff naming no profile:path */
-    const string_array_t *searched = scope_filters_profiles(scope)
-        ? scope_profiles(scope) : NULL;
+    /* The profiles -p names, or NULL: every enabled one */
+    const string_array_t *searched = opts->profile_count > 0 ? scope_profiles(scope) : NULL;
 
     error_t err = NULL;
     git_commit *commit1 = NULL;
@@ -1985,7 +1981,7 @@ static error_t diff_commits(
      * selecting each delta on its way in. */
     git_diff_options diff_opts;
     git_diff_options_init(&diff_opts, GIT_DIFF_OPTIONS_VERSION);
-    if (scope_filters_paths(scope)) {
+    if (opts->path_count > 0) {
         err = gitops_tree_walk(tree1, diff_cover_entry_cb, &selection);
         if (!err) err = gitops_tree_walk(tree2, diff_cover_entry_cb, &selection);
         if (err) goto cleanup;
@@ -2178,16 +2174,14 @@ error_t cmd_diff(const dotta_ctx_t *ctx, const cmd_diff_options_t *opts) {
      *
      *   scope_enabled  — the persistent enabled set (the CLI filter's bound, and
      *                    the order the historical arms' search asks in).
-     *   scope_profiles — the profiles that search asks: -p's where it names any
-     *                    (scope_filters_profiles), else the enabled set.
+     *   scope_profiles — the profiles that search asks, where -p names any; else
+     *                    the enabled set.
      *   the coverage   — each entry of the path filter answered alone over the
      *                    paths an arm compares, -p read beside it: a view's rows,
      *                    a range's two trees (scope_coverage_t:
      *                    diff_validate_filter, diff_commits).
      *   the predicates — what every arm compares, a row or a delta
-     *                    (scope_accepts_path, the profile asked with the path),
-     *                    and what its empty line claims (scope_filters_profiles,
-     *                    scope_filters_paths).
+     *                    (scope_accepts_path, the profile asked with the path).
      */
     scope_inputs_t scope_inputs = {
         .profiles      = opts->profiles,

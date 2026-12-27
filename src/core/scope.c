@@ -531,18 +531,6 @@ const pathspec_t *scope_paths(const scope_t *s) {
     return s->paths;
 }
 
-/* -------------------------------------------------------------------- */
-/* The build's shape                                                    */
-/* -------------------------------------------------------------------- */
-
-bool scope_filters_profiles(const scope_t *s) {
-    return s->filter.count > 0 || s->refspec_profiles.count > 0;
-}
-
-bool scope_filters_paths(const scope_t *s) {
-    return s->paths != NULL || s->refspec_profiles.count > 0;
-}
-
 size_t scope_path_count(const scope_t *s) {
     size_t count = pathspec_count(s->paths);
     for (size_t i = 0; i < s->refspec_profiles.count; i++) {

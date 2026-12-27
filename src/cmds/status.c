@@ -1807,14 +1807,15 @@ static void status_print_summary(
             }
 
             /* Where the scope reaches no path, the sentence names its subject:
-             * the filter's profiles, or the view, which holds none — whether or
-             * not the record still lists what apply lets go */
+             * the profiles -p names, the view holding paths of others, or the
+             * view, which holds none — whether or not the record still lists
+             * what apply lets go */
             if (scoped_paths > 0) {
                 string_array_pushf(
                     &clauses, "%zu path%s aligned",
                     scoped_paths, scoped_paths == 1 ? "" : "s"
                 );
-            } else if (scope_filters_profiles(scope)) {
+            } else if (active.count > 0) {
                 string_array_push(&clauses, "no paths in profile");
             } else {
                 string_array_push(&clauses, "no active paths");

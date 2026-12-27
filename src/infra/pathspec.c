@@ -62,13 +62,13 @@ static error_t pathspec_compile(
     const char *path = word->path + strspn(word->path, "!");
     const bool negated = path != word->path;
 
-    /* Three shapes name no path: `:x`, git's magic; `p:~/.x`, where the caller
-     * reads a path alone or the '!' stands ahead of the profile; and `!work`,
-     * which may have meant a profile. Each would be read as a file nobody has,
-     * and the run go on without what it was typed for. An empty path is the
-     * resolver's to refuse */
+    /* Three shapes name no path: `:x`, git's magic; `p:~/.x`, by one ':' or a
+     * run of them, where the caller reads a path alone or the '!' stands ahead
+     * of the profile; and `!work`, which may have meant a profile. Each would
+     * be read as a file nobody has, and the run go on without what it was typed
+     * for. An empty path is the resolver's to refuse */
     const char *colon = input_announces_profile(path) ? strchr(path, ':') : NULL;
-    if (colon == path || (colon && input_announces_path(colon + 1)) ||
+    if (colon == path || (colon && input_announces_path(colon + strspn(colon, ":"))) ||
         (negated && *path && !input_announces_path(path))) {
         return error_create(
             ERR_INVALID_ARG, "'%s' %s no path; a path opens with '/', '~/' or './'",

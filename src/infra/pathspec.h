@@ -48,9 +48,10 @@ typedef struct pathspec pathspec_t;
  *
  * Refused, beside a word no path is read from (input_resolve's own words):
  *   - `:!x`, `!:x`: a ':' opens it, git's own magic;
- *   - `!p:~/.x`, and `p:~/.x` where only a path is read: the ':' sets a profile
- *     apart from what announces a path (infra/input.h input_announces_profile,
- *     input_announces_path), where `Mail/a:b` and `File::Spec` are paths;
+ *   - `!p:~/.x`, and `p:~/.x` where only a path is read: the ':', or a run of
+ *     them, sets a profile apart from what announces a path (infra/input.h
+ *     input_announces_profile, input_announces_path), where `Mail/a:b` and
+ *     `File::Spec` are paths;
  *   - `!work`, `!a/b`: behind the '!' nothing announces a path, though `a/b`
  *     alone is read as one.
  *

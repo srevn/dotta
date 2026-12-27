@@ -18,7 +18,7 @@
  * git's drops it and so searches the text twice over a link — a line of links
  * costs time doubling with each, in git as well — and a chain of links is stepped
  * over as its one link, where git's recurses a frame a link and runs a long chain
- * out of stack.
+ * out of stack. And it reads one flag git's has none of, WM_LEADING_DIR.
  */
 
 #include "base/wildmatch.h"
@@ -170,8 +170,9 @@ static int dowild(const uchar *p, const uchar *text, unsigned int flags) {
                     match_slash = flags & WM_PATHNAME ? 0 : 1;
                 if (*p == '\0') {
                     /* Trailing "**" matches everything.  Trailing "*" matches
-                     * only if there are no more slash characters. */
-                    if (!match_slash) {
+                     * only if there are no more slash characters, or if the match
+                     * may end at the first of them. */
+                    if (!match_slash && !(flags & WM_LEADING_DIR)) {
                         if (strchr((char *) text, '/') != NULL)
                             return WM_ABORT_TO_STARSTAR;
                     }
@@ -328,6 +329,10 @@ static int dowild(const uchar *p, const uchar *text, unsigned int flags) {
         }
     }
 
+    /* What the text holds past a '/' lies beneath the match */
+    if ((flags & WM_LEADING_DIR) && *text == '/')
+        return WM_MATCH;
+
     return *text ? WM_NOMATCH : WM_MATCH;
 }
 
@@ -337,11 +342,24 @@ int wildmatch(const char *pattern, const char *text, unsigned int flags) {
     return res == WM_MATCH ? WM_MATCH : WM_NOMATCH;
 }
 
-/* git's simple_length (dir.c:680), reading the same table dowild reads. */
+/* git's simple_length (lib/git/dir.c), reading the same table dowild reads. */
 size_t wildmatch_literal_length(const char *pattern) {
     size_t n = 0;
     while (pattern[n] && !is_glob_special(pattern[n]))
         n++;
 
     return n;
+}
+
+bool wildmatch_globs(const char *pattern) {
+    bool globs = false;
+    for (const char *p = pattern; *p; p++) {
+        if (*p == '\\') {
+            if (*++p == '\0')
+                return false;
+        } else if (is_glob_special(*p))
+            globs = true;
+    }
+
+    return globs;
 }

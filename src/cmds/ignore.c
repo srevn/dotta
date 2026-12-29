@@ -352,6 +352,12 @@ cleanup:
  * --test -v says the subject). The path need not stand, a rule being written
  * for every machine.
  *
+ * --remove reads its word as --add does, by what stands at the path now, and so
+ * misses a line written when something else did: `/app/x`, once ~/app/x is a
+ * directory (stated). The pattern takes it out. The file is not searched for
+ * what the path may have been written as: its lines are patterns, and what a
+ * disk holds is no part of one.
+ *
  * Refused: a root, which no rule reaches, and a path no line of the grammar holds.
  *
  * @param profile Whose file the word is for; NULL for the baseline's

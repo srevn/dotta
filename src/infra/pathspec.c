@@ -59,17 +59,17 @@ static error_t pathspec_compile(
      * (lib/git/pathspec.c parse_short_magic): the second taken for a name's own
      * first byte would leave out a file nobody has, and a '!' that leaves nothing
      * out goes unsaid */
-    const char *path = word->path + strspn(word->path, "!");
-    const bool negated = path != word->path;
+    const char *typed = word->path + strspn(word->path, "!");
+    const bool negated = typed != word->path;
 
     /* Three shapes name no path: `:x`, git's magic; `p:~/.x`, by one ':' or a
      * run of them, where the caller reads a path alone or the '!' stands ahead
      * of the profile; and `!work`, which may have meant a profile. Each would
      * be read as a file nobody has, and the run go on without what it was typed
      * for. An empty path is the resolver's to refuse */
-    const char *colon = input_announces_profile(path) ? strchr(path, ':') : NULL;
-    if (colon == path || (colon && input_announces_path(colon + strspn(colon, ":"))) ||
-        (negated && *path && !input_announces_path(path))) {
+    const char *colon = input_announces_profile(typed) ? strchr(typed, ':') : NULL;
+    if (colon == typed || (colon && input_announces_path(colon + strspn(colon, ":"))) ||
+        (negated && *typed && !input_announces_path(typed))) {
         return error_create(
             ERR_INVALID_ARG, "'%s' %s no path; a path opens with '/', '~/' or './'",
             pathspec_text(arena, word), negated ? "leaves out" : "names"
@@ -77,25 +77,18 @@ static error_t pathspec_compile(
     }
 
     input_path_t arg;
-    error_t err = input_resolve(path, arena, &arg);
+    error_t err = input_resolve(typed, arena, &arg);
     if (err) return err;
-    const char *spelled = arg.key == INPUT_KEY_FILESYSTEM
-        ? arg.filesystem_path : arg.storage_path;
-    const size_t len = strlen(spelled);
 
-    /* The pattern opens at the first byte typed that the matcher reads as more
-     * than itself. It is found in the word folded by itself, which holds nothing
-     * home or the working directory put there, and counted back from the path's
-     * end: a fold takes components whole, so from that byte on the two end alike
-     * (git's prefix, lib/git/path.c normalize_path_copy_len) */
-    const char *fold = path_fold(arena, path, NULL);
-    const char *pattern = fold + wildmatch_literal_length(fold);
-    const size_t literal_len = len - strlen(pattern);
+    const char *path = arg.key == INPUT_KEY_FILESYSTEM ? arg.filesystem_path
+                                                       : arg.storage_path;
+    const char *pattern = input_pattern(typed, path, arena);
+    const size_t literal_len = (size_t) (pattern - path);
 
     /* A '/', a `.` or a `..` at its end spells a directory. With a wildcard in
      * it, the word takes what each directory it matches holds; without, that
      * end is shed, as every reading of a path sheds it */
-    const char *last = path_basename(path);
+    const char *last = path_basename(typed);
     if (wildmatch_globs(pattern) &&
         (*last == '\0' || strcmp(last, ".") == 0 || strcmp(last, "..") == 0)) {
         pattern = arena_str_format(arena, "%s/*", pattern);
@@ -103,8 +96,8 @@ static error_t pathspec_compile(
 
     *out = (pathspec_input_t){
         .key = arg.key,
-        .path = spelled,
-        .len = len,
+        .path = path,
+        .len = strlen(path),
         .literal_len = literal_len,
         .pattern = pattern,
     };

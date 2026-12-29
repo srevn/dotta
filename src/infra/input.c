@@ -236,6 +236,21 @@ error_t input_filesystem_path(const char *input, arena_t *arena, const char **ou
     return NULL;
 }
 
+const char *input_pattern(const char *input, const char *path, arena_t *arena) {
+    CHECK_NULL(input);
+    CHECK_NULL(path);
+    CHECK_NULL(arena);
+
+    /* Found in the word folded by itself, which holds nothing home or the working
+     * directory put there, and counted back from the path's end: a fold takes
+     * components whole, so from that byte on the two end alike (git's prefix,
+     * lib/git/path.c normalize_path_copy_len) */
+    const char *fold = path_fold(arena, input, NULL);
+    const char *pattern = fold + wildmatch_literal_length(fold);
+
+    return path + strlen(path) - strlen(pattern);
+}
+
 error_t input_target(const char *input, arena_t *arena, const char **out) {
     CHECK_NULL(input);
     CHECK_NULL(arena);

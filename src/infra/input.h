@@ -378,6 +378,21 @@ error_t input_resolve(const char *input, arena_t *arena, input_path_t *out);
 error_t input_filesystem_path(const char *input, arena_t *arena, const char **out);
 
 /**
+ * Where the pattern opens in the path a word was read as
+ *
+ * At the first byte typed that the matcher reads as more than itself
+ * (base/wildmatch.h wildmatch_literal_length). What home or the working directory
+ * put before the word is no pattern: `./x*` typed in a[b] opens one at its `*`.
+ *
+ * @param input The word as typed (must not be NULL or empty)
+ * @param path  The path it was read as, in either key (input_resolve,
+ *              input_filesystem_path; must not be NULL)
+ * @param arena Arena for the scratch (must not be NULL)
+ * @return The pattern, the end of `path`; "" where it holds none
+ */
+const char *input_pattern(const char *input, const char *path, arena_t *arena);
+
+/**
  * The target a typed argument binds: its spelling, held to the target's rules
  *
  * The one reading of a target for the binders that read one: the spelling

@@ -1953,28 +1953,6 @@ error_t cmd_add(const dotta_ctx_t *ctx, const cmd_add_options_t *opts) {
     err = manifest_mount_table(state, target ? &binding : NULL, ctx->arena, &mounts);
     if (err) goto cleanup;
 
-    /* The -e layer, compiled once: a pattern the grammar refuses is refused here,
-     * under the flag's name. The same rules are the builder's top layer, and
-     * the whole of what a claim meets (add_verdict). */
-    const gitignore_ruleset_t *excludes = NULL;
-    err = ignore_excludes_compile(
-        opts->exclude_patterns, opts->exclude_count, ctx->arena, &excludes
-    );
-    if (err) goto cleanup;
-
-    /* Build ignore rules once per command.
-     *
-     * Fatal on failure: if we cannot build the ignore rules, proceeding would
-     * risk tracking files the user explicitly told us to ignore (via baseline,
-     * profile, config, or CLI). Surface the error.
-     *
-     * The profile-specific ruleset (which layers the profile's own `.dottaignore`
-     * on top of the common layers) is resolved below, after the branch exists —
-     * for a brand-new profile the builder would otherwise try to load a
-     * non-existent branch (a non-error, but no point walking that code path). */
-    err = ignore_rules_create(repo, config, excludes, ctx->arena, &ignore_rules);
-    if (err) goto cleanup;
-
     /* The profile's draft, as the pre-flight above resolved it: at the branch's
      * head when it exists, over Git's empty tree and a root commit-to-be when
      * it does not. A branch that appeared or vanished since the pre-flight is
@@ -1987,19 +1965,29 @@ error_t cmd_add(const dotta_ctx_t *ctx, const cmd_add_options_t *opts) {
         : profile_draft_orphan(repo, opts->profile, &draft);
     if (err) goto cleanup;
 
-    /* Resolve the profile-specific ruleset. Safe for both paths: existing profile
-     * → loads the profile's `.dottaignore`; new profile → branch doesn't exist
-     * yet, builder treats that as "no profile layer" and the common layers still
-     * apply. */
-    err = ignore_ruleset(ignore_rules, opts->profile, &profile_rules);
-    if (err) goto cleanup;
-
     /* The profile as this command found it, under this command's table: one
      * contribution, its own, built over the base its draft opened — the sheet
      * the open read, parsed once. Every naming question below reads it, so does
      * the kind question, and so does the refusal the completed selection owes;
      * the command's arena's, as every view is. */
     err = manifest_build_profile(profile_draft_base(draft), mounts, ctx->arena, &view);
+    if (err) goto cleanup;
+
+    /* The -e layer, compiled once: a pattern the grammar refuses is refused here,
+     * under the flag's name. The same rules are the builder's top layer, and
+     * the whole of what a claim meets (add_verdict). */
+    const gitignore_ruleset_t *excludes = NULL;
+    err = ignore_excludes_compile(
+        opts->exclude_patterns, opts->exclude_count, ctx->arena, &excludes
+    );
+    if (err) goto cleanup;
+
+    /* The rules a discovery meets, every layer of them. Fatal on failure: an
+     * add that went on would track what a layer it could not read excludes. A
+     * branch not there yet is a profile with no `.dottaignore` of its own. */
+    err = ignore_rules_create(repo, config, excludes, ctx->arena, &ignore_rules);
+    if (err) goto cleanup;
+    err = ignore_ruleset(ignore_rules, opts->profile, &profile_rules);
     if (err) goto cleanup;
 
     /* Collect every path to add, expanding directories. Each listing is named

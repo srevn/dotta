@@ -17,7 +17,6 @@
 #include "base/buffer.h"
 #include "base/error.h"
 #include "base/gitignore.h"
-#include "base/heap.h"
 #include "base/output.h"
 #include "base/path.h"
 #include "cmds/completion.h"
@@ -35,29 +34,51 @@
 #include "sys/stage.h"
 
 /**
- * Does any line of content name the same rule as pattern? (zero-allocation)
+ * Do the line and the pattern name one rule?
  *
- * Rules, not text: the lines are read from where the file's begin, past a
- * byte-order mark at its head (gitignore_file_lines), each as base/gitignore
- * reads it, and two lines are one rule iff their spans are equal byte for byte —
- * so `foo` and `foo   ` are one rule while `foo` and `  foo` are two, and a
- * blank or comment line names none. `span` is the pattern's own, which the caller
- * has already asked for — never zero, since every pattern is a rule: a word's
- * by ignore_post_parse, a path's by ignore_spell. A span is the rule's identity,
- * not its line: the caller writes the pattern whole.
+ * Rules, not text: one rule is one span, byte for byte, as base/gitignore reads
+ * a line (gitignore_rule_span). `foo` and `foo   ` are one, `foo` and `  foo`
+ * two, and a blank or comment line names none. The pattern's span is never zero,
+ * since every pattern is a rule: a word's by ignore_post_parse, a path's by
+ * ignore_spell. A span is the rule's identity, not its line: whoever writes the
+ * pattern writes it whole.
+ */
+static bool ignore_same_rule(const char *line, size_t len, const char *pattern) {
+    const size_t span = gitignore_rule_span(pattern, strlen(pattern));
+
+    return gitignore_rule_span(line, len) == span && memcmp(line, pattern, span) == 0;
+}
+
+/**
+ * Does a pattern of the list name the line's rule?
+ */
+static bool ignore_names(char *const *patterns, size_t count, const char *line, size_t len) {
+    for (size_t i = 0; i < count; i++) {
+        if (ignore_same_rule(line, len, patterns[i])) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/**
+ * Does any line of content name the pattern's rule? (zero-allocation)
+ *
+ * The lines are read from where the file's begin, past a byte-order mark at its
+ * head (gitignore_file_lines).
  *
  * Presence, not standing: a line a later `!` shadows is still held, so `--add
  * foo` over `foo` and then `!foo` adds nothing, and the rule stays shadowed.
  * The file is edited as lines; what its rules decide is the verdict's question.
  */
-static bool ignore_holds(const char *content, const char *pattern, size_t span) {
+static bool ignore_holds(const char *content, const char *pattern) {
     const char *line = gitignore_file_lines(content);
 
     /* A line and its newline are one step; the last line needs no newline. */
     while (*line) {
         size_t len = strcspn(line, "\n");
-        if (gitignore_rule_span(line, len) == span &&
-            memcmp(line, pattern, span) == 0) {
+        if (ignore_same_rule(line, len, pattern)) {
             return true;
         }
 
@@ -71,32 +92,20 @@ static bool ignore_holds(const char *content, const char *pattern, size_t span) 
  * Refuse a rule named by both --add and --remove, before the file is opened.
  *
  * The edit would write it and take it back — two receipts for a file that ends
- * as it began, or differs by a separator newline alone. Compared as rules, as
- * ignore_holds compares them: `--add foo --remove 'foo   '` names one rule.
- * Every span is nonzero here, as there, and the rule is quoted as written — its
- * span, the spelling a verdict reports it under.
+ * as it began, or differs by a separator newline alone. The rule is quoted as
+ * written — its span, the spelling a verdict reports it under.
  */
 static error_t ignore_require_disjoint(
-    char **add_patterns,
-    size_t add_count,
-    char **remove_patterns,
-    size_t remove_count
+    char *const *add_patterns, size_t add_count, char *const *remove_patterns, size_t remove_count
 ) {
     for (size_t i = 0; i < add_count; i++) {
         const char *p = add_patterns[i];
-        size_t span = gitignore_rule_span(p, strlen(p));
+        if (!ignore_names(remove_patterns, remove_count, p, strlen(p))) continue;
 
-        for (size_t j = 0; j < remove_count; j++) {
-            const char *q = remove_patterns[j];
-            if (gitignore_rule_span(q, strlen(q)) == span &&
-                memcmp(p, q, span) == 0) {
-                return error_create(
-                    ERR_INVALID_ARG,
-                    "Cannot use --add and --remove on one rule: '%.*s'",
-                    (int) span, p
-                );
-            }
-        }
+        return error_create(
+            ERR_INVALID_ARG, "Cannot use --add and --remove on one rule: '%.*s'",
+            (int) gitignore_rule_span(p, strlen(p)), p
+        );
     }
 
     return NULL;
@@ -107,8 +116,7 @@ static error_t ignore_require_disjoint(
  *
  * Written as given, with its newline, so the file reads back the rule the pattern
  * was checked as. The pattern, never its span: `foo<CR><SP>` is the rule foo<CR>,
- * and its span written back alone would be the rule foo. Deduplication is by
- * rule (ignore_holds), against the file as it grows.
+ * and its span written back alone would be the rule foo.
  *
  * `file` is the file as read, or the seed — never empty, since ignore_blob_text
  * answers an empty blob as absent and ignore_modify seeds the absent one — so
@@ -117,84 +125,56 @@ static error_t ignore_require_disjoint(
  *
  * @param added The patterns appended, pushed
  */
-static void ignore_add(buffer_t *file, char **patterns, size_t count, string_array_t *added) {
-    CHECK_NULL(file);
-
+static void ignore_add(buffer_t *file, const string_array_t *patterns, string_array_t *added) {
     /* Asking ignore_holds of the file as it grows answers both the file's own
      * rules and the batch's: a pattern appended earlier is in the file. */
-    for (size_t i = 0; i < count; i++) {
-        const char *p = patterns[i];
-        size_t length = strlen(p);
-        if (ignore_holds(file->data, p, gitignore_rule_span(p, length))) {
-            continue;
-        }
+    for (size_t i = 0; i < patterns->count; i++) {
+        const char *pattern = patterns->entries[i];
+        if (ignore_holds(file->data, pattern)) continue;
 
         /* A last line without its newline gains one before a pattern follows
          * it, so no pattern joins a line of the file's. */
         if (file->data[file->size - 1] != '\n') {
             buffer_append(file, "\n", 1);
         }
-        buffer_append(file, p, length);
+        buffer_append_string(file, pattern);
         buffer_append(file, "\n", 1);
-        string_array_push(added, p);
+        string_array_push(added, pattern);
     }
 }
 
 /**
  * Take out every line naming a rule a pattern names, counting the requests by rule
  *
- * A line goes where its span equals a request's, byte for byte, as ignore_holds
- * reads them; a blank or comment line names none and stays, and so do the bytes
- * before the first line (gitignore_file_lines), which are the file's. The kept
- * lines move down over the ones taken out, in place — removal only shrinks.
- * Requests are counted by rule, as --add counts them: two that name one rule —
- * `foo` and `foo   ` — are one request, removed or missing once.
+ * A blank or comment line names none and stays, and so do the bytes before the
+ * first line (gitignore_file_lines), which are the file's: removing the first
+ * rule never removes a byte-order mark, nor makes the file's a mark the next
+ * line holds as pattern content.
  *
  * @param removed The requests a line named, pushed
  * @param missing The rest, pushed
  */
 static void ignore_remove(
-    buffer_t *file, char **patterns, size_t count, string_array_t *removed, string_array_t *missing
+    buffer_t *file, const string_array_t *patterns, string_array_t *removed, string_array_t *missing
 ) {
-    CHECK_NULL(file);
+    /* A request naming the rule of an earlier one is that request again: `foo`
+     * and `foo   ` are removed or missing once, as --add adds them once */
+    for (size_t i = 0; i < patterns->count; i++) {
+        const char *pattern = patterns->entries[i];
+        if (ignore_names(patterns->entries, i, pattern, strlen(pattern))) continue;
 
-    /* Each request's rule, its span asked once and read on every line; and whether
-     * a line named it */
-    size_t *spans = heap_calloc(count, sizeof(*spans));
-    bool *found = heap_calloc(count, sizeof(*found));
-    for (size_t i = 0; i < count; i++) {
-        spans[i] = gitignore_rule_span(patterns[i], strlen(patterns[i]));
+        string_array_push(ignore_holds(file->data, pattern) ? removed : missing, pattern);
     }
 
-    /* The lines begin where the grammar says, and the bytes before them — a
-     * byte-order mark — are the file's: the kept lines are written from where
-     * the first line begins, so removing the first rule never removes the mark,
-     * nor makes the file's a mark the next line holds as pattern content. */
+    /* The kept lines, as written, move down over the ones taken out, in place:
+     * what is written stands behind what is read, never ahead of it. A line and
+     * its newline are one step; the last line needs no newline. */
     const char *line = gitignore_file_lines(file->data);
     char *kept = file->data + (line - file->data);
-
-    /* Line by line, zero-allocation: a line and its newline are one step, and
-     * the last line needs no newline. What is kept is written behind the read,
-     * never ahead of it. */
     while (*line) {
         size_t len = strcspn(line, "\n");
         size_t step = len + (line[len] == '\n');
-        size_t span = gitignore_rule_span(line, len);
-
-        /* The first request that names this line's rule, in the order given. A
-         * blank or comment line's span is zero, which no request's is
-         * (ignore_holds). */
-        size_t i;
-        for (i = 0; i < count; i++) {
-            if (spans[i] == span && memcmp(line, patterns[i], span) == 0) {
-                break;
-            }
-        }
-
-        if (i < count) {
-            found[i] = true;
-        } else {
-            /* Not removed: kept as written (preserves original formatting) */
+        if (!ignore_names(removed->entries, removed->count, line, len)) {
             memmove(kept, line, step);
             kept += step;
         }
@@ -202,27 +182,6 @@ static void ignore_remove(
         line += step;
     }
     buffer_resize(file, (size_t) (kept - file->data));
-
-    /* Counted by rule, as --add counts: a request naming the rule of an earlier
-     * one is that request again — the walk marked the earlier — and is neither
-     * removed nor missing a second time. */
-    for (size_t i = 0; i < count; i++) {
-        size_t first;
-        for (first = 0; first < i; first++) {
-            if (spans[first] == spans[i] &&
-                memcmp(patterns[first], patterns[i], spans[i]) == 0) {
-                break;
-            }
-        }
-        if (first < i) {
-            continue;
-        }
-
-        string_array_push(found[i] ? removed : missing, patterns[i]);
-    }
-
-    free(spans);
-    free(found);
 }
 
 /**
@@ -536,10 +495,8 @@ static error_t ignore_modify(const dotta_ctx_t *ctx, const cmd_ignore_options_t 
     string_array_init(&added, ctx->arena, add_patterns.count);
     string_array_init(&removed, ctx->arena, remove_patterns.count);
     string_array_init(&missing, ctx->arena, remove_patterns.count);
-    ignore_add(&text, add_patterns.entries, add_patterns.count, &added);
-    ignore_remove(
-        &text, remove_patterns.entries, remove_patterns.count, &removed, &missing
-    );
+    ignore_add(&text, &add_patterns, &added);
+    ignore_remove(&text, &remove_patterns, &removed, &missing);
 
     /* Nothing actually changed — report why and stop. With none appended, every
      * pattern --add was given is one the file holds. */

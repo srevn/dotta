@@ -30,8 +30,8 @@ typedef struct {
     bool keep_orphans;           /* Don't remove orphaned files (opt-out from default cleanup) */
     int verbosity;               /* dotta_verbosity_t (int for ARGS_FLAG_SET) */
     bool skip_existing;          /* Leave occupied paths alone (plan filter) */
-    char **exclude_patterns;     /* Exclude patterns (glob) - read-only */
-    size_t exclude_count;        /* Number of exclude patterns */
+    char **exclude_patterns;     /* -e's words, each a pattern or a path - read-only */
+    size_t exclude_count;        /* Number of them */
 } cmd_apply_options_t;
 
 /**

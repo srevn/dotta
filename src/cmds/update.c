@@ -1999,7 +1999,8 @@ static error_t update_post_parse(
  * What can stand at the cursor, by the rule update_post_parse routes with: an
  * enabled profile while the first positional is still open and -p has not taken
  * it; at every position a path of the view (files, and directory claims as subtree
- * filters) — narrowed to what the profiles named so far win — or a filesystem path.
+ * filters) — narrowed to what the profiles named so far win — or a filesystem
+ * path; and at -e a filesystem path, once its word spells one.
  */
 static args_want_t update_complete(
     const void *ctx_v, const void *opts_v, const args_completion_t *at, FILE *out
@@ -2011,8 +2012,12 @@ static args_want_t update_complete(
         completion_profiles(ctx, out, COMPLETION_ENABLED);
         return ARGS_WANT_NONE;
     }
+    if (ARGS_VALUE_IS(at, cmd_update_options_t, exclude_patterns) &&
+        input_spells_path(at->current)) {
+        return ARGS_WANT_FILES;
+    }
     if (at->value_of != NULL) {
-        return ARGS_WANT_NONE;   /* -m, -e: free text */
+        return ARGS_WANT_NONE;   /* -m, and an -e that is a pattern: free text */
     }
 
     char *const *winners = o->profiles;

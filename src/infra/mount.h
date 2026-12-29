@@ -377,8 +377,10 @@ const mount_root_t *mount_root_above(
  * went under (cmds/add.c add_labels); the climbs' look, which spells the name a
  * place has under each of the profile's roots strictly above it, to retire every
  * derived claim the disk contradicts there (core/profiles.c profile_look_rung);
- * and add's ancestry refusal, the root a captured name's label resolves to, beneath
- * which the capture's climb goes (cmds/add.c add_refuse_ancestry).
+ * add's ancestry refusal, the root a captured name's label resolves to, beneath
+ * which the capture's climb goes (cmds/add.c add_refuse_ancestry); and the -e
+ * layer, the roots a path of it is named beneath (core/scope.c
+ * scope_resolve_excludes).
  */
 const mount_root_t *mount_root_of(
     const mount_table_t *table,

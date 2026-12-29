@@ -34,19 +34,20 @@
  * mount_resolve's join as a producer of one key (infra/mount.h, the four
  * producers), and why no caller hands a topology down to read an argument.
  *
- * Three questions stand before any reading, over the spelling alone and the
- * caller's to ask first: whether a word opens as a place does, where a verb's
- * slot holds a profile and nothing else (input_announces_place); whether a
- * positional announces a path at all, where the slot could hold either
- * (input_announces_path); and whether it sets a profile apart at its first ':'
- * (input_announces_profile). None resolves anything, and none is the resolver's
- * own reading, which is wider.
+ * Four questions stand before any reading, over the spelling alone and the caller's
+ * to ask first: whether a word opens as a place does, where a verb's slot holds
+ * a profile and nothing else (input_announces_place); whether a positional
+ * announces a path at all, where the slot could hold either (input_announces_path);
+ * whether it sets a profile apart at its first ':' (input_announces_profile);
+ * and whether a word spells a path, where the slot holds a rule
+ * (input_spells_path). None resolves anything, and none is the resolver's own
+ * reading, which is wider.
  *
  * A positional of the refspec family, `[profile:]<path>[@commit]`, is read once,
  * here, before any key is read from its path (input_refspec): its commit is the
  * lexer's to find (base/refspec.h refspec_commit), and the ':' that sets its
- * profile apart is the second question's, which only a layer that knows what a
- * path looks like can answer — so a path holding a ':' keeps it in every verb.
+ * profile apart is input_announces_profile's, which only a layer that knows what
+ * a path looks like can answer — so a path holding a ':' keeps it in every verb.
  */
 
 #ifndef DOTTA_INPUT_H
@@ -167,6 +168,21 @@ bool input_announces_path(const char *input);
  *         or none
  */
 bool input_announces_profile(const char *input);
+
+/**
+ * Does a word typed where a rule is read spell a path of this machine: `/x`,
+ * `~/x`, `./x`, `../x`?
+ *
+ * `/x` is a rule's spelling too, the one anchored at the top, and which was meant
+ * is the caller's to tell. The others open with a component no rule holds. A
+ * dotfile's name and a lone `~` are a rule's (base/gitignore.h) and spell no
+ * path here, where input_announces_place reads a place in each. Nor does `app/x`,
+ * a rule read from the directory a profile deploys under: completed from the
+ * files here, it would name none of them.
+ *
+ * @param word The word, past its '!' (may be NULL, which spells none)
+ */
+bool input_spells_path(const char *word);
 
 /**
  * The refspec a positional spells, `[profile:]<path>[@commit]`
@@ -363,6 +379,8 @@ error_t input_resolve(const char *input, arena_t *arena, input_path_t *out);
  *   - add's argument grammar (cmds/add.c add_spell) and `ignore --test`'s
  *     filesystem arm (cmds/ignore.c): both dispatched on the storage shape
  *     themselves, and both read a bare name as a path where the resolver will not.
+ *   - an -e's word that spells a path (core/scope.c scope_spell_exclude): the
+ *     slot holds a rule, and a rule names no label, so `home/x` is none here.
  *   - the binders' targets, through input_target — the two --target flags and
  *     the target the editor's save reads — and the root the completion offers
  *     beneath (cmds/completion.c): a target names a directory on this machine

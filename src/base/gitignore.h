@@ -366,4 +366,23 @@ size_t gitignore_rule_span(const char *line, size_t len);
  */
 const char *gitignore_literal(arena_t *arena, const char *path, bool is_dir);
 
+/**
+ * The rule that names `path` where its last bytes are a pattern: every byte ahead
+ * of it the path's own, as in gitignore_literal, which is this with no pattern.
+ *
+ * A pattern as long as the path is all of it, and so is a longer one, which opened
+ * in what the path was cut from.
+ *
+ * @param pattern The pattern the path ends in; "" where it holds none (must not
+ *                be NULL)
+ * @param is_dir  True if the rule names a directory alone
+ * @return The rule, the arena's; NULL where no line of the grammar holds it
+ */
+const char *gitignore_path_rule(
+    arena_t *arena,
+    const char *path,
+    const char *pattern,
+    bool is_dir
+);
+
 #endif /* DOTTA_GITIGNORE_H */

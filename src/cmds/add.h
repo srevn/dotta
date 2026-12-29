@@ -25,8 +25,8 @@ typedef struct {
     size_t path_count;       /* Number of paths */
     const char *target;      /* Target (optional, for custom/ storage) */
     const char *message;     /* Commit message (optional) */
-    char **exclude_patterns; /* Exclude patterns (glob) - read-only */
-    size_t exclude_count;    /* Number of exclude patterns */
+    char **exclude_patterns; /* -e's words, each a pattern or a path - read-only */
+    size_t exclude_count;    /* Number of them */
     bool force;              /* Re-capture what the profile holds, from disk */
     bool dry_run;            /* Preview without writing */
     int verbosity;           /* dotta_verbosity_t (int for ARGS_FLAG_SET) */

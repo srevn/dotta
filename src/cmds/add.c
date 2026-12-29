@@ -26,6 +26,7 @@
 #include "core/manifest.h"
 #include "core/policy.h"
 #include "core/profiles.h"
+#include "core/scope.h"
 #include "core/state.h"
 #include "core/workspace.h"
 #include "infra/commit.h"
@@ -1973,12 +1974,12 @@ error_t cmd_add(const dotta_ctx_t *ctx, const cmd_add_options_t *opts) {
     err = manifest_build_profile(profile_draft_base(draft), mounts, ctx->arena, &view);
     if (err) goto cleanup;
 
-    /* The -e layer, compiled once: a pattern the grammar refuses is refused here,
-     * under the flag's name. The same rules are the builder's top layer, and
-     * the whole of what a claim meets (add_verdict). */
+    /* The -e layer, compiled once: the builder's top layer, and the whole of
+     * what a claim meets (add_verdict). A path typed under the flag's own spelling
+     * of the target is named there as an argument is read there (add_spell). */
     const gitignore_ruleset_t *excludes = NULL;
-    err = ignore_excludes_compile(
-        opts->exclude_patterns, opts->exclude_count, ctx->arena, &excludes
+    err = scope_resolve_excludes(
+        opts->exclude_patterns, opts->exclude_count, view, flag, ctx->arena, &excludes
     );
     if (err) goto cleanup;
 
@@ -2887,8 +2888,9 @@ static error_t add_post_parse(
  * What can stand at the cursor, read off the buckets add_post_parse routes: a
  * local profile in the profile slot — the first positional, unless -p took it —
  * then filesystem paths, listed under the binding the command reads them under
- * when --target re-roots them. At --target, the target the profile's row holds,
- * then directories. A new profile's name is typed, not offered.
+ * when --target re-roots them, and at -e too, once its word spells one. At
+ * --target, the target the profile's row holds, then directories. A new profile's
+ * name is typed, not offered.
  */
 static args_want_t add_complete(
     const void *ctx_v, const void *opts_v, const args_completion_t *at, FILE *out
@@ -2914,8 +2916,13 @@ static args_want_t add_complete(
         if (bound) fprintf(out, "%s\tSaved target\n", bound);
         return ARGS_WANT_DIRS;
     }
+    if (ARGS_VALUE_IS(at, cmd_add_options_t, exclude_patterns) &&
+        input_spells_path(at->current)) {
+        return completion_paths_under(ctx, out, profile, o->target, at->current)
+            ? ARGS_WANT_NONE : ARGS_WANT_FILES;
+    }
     if (at->value_of != NULL) {
-        return ARGS_WANT_NONE;   /* -m, -e: free text */
+        return ARGS_WANT_NONE;   /* -m, and an -e that is a pattern: free text */
     }
 
     if (profile == NULL) {

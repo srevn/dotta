@@ -196,11 +196,10 @@ typedef struct {
  * Each pattern is one rule (gitignore_ruleset_append_pattern), tagged
  * IGNORE_ORIGIN_CLI. One the grammar refuses is refused under "Invalid --exclude
  * pattern", in the grammar's words, before the command acts — so a bad -e reads
- * the same on add, apply and update. Its readers: scope_build, whose -e layer
- * apply and update ask alone (scope_excludes says how), and add, which hands
- * the layer to ignore_rules_create as the builder's top layer.
+ * the same on add, apply and update. Reader: core/scope.c scope_resolve_excludes,
+ * which spells the line's words as the patterns they are.
  *
- * @param patterns The -e arguments (may be NULL when count is 0)
+ * @param patterns The patterns -e's words are (may be NULL when count is 0)
  * @param count    Number of patterns
  * @param arena    Arena the rules are compiled into (must not be NULL); it must
  *                 outlive every ruleset composed from the layer
@@ -253,7 +252,8 @@ error_t ignore_excludes_compile(
  *
  * @param repo      Repository (must not be NULL)
  * @param config    Configuration (may be NULL)
- * @param cli_rules The CLI layer (ignore_excludes_compile); NULL when no -e
+ * @param cli_rules The CLI layer (core/scope.h scope_resolve_excludes); NULL
+ *                  when no -e
  * @param arena     Borrowed allocator for builder-owned data (must not be NULL)
  * @param out       Output handle (must not be NULL)
  * @return Error or NULL on success

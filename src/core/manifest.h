@@ -584,9 +584,10 @@ const git_oid *manifest_head(const manifest_t *manifest, const char *profile);
  * include/runtime.h); a filesystem argument to `ignore --test`, and add's receipt's
  * labels, its let-go and its ancestry refusal (cmds/add.c add_labels,
  * add_write_record, add_refuse_ancestry), each of which builds a view of its
- * own and reads the table back from it rather than beside it. Show and list build
- * one too and ask it nothing: their arm asks the view its set and the claim an
- * argument names, by key alone (core/scope.h scope_resolve_claim).
+ * own and reads the table back from it rather than beside it; and the roots an
+ * -e's path is named beneath (core/scope.c scope_resolve_excludes). Show and
+ * list build one too and ask it nothing: their arm asks the view its set and
+ * the claim an argument names, by key alone (core/scope.h scope_resolve_claim).
  *
  * Pure value return — no allocation, no error path.
  *
@@ -981,10 +982,11 @@ const manifest_row_t *manifest_blob_above(
  * caller that holds no workspace.
  *
  * Readers: cmds/add.c add_refuse_ancestry (dotta's own link above a capture,
- * which a row of the view beneath it makes the node its landing replaces); and
- * revert's search, whether a profile holds anything beneath where the argument
- * stands in it, manifest_lookup asked at the place itself (cmds/revert.c
- * revert_select_profile). A reader not on this list is a bug.
+ * which a row of the view beneath it makes the node its landing replaces); revert's
+ * search, whether a profile holds anything beneath where the argument stands in
+ * it, manifest_lookup asked at the place itself (cmds/revert.c
+ * revert_select_profile); and core/scope.c scope_stands, the same two asked of
+ * a path a line leaves out. A reader not on this list is a bug.
  *
  * @param manifest Manifest (NULL answers false)
  * @param path Directory to ask about, as a key spells one (NULL answers false)

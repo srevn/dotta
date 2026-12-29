@@ -22,6 +22,7 @@
 #include "base/error.h"
 #include "base/path.h"
 #include "base/refspec.h"
+#include "base/string.h"
 #include "base/wildmatch.h"
 #include "infra/label.h"
 #include "infra/mount.h"
@@ -54,6 +55,12 @@ bool input_announces_profile(const char *input) {
      * passes every one: the separator, with no name before it */
     return !(input_announces_place(input) || input[0] == '!' || label_prefixes(input) ||
            wildmatch_literal_length(input) < (size_t) (colon - input));
+}
+
+bool input_spells_path(const char *word) {
+    return word && (word[0] == '/' || str_starts_with(word, "~/") ||
+           str_starts_with(word, "./") || str_equal(word, ".") ||
+           str_starts_with(word, "../") || str_equal(word, ".."));
 }
 
 error_t input_refspec(const char *input, arena_t *arena, input_refspec_t *out) {

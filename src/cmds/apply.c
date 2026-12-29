@@ -4514,17 +4514,18 @@ static error_t apply_post_parse(void *opts_v, arena_t *arena, const args_command
 }
 
 /**
- * What can stand at the cursor: for --conflicts, a side; else an enabled profile
- * or a path of the view (files, and directory claims as subtree filters), in
- * any order, as apply_classify routes them — the view narrowed to what the profiles
- * named on their own win, by -p or bare, the filter the run will apply but for
- * a profile at a commit, which only apply_post_parse reads as one named on its
- * own and so narrows nothing here — or a filesystem path. An `@` in the token
- * being typed completes its commit part where the word before it names a profile,
- * as apply_classify reads that word, a path's `@` being its own
- * (completion_commits_at); a ':' being typed that sets a profile apart, with
- * its name before it or none, every profile's files and directory claims as
- * `profile:path` (completion_refspecs, completion_directories).
+ * What can stand at the cursor: for --conflicts, a side; for -e, a filesystem
+ * path once its word spells one; else an enabled profile or a path of the view
+ * (files, and directory claims as subtree filters), in any order, as apply_classify
+ * routes them — the view narrowed to what the profiles named on their own win,
+ * by -p or bare, the filter the run will apply but for a profile at a commit,
+ * which only apply_post_parse reads as one named on its own and so narrows nothing
+ * here — or a filesystem path. An `@` in the token being typed completes its
+ * commit part where the word before it names a profile, as apply_classify reads
+ * that word, a path's `@` being its own (completion_commits_at); a ':' being
+ * typed that sets a profile apart, with its name before it or none, every profile's
+ * files and directory claims as `profile:path` (completion_refspecs,
+ * completion_directories).
  */
 static args_want_t apply_complete(
     const void *ctx_v, const void *opts_v, const args_completion_t *at, FILE *out
@@ -4541,8 +4542,12 @@ static args_want_t apply_complete(
         fputs("theirs\tKeep Git's side where both changed\n", out);
         return ARGS_WANT_NONE;
     }
+    if (ARGS_VALUE_IS(at, cmd_apply_options_t, exclude_patterns) &&
+        input_spells_path(at->current)) {
+        return ARGS_WANT_FILES;
+    }
     if (at->value_of != NULL) {
-        return ARGS_WANT_NONE;   /* -e: a pattern */
+        return ARGS_WANT_NONE;   /* An -e that is a pattern: free text */
     }
 
     /* A commit rides the word that names its profile: the word before the `@`

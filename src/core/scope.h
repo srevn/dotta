@@ -34,10 +34,12 @@
 
 #include "infra/input.h"
 
-/* The view's, the table's, the filter's, the profile's and the state's full APIs
- * live in core/manifest.h, infra/mount.h, infra/pathspec.h, core/profiles.h and
- * core/state.h: this header names their types and stays free of those dependencies.
- * C11 §6.7p3 permits typedef-name redeclaration. */
+/* The rules', the view's, the table's, the filter's, the profile's and the state's
+ * full APIs live in base/gitignore.h, core/manifest.h, infra/mount.h,
+ * infra/pathspec.h, core/profiles.h and core/state.h: this header names their
+ * types and stays free of those dependencies. C11 §6.7p3 permits typedef-name
+ * redeclaration. */
+typedef struct gitignore_ruleset gitignore_ruleset_t;
 typedef struct manifest manifest_t;
 typedef struct mount_table mount_table_t;
 typedef struct pathspec pathspec_t;
@@ -72,8 +74,7 @@ typedef struct scope_inputs {
  * Refused, in this order: a profile:path that names no file or no profile
  * (infra/input.h input_refspec); a profile not in the enabled set, whichever
  * word names it, a '!' behind it or not; a word no path is read from
- * (infra/pathspec.h pathspec_create); an -e pattern the grammar refuses
- * (core/ignore.h ignore_excludes_compile).
+ * (infra/pathspec.h pathspec_create); a word of -e's (scope_resolve_excludes).
  *
  * @param repo   Repository: a profile the line names that is not enabled is asked
  *               of it, to tell a disabled profile from none here (must not be NULL)
@@ -197,7 +198,7 @@ bool scope_negates(
  * directory can be re-included (base/gitignore.h). The escape is git's own idiom:
  * name the contents rather than the directory — `build/` with a star after the
  * slash — and the `!` beneath it stands, because a pattern that matches no
- * directory builds no barrier. One flag, one compile (ignore_excludes_compile),
+ * directory builds no barrier. One flag, one layer (scope_resolve_excludes),
  * one program — exclusion, as add's walk reads it — and two roles. Here the rules
  * are asked alone, of paths the command already holds, which `.dottaignore` has
  * no say over: a `!` answers only the -e rules before it. On `add`, whose walk
@@ -279,6 +280,52 @@ error_t scope_resolve_profiles(
     size_t count,
     arena_t *arena,
     string_array_t *out
+);
+
+/**
+ * The -e layer a line makes over a view: each word spelled as the patterns it
+ * is, and those compiled (core/ignore.h ignore_excludes_compile)
+ *
+ * A word is the pattern it would be in a .dottaignore, unless it spells a path
+ * (infra/input.h input_spells_path). A path is left out by the rule that names
+ * it beneath each root it lies under, '/', home and every target of the view's,
+ * and so by whichever name a profile holds it. A rule says no root (core/ignore.h,
+ * "The subject"), so what another root holds by that tail goes with it: `-e ~/.ssh`
+ * names a target's own .ssh as well (stated); and it reaches nothing of a root
+ * beneath the path, `-e /srv` over a target at /srv/jail (stated). `/x` is that
+ * path where something stands at /x. Where nothing does it is the anchored rule
+ * it spells, unless home or a target holds it and no target has an x of its own.
+ *
+ * Behind a '!' a path is one rule, the nearest root's, and `/x` the rule as typed.
+ * It misses a profile that holds the path by another root's name (stated): add's
+ * refusal offers the rule that does not (cmds/add.c add_refuse_excluded).
+ *
+ * Refused: a path left out that stands nowhere, neither in the view nor on this
+ * disk, unless it holds a wildcard, which finds nothing unsaid; a root, which
+ * no rule reaches; what the grammar refuses.
+ *
+ * Readers: scope_build, over the run's view; cmds/add.c cmd_add, over its
+ * profile's.
+ *
+ * @param words  The -e arguments (may be NULL when count is 0)
+ * @param count  How many
+ * @param view   The view, whose profiles' roots name a path and whose rows say it
+ *               stands (must not be NULL)
+ * @param target --target as the line spells it, which the view's table may hold
+ *               by another string (cmds/add.c cmd_add); NULL where the line gives
+ *               none
+ * @param arena  Arena the layer lives in, which must outlive every ruleset composed
+ *               from it (must not be NULL)
+ * @param out    The layer; NULL when count is 0 (must not be NULL)
+ * @return Error or NULL on success
+ */
+error_t scope_resolve_excludes(
+    char *const *words,
+    size_t count,
+    const manifest_t *view,
+    const char *target,
+    arena_t *arena,
+    const gitignore_ruleset_t **out
 );
 
 /**

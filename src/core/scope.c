@@ -4,23 +4,27 @@
 
 #include "core/scope.h"
 
+#include <string.h>
+
 #include "base/arena.h"
 #include "base/array.h"
 #include "base/error.h"
 #include "base/gitignore.h"
+#include "base/path.h"
 #include "core/ignore.h"
 #include "core/manifest.h"
 #include "core/profiles.h"
 #include "core/state.h"
 #include "infra/input.h"
 #include "infra/label.h"
+#include "infra/mount.h"
 #include "infra/pathspec.h"
+#include "sys/filesystem.h"
 #include "sys/gitops.h"
 #include "sys/revision.h"
 
-/* The excludes are the -e layer core/ignore compiles (ignore_excludes_compile):
- * the rules add's builder takes as its top layer, asked alone here
- * (scope_excludes) */
+/* The excludes are the -e layer (scope_resolve_excludes): the rules add's builder
+ * takes as its top layer, asked alone here (scope_excludes) */
 struct scope {
     const pathspec_t *filter;              /* What the line's words take of the enabled set */
     const gitignore_ruleset_t *excludes;   /* What -e withholds from that; NULL where the line gives none */
@@ -44,6 +48,151 @@ static error_t scope_require_profile(
     error_t err = profile_require(repo, name);
     if (err) return err;
     return error_create(ERR_INVALID_ARG, "Profile '%s' is not enabled", name);
+}
+
+/* Does something stand at the path: a row of the view at it or beneath it, or
+ * anything on this disk? What cannot be looked at is not known to be gone */
+static bool scope_stands(const manifest_t *view, const char *filesystem_path) {
+    return manifest_lookup(view, filesystem_path) ||
+           manifest_active_beneath(view, filesystem_path) ||
+           fs_lstat_occupant(filesystem_path, NULL) != FS_OCCUPANT_NONE;
+}
+
+/* The refusal a path the line leaves out earns where it stands nowhere, or NULL:
+ * it was mistyped, and the run would do to the path meant what the line was typed
+ * to spare it */
+static error_t scope_require_path(const manifest_t *view, const char *filesystem_path) {
+    if (scope_stands(view, filesystem_path)) return NULL;
+
+    return error_create(
+        ERR_NOT_FOUND, "Path not found: %s, which the line leaves out", filesystem_path
+    );
+}
+
+/* Is `/x` the anchored rule it spells, and no path of this machine? What stands
+ * at /x is that path. Where nothing does, a rule was meant if no root but '/'
+ * holds it, the two being one string, or if another root has an x of its own, a
+ * target's: a root is no such x, since no rule reaches one. `nearest` is what
+ * lies past the deepest root in `path` */
+static bool scope_anchored(
+    const manifest_t *view, const string_array_t *roots, const char *path,
+    const char *nearest, arena_t *arena
+) {
+    if (*nearest && scope_stands(view, path)) return false;
+    if (nearest == path + 1) return true;
+
+    for (size_t i = 0; i < roots->count; i++) {
+        const char *own = path_join(arena, roots->entries[i], path);
+        if (!string_array_contains(roots, own) && scope_stands(view, own)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/* The patterns one word of -e is, pushed: the word as typed, or for a path the
+ * rule that names it beneath each root it lies under, any of which a profile
+ * may hold it by */
+static error_t scope_spell_exclude(
+    const manifest_t *view, const string_array_t *roots, const char *word,
+    string_array_t *patterns
+) {
+    arena_t *arena = patterns->arena;
+    const char *bang = *word == '!' ? "!" : "";
+    const char *body = word + strlen(bang);
+
+    /* A name or a pattern; and an absolute word behind a '!', where no shell
+     * makes one of `~/x` */
+    if (!input_spells_path(body) || (*bang && *body == '/')) {
+        string_array_push(patterns, word);
+        return NULL;
+    }
+
+    const char *path = NULL;
+    error_t err = input_filesystem_path(body, arena, &path);
+    if (err) return err;
+
+    /* What lies past the deepest root, "" where the path is one itself. '/' holds
+     * every path, and of two tails the deeper root's starts further in (base/path.h
+     * path_under) */
+    const char *nearest = path;
+    for (size_t i = 0; i < roots->count; i++) {
+        const char *root = roots->entries[i];
+        const char *tail = path_under(path, root, strlen(root));
+        if (tail && tail > nearest) nearest = tail;
+    }
+
+    if (*body == '/' && scope_anchored(view, roots, path, nearest, arena)) {
+        string_array_push(patterns, word);
+        return NULL;
+    }
+    if (!*nearest) {
+        return error_create(
+            ERR_INVALID_ARG, "'%s' is a root, and no pattern names one", path
+        );
+    }
+
+    /* A wildcard in a path that stands is a byte of its name, and a pattern where
+     * nothing does. Of the words that hold none, one that lets a path in is asked
+     * nothing: a slip there leaves it closed */
+    const char *pattern = input_pattern(body, path, arena);
+    if (*pattern && scope_stands(view, path)) pattern = "";
+    if (!*pattern && !*bang) {
+        err = scope_require_path(view, path);
+        if (err) return err;
+    }
+
+    /* An exception is the nearest root's rule alone: one more leaves out more,
+     * and behind a '!' lets in what the line did not name */
+    for (size_t i = 0; i < roots->count; i++) {
+        const char *root = roots->entries[i];
+        const char *tail = path_beneath(path, root, strlen(root));
+        if (!tail || (*bang && tail != nearest)) continue;
+
+        /* A '/' at its end asks a pattern for directories alone, and a path for
+         * nothing: a shell ends a link that leads to a directory with one, and
+         * a profile holds the link as a file */
+        const char *rule = gitignore_path_rule(
+            arena, tail, pattern, *pattern && !*path_basename(body)
+        );
+        if (!rule) return error_create(ERR_INVALID_ARG, "No pattern names '%s'", path);
+        string_array_pushf(patterns, "%s%s", bang, rule);
+    }
+
+    return NULL;
+}
+
+error_t scope_resolve_excludes(
+    char *const *words, size_t count, const manifest_t *view, const char *target,
+    arena_t *arena, const gitignore_ruleset_t **out
+) {
+    CHECK_NULL(view);
+    CHECK_NULL(arena);
+    CHECK_NULL(out);
+
+    /* Where a rule is read from, whichever profile of the view's it is asked of
+     * (core/ignore.h, "The subject") */
+    const mount_table_t *mounts = manifest_mounts(view);
+    const string_array_t *profiles = manifest_profiles(view);
+    string_array_t roots;
+    string_array_init(&roots, arena, profiles->count + 3);
+    string_array_push(&roots, mount_root_of(mounts, NULL, LABEL_ROOT)->filesystem_path);
+    string_array_push(&roots, mount_root_of(mounts, NULL, LABEL_HOME)->filesystem_path);
+    for (size_t i = 0; i < profiles->count; i++) {
+        const mount_root_t *bound = mount_root_of(mounts, profiles->entries[i], LABEL_CUSTOM);
+        if (bound) string_array_push(&roots, bound->filesystem_path);
+    }
+    if (target) string_array_push(&roots, target);
+
+    string_array_t patterns;
+    string_array_init(&patterns, arena, count);
+    for (size_t i = 0; i < count; i++) {
+        error_t err = scope_spell_exclude(view, &roots, words[i], &patterns);
+        if (err) return err;
+    }
+
+    return ignore_excludes_compile(patterns.entries, patterns.count, arena, out);
 }
 
 error_t scope_build(
@@ -93,11 +242,10 @@ error_t scope_build(
     error_t err = pathspec_create(words, count, arena, &filter);
     if (err) return err;
 
-    /* 5. What -e withholds from that: a pattern the grammar refuses refuses the
-     *    scope, under the flag's name */
+    /* 5. What -e withholds from that */
     const gitignore_ruleset_t *excludes = NULL;
-    err = ignore_excludes_compile(
-        in->exclude_patterns, in->exclude_count, arena, &excludes
+    err = scope_resolve_excludes(
+        in->exclude_patterns, in->exclude_count, view, NULL, arena, &excludes
     );
     if (err) return err;
 

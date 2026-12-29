@@ -556,11 +556,16 @@ size_t gitignore_rule_span(const char *line, size_t len) {
 /* --- The rule that names one path ------------------------------------ */
 
 const char *gitignore_literal(arena_t *arena, const char *path, bool is_dir) {
+    return gitignore_path_rule(arena, path, "", is_dir);
+}
+
+const char *gitignore_path_rule(
+    arena_t *arena, const char *path, const char *pattern, bool is_dir
+) {
     CHECK_NULL(arena);
     CHECK_NULL(path);
+    CHECK_NULL(pattern);
 
-    /* What no line of the grammar holds. A directory's final `\r` one does: the
-     * marker stands behind it. */
     size_t len = path_subject(&path, &is_dir);
 
     /* What no line of the grammar holds: nothing, which no rule reaches; a newline,
@@ -578,10 +583,11 @@ const char *gitignore_literal(arena_t *arena, const char *path, bool is_dir) {
     char *at = rule;
     *at++ = '/';
 
-    /* Each byte the matcher reads as more than itself behind a `\`, the runs
-     * between as they stand: the alphabet is asked of the matcher, never restated.
-     * A run may go on past the subject, into a hint's slashes. */
-    const char *end = path + len;
+    /* Up to the pattern, each byte the matcher reads as more than itself behind
+     * a `\`, the runs between as they stand: the alphabet is asked of the matcher,
+     * never restated. A run may go on past the subject, into a hint's slashes. */
+    const size_t pattern_len = strlen(pattern);
+    const char *end = path + (pattern_len < len ? len - pattern_len : 0);
     for (const char *p = path; p < end;) {
         size_t run = wildmatch_literal_length(p);
         if (run > (size_t) (end - p))
@@ -595,9 +601,14 @@ const char *gitignore_literal(arena_t *arena, const char *path, bool is_dir) {
         }
     }
 
-    /* A final space the grammar trims (rule_span) is kept by its escape. A space
-     * is never the matcher's, so the last byte written is the path's own. */
-    if (at[-1] == ' ') {
+    /* The pattern as it stands */
+    const size_t rest = (size_t) (path + len - end);
+    memcpy(at, end, rest);
+    at += rest;
+
+    /* A final space the grammar trims (rule_span) is kept by its escape, where
+     * it is the path's own: the matcher reads no space as more than itself. */
+    if (rest == 0 && at[-1] == ' ') {
         at[-1] = '\\';
         *at++ = ' ';
     }

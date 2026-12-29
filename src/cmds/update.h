@@ -28,8 +28,8 @@ typedef struct {
     char **profiles;                /* Specific profiles (NULL = use state/config) */
     size_t profile_count;           /* Number of profiles */
     const char *message;            /* Custom commit message */
-    char **exclude_patterns;        /* Exclude patterns (glob) - read-only */
-    size_t exclude_count;           /* Number of exclude patterns */
+    char **exclude_patterns;        /* -e's words, each a pattern or a path - read-only */
+    size_t exclude_count;           /* Number of them */
     bool force;                     /* Keep disk's wherever an edit stands */
     bool dry_run;                   /* Don't commit, just show changes */
     int verbosity;                  /* dotta_verbosity_t (int for ARGS_FLAG_SET) */

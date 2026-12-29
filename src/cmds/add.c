@@ -1336,6 +1336,37 @@ static const char *add_labels(const add_walk_t *walk) {
 }
 
 /**
+ * The phrase that says which arguments the profile already holds, a sentence's
+ * subject with its verb: one by its path, several by how many
+ *
+ * @param arena The arena the phrase is made in
+ * @param already_held The arguments that came to nothing (one at least)
+ */
+static const char *add_held_phrase(arena_t *arena, const string_array_t *already_held) {
+    if (already_held->count > 1) {
+        return arena_str_format(arena, "%zu paths are", already_held->count);
+    }
+
+    char shown[PATH_MAX];
+    output_format_path(already_held->entries[0], identity()->home, shown, sizeof(shown));
+    return arena_str_format(arena, "'%s' is", shown);
+}
+
+/**
+ * Say which arguments the profile already holds: a note, in the block its caller
+ * opens
+ */
+static void add_print_held(const add_walk_t *walk, const string_array_t *already_held) {
+    if (already_held->count == 0) return;
+
+    output_info(
+        walk->ctx->out, OUTPUT_NORMAL, "Note: %s already in profile '%s'; --force "
+        "re-captures %s from disk", add_held_phrase(walk->ctx->arena, already_held),
+        walk->profile, already_held->count == 1 ? "it" : "them"
+    );
+}
+
+/**
  * Say what the add would do: the run's lines in the future tense
  *
  * Every line is the decision's — the walk's lists, the names they were listed
@@ -1987,6 +2018,11 @@ error_t cmd_add(const dotta_ctx_t *ctx, const cmd_add_options_t *opts) {
     ptr_array_init(&walk.files, ctx->arena, 0);
     ptr_array_init(&walk.directories, ctx->arena, 0);
 
+    /* The arguments that come to nothing, each by its path. The command's, and
+     * not the walk's: no frame of it reads them */
+    string_array_t already_held;
+    string_array_init(&already_held, ctx->arena, 0);
+
     /* Process each input path. Two parsing heads — a storage shape and a filesystem
      * shape — and one ladder beneath them: what stands at the path, this command's
      * own listing, the name, the rules, the claim the profile holds at the path,
@@ -2146,7 +2182,7 @@ error_t cmd_add(const dotta_ctx_t *ctx, const cmd_add_options_t *opts) {
             continue;                       /* the same claim, twice */
         }
 
-        /* Before this argument's own listing, so the verbose line below counts
+        /* Before this argument's own listing, so what it came to, below, counts
          * the directory it names along with what lies beneath it. */
         size_t files_before = walk.files.count;
         size_t dirs_before = walk.directories.count;
@@ -2285,7 +2321,14 @@ error_t cmd_add(const dotta_ctx_t *ctx, const cmd_add_options_t *opts) {
                 err = error_wrap(err, "Cannot add '%s'", path);
                 goto cleanup;
             }
+        }
 
+        /* What the argument came to: nothing, where the profile holds it and
+         * the walk took nothing beneath it (add_list) */
+        if (walk.files.count == files_before && walk.directories.count == dirs_before) {
+            string_array_push(&already_held, filesystem_path);
+            output_info(out, OUTPUT_VERBOSE, "Already held: %s", filesystem_path);
+        } else if (kind == PATH_KIND_DIRECTORY) {
             char counts[64];
             output_format_kinds(
                 walk.files.count - files_before, walk.directories.count - dirs_before,
@@ -2305,11 +2348,16 @@ error_t cmd_add(const dotta_ctx_t *ctx, const cmd_add_options_t *opts) {
     /* Nothing new: every path the arguments reach is a claim the profile already
      * holds, left as it stands (add_list), so nothing is decided, captured,
      * committed or recorded — a preview and a run end here alike, in one line.
-     * Neither hook fires: they bracket an add that takes something, and this
+     * One argument at least is named: none settles the first one's path before
+     * it. Neither hook fires: they bracket an add that takes something, and this
      * one takes nothing; the dispatcher's rollback ends a transaction nothing
      * wrote in. */
     if (walk.files.count == 0 && walk.directories.count == 0) {
-        output_summary(out, OUTPUT_NORMAL, "Nothing new to add to profile '%s'", opts->profile);
+        output_summary(
+            out, OUTPUT_NORMAL, "Nothing new to add to profile '%s': %s already in it; "
+            "--force re-captures %s from disk", opts->profile,
+            add_held_phrase(ctx->arena, &already_held), already_held.count == 1 ? "it" : "them"
+        );
         goto cleanup;                                    /* err is NULL */
     }
 
@@ -2380,7 +2428,11 @@ error_t cmd_add(const dotta_ctx_t *ctx, const cmd_add_options_t *opts) {
      * — and a copy of its sheet, whose admitted claims are dropped unsaved with
      * it. A preview says what the run would do, and its pre-add hook is told it
      * is a dry run; the post-add hook is the run's. */
-    if (opts->dry_run) add_print_preview(&walk, opts->target, profile_exists);
+    if (opts->dry_run) {
+        add_print_preview(&walk, opts->target, profile_exists);
+        output_gap(out, OUTPUT_NORMAL);
+        add_print_held(&walk, &already_held);
+    }
 
     /* The pre-add hook, over the decided add: every refusal above and the
      * nothing-exit fired none — a refusal that has already run the user's hook
@@ -2704,20 +2756,19 @@ error_t cmd_add(const dotta_ctx_t *ctx, const cmd_add_options_t *opts) {
         output_success(out, OUTPUT_NORMAL, "Updated target for %s", opts->profile);
     }
 
-    /* The record phase's own screen, a block of its own below the ✓ lines the
-     * add earned: its failure, in the store's own words, or what became of the
-     * captures the view gives no row of their own. The fate is the error — the
-     * receipt carries no field for it — and it renders here with the notes, not
-     * at the call. A refused phase leaves every path's record what it was: the
-     * first refused statement ended the pass and the rollback took the rest.
-     * Each arm asks the block's boundary, so where neither runs — a profile no
-     * row holds, its phase landed — the ✓ lines are the report's last. */
+    /* The notes, a block of their own below the ✓ lines the add earned: what of
+     * the line the profile already held, then the record phase's word — its
+     * failure, in the store's own words, or what became of the captures the view
+     * gives no row of their own. The fate is the error — the receipt carries no
+     * field for it — and it renders here with the notes, not at the call. A refused
+     * phase leaves every path's record what it was: the first refused statement
+     * ended the pass and the rollback took the rest. Where none has a word, the
+     * ✓ lines are the report's last. */
+    output_gap(out, OUTPUT_NORMAL);
+    add_print_held(&walk, &already_held);
     if (record_err) {
-        output_gap(out, OUTPUT_NORMAL);
         output_warning(out, OUTPUT_NORMAL, "%s", error_line(record_err));
     } else if (state_enabled(state, opts->profile)) {
-        output_gap(out, OUTPUT_NORMAL);
-
         /* Each cause named by the count that checked it (add_receipt_t): another
          * claim standing over a capture is an override — another profile's at
          * its path, claims beneath it, or a blob above it, the profile's own

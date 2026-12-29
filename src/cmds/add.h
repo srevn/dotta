@@ -42,10 +42,12 @@ typedef struct {
  *
  * Captures onto the profile's branch what is new to it, and commits once: a path
  * the profile already holds — a file, a directory it tracks — is left as it stands,
- * its bytes, its claim and its record, unless --force re-captures it from disk.
- * Creates the profile branch if it doesn't exist; an add that finds nothing new
- * ends at its selection, and a --force re-capture of what the profile already
- * holds commits nothing; each says so.
+ * its bytes, its claim and its record, unless --force re-captures it from disk:
+ * no other flag reaches it, --encrypt among them. An argument that comes to nothing
+ * so is said, with the flag that takes it; a held path met by a walk is not,
+ * nor one named again after that walk. Creates the profile branch if it doesn't
+ * exist; an add that finds nothing new ends at its selection, and a --force
+ * re-capture of what the profile already holds commits nothing; each says so.
  *
  * What the walk lists: every regular file and symlink it finds, and every directory
  * it enters. A special file — a FIFO, a socket, a device — is no entry a profile

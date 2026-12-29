@@ -74,7 +74,9 @@ typedef struct scope_inputs {
  * Refused, in this order: a profile:path that names no file or no profile
  * (infra/input.h input_refspec); a profile not in the enabled set, whichever
  * word names it, a '!' behind it or not; a word no path is read from
- * (infra/pathspec.h pathspec_create); a word of -e's (scope_resolve_excludes).
+ * (infra/pathspec.h pathspec_create); a path a '!' leaves out, written out as
+ * on disk, that stands neither in the view nor on this disk; a word of -e's
+ * (scope_resolve_excludes).
  *
  * @param repo   Repository: a profile the line names that is not enabled is asked
  *               of it, to tell a disabled profile from none here (must not be NULL)

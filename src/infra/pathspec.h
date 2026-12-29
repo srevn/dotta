@@ -135,6 +135,16 @@ bool pathspec_negates(
 const string_array_t *pathspec_paths(const pathspec_t *spec);
 
 /**
+ * The filesystem paths a '!' leaves out, each as it was read, where pathspec_paths
+ * lends its words as typed
+ *
+ * Those written out alone: a pattern may find nothing, and a word under a label
+ * is a profile's name for a path. The filter cannot say whether one stands; a
+ * reader with the view and the disk in hand can (core/scope.c scope_build).
+ */
+const string_array_t *pathspec_negated_paths(const pathspec_t *spec);
+
+/**
  * A word that names a path, and that none of the paths handed in has answered
  *
  * With a holder, the path is there and the line asks other profiles for it: a

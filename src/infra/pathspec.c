@@ -35,9 +35,10 @@ typedef struct {
 } pathspec_inputs_t;
 
 struct pathspec {
-    pathspec_inputs_t named;     /* What names a path: the words that do, then what the line takes whole */
-    pathspec_inputs_t negated;   /* What leaves one out */
-    string_array_t paths;        /* The words that name a path, as typed: paths.entries[i] was read into named.entries[i] */
+    pathspec_inputs_t named;      /* What names a path: the words that do, then what the line takes whole */
+    pathspec_inputs_t negated;    /* What leaves one out */
+    string_array_t paths;         /* The words that name a path, as typed: paths.entries[i] was read into named.entries[i] */
+    string_array_t negated_paths; /* What a '!' leaves out that is written out as on disk, as read */
 };
 
 /* --- Compile ---------------------------------------------------------- */
@@ -57,8 +58,7 @@ static error_t pathspec_compile(
 ) {
     /* The path, past its '!'. A run of them is one, as git reads it
      * (lib/git/pathspec.c parse_short_magic): the second taken for a name's own
-     * first byte would leave out a file nobody has, and a '!' that leaves nothing
-     * out goes unsaid */
+     * first byte would leave out a file nobody has */
     const char *typed = word->path + strspn(word->path, "!");
     const bool negated = typed != word->path;
 
@@ -137,8 +137,10 @@ error_t pathspec_create(
         .entries = arena_calloc(arena, count, sizeof(*negated.entries))
     };
     string_array_t paths;
+    string_array_t negated_paths;
     string_array_t apart;    /* The profiles a `p:!x` speaks of */
     string_array_init(&paths, arena, count);
+    string_array_init(&negated_paths, arena, count);
     string_array_init(&apart, arena, count);
     size_t narrowing = 0;    /* The paths named on their own, each in `profiles` alone */
 
@@ -153,6 +155,9 @@ error_t pathspec_create(
         if (word->path[0] == '!') {
             negated.entries[negated.count++] = input;
             if (word->profile) string_array_push(&apart, word->profile);
+            if (input.key == INPUT_KEY_FILESYSTEM && !*input.pattern) {
+                string_array_push(&negated_paths, input.path);
+            }
         } else {
             named.entries[named.count++] = input;
             string_array_push(&paths, pathspec_text(arena, word));
@@ -171,7 +176,9 @@ error_t pathspec_create(
     }
 
     pathspec_t *spec = arena_alloc(arena, sizeof(*spec));
-    *spec = (pathspec_t){ .named = named, .negated = negated, .paths = paths };
+    *spec = (pathspec_t){
+        .named = named, .negated = negated, .paths = paths, .negated_paths = negated_paths,
+    };
     *out = spec;
     return NULL;
 }
@@ -287,6 +294,10 @@ bool pathspec_matches_profile(const pathspec_t *spec, const char *profile) {
 
 const string_array_t *pathspec_paths(const pathspec_t *spec) {
     return &spec->paths;
+}
+
+const string_array_t *pathspec_negated_paths(const pathspec_t *spec) {
+    return &spec->negated_paths;
 }
 
 pathspec_coverage_t pathspec_coverage(const pathspec_t *spec, arena_t *arena) {

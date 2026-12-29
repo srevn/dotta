@@ -237,10 +237,17 @@ error_t scope_build(
         if (err) return err;
     }
 
-    /* 4. What they take of the set, one filter */
+    /* 4. What they take of the set, one filter. A path a '!' leaves out stands
+     *    somewhere, as one behind -e does */
     pathspec_t *filter = NULL;
     error_t err = pathspec_create(words, count, arena, &filter);
     if (err) return err;
+
+    const string_array_t *negated = pathspec_negated_paths(filter);
+    for (size_t i = 0; i < negated->count; i++) {
+        err = scope_require_path(view, negated->entries[i]);
+        if (err) return err;
+    }
 
     /* 5. What -e withholds from that */
     const gitignore_ruleset_t *excludes = NULL;

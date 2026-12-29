@@ -230,8 +230,7 @@ static void ignore_remove(
  * profile's on its branch.
  *
  * Captures everything that differs between the two so ignore_edit and ignore_modify
- * stay ref-agnostic. Constructed on the stack in cmd_ignore; the profile's refname
- * lives in that frame too, its layer's words in the command arena.
+ * stay ref-agnostic (ignore_resolve).
  */
 typedef struct {
     const char *refname;        /* BASELINE_REF or the profile's branch ref */
@@ -240,24 +239,76 @@ typedef struct {
 } dottaignore_t;
 
 /**
+ * The .dottaignore the line names, whose ref stands: a profile's, or the baseline's
+ * where it names none
+ *
+ * The stage an edit opens refuses a ref that is not there as well, in the ref's
+ * own words. The refusals here are the user's, with the way to bring it back.
+ *
+ * @param profile The profile named, or NULL
+ * @param out     The file, its strings the command arena's or static
+ */
+static error_t ignore_resolve(const dotta_ctx_t *ctx, const char *profile, dottaignore_t *out) {
+    git_repository *repo = ctx->run.repo;
+
+    if (profile) {
+        error_t err = profile_require(repo, profile);
+        if (err) return err;
+
+        char *refname = arena_alloc(ctx->arena, DOTTA_REFNAME_MAX);
+        err = gitops_branch_refname(refname, DOTTA_REFNAME_MAX, profile);
+        if (err) return err;
+
+        *out = (dottaignore_t){
+            .refname = refname,
+            .layer = arena_str_format(ctx->arena, "profile '%s'", profile),
+            .seed = ignore_profile_template(),
+        };
+    } else {
+        /* Seeded by `dotta init` and `dotta clone`; absent only by hand, and
+         * init is what puts it back — on a repository that stands, which no fact
+         * implies, so the clause says so. */
+        bool seeded = false;
+        error_t err = gitops_reference_exists(repo, BASELINE_REF, &seeded);
+        if (err) return err;
+        if (!seeded) {
+            return error_create(
+                ERR_NOT_FOUND, "No baseline .dottaignore: '%s' does not exist; dotta "
+                "init seeds it with the default patterns", BASELINE_REF
+            );
+        }
+
+        *out = (dottaignore_t){
+            .refname = BASELINE_REF,
+            .layer = "baseline",
+            .seed = ignore_baseline_defaults(),
+        };
+    }
+
+    return NULL;
+}
+
+/**
  * Edit a .dottaignore via external editor.
  *
- * Called with dottaignore->refname already verified to exist (cmd_ignore hoists
- * that check). Opens the ref's stage, hands the bytes its tree holds to the user's
- * editor, commits the edit on that stage, and says whether a commit was made.
+ * Opens the ref's stage, hands the bytes its tree holds to the user's editor,
+ * commits the edit on that stage, and says whether a commit was made.
  *
  * The bytes, not the text (ignore_blob_read): a human reads the file here, so a
  * .dottaignore every other reader refuses — one holding a NUL — opens as it stands,
  * to be mended. The write refuses what those readers would, and an edit the stage
  * refuses is kept, named in the refusal.
  */
-static error_t ignore_edit(
-    git_repository *repo,
-    const dottaignore_t *dottaignore,
-    output_t *out
-) {
-    CHECK_NULL(repo);
-    CHECK_NULL(dottaignore);
+static error_t ignore_edit(const dotta_ctx_t *ctx, const cmd_ignore_options_t *opts) {
+    CHECK_NULL(ctx);
+    CHECK_NULL(opts);
+
+    git_repository *repo = ctx->run.repo;
+    output_t *out = ctx->out;
+
+    dottaignore_t dottaignore;
+    error_t err = ignore_resolve(ctx, opts->profile, &dottaignore);
+    if (err) return err;
 
     /* The ref's stage, opened before the editor: the read the session decides
      * from is its tree, so a commit another writer makes to the ref while the
@@ -265,26 +316,25 @@ static error_t ignore_edit(
      * being written over (sys/stage.h stage_commit), and the edit is kept in
      * the file the refusal names */
     stage_t *stage = NULL;
-    error_t err = stage_open(repo, dottaignore->refname, &stage);
+    err = stage_open(repo, dottaignore.refname, &stage);
     if (err) return err;
 
     buffer_t file = BUFFER_INIT;
     char *kept = NULL;
-    char *commit_msg = NULL;
 
     /* The file's bytes, or its seed where it has none: what the editor opens
      * on, and one buffer from here to the write. */
-    err = ignore_blob_read(repo, stage_tree(stage), dottaignore->refname, &file);
+    err = ignore_blob_read(repo, stage_tree(stage), dottaignore.refname, &file);
     if (err) goto cleanup;
     if (file.size == 0) {
-        buffer_append_string(&file, dottaignore->seed);
+        buffer_append_string(&file, dottaignore.seed);
     }
 
     /* The user's editor, in a file of the edit's own that stands after it
      * (sys/editor.h editor_edit) */
     err = editor_edit("dotta-ignore", &file, &kept);
     if (err) {
-        err = error_wrap(err, "Failed to edit %s .dottaignore", dottaignore->layer);
+        err = error_wrap(err, "Failed to edit %s .dottaignore", dottaignore.layer);
         goto cleanup;
     }
 
@@ -292,12 +342,12 @@ static error_t ignore_edit(
      * leaves: one equal to the ref's commits nothing — the editor closed on the
      * bytes the branch holds — and the receipt says which. An edit that leaves
      * a NUL is refused before it is staged, changed or not. */
-    commit_msg = heap_str_format("Update %s .dottaignore", dottaignore->layer);
     git_oid commit = GIT_OID_SHA1_ZERO;
     err = ignore_blob_write(stage, file.data, file.size);
     if (!err) {
         err = stage_commit(
-            stage, commit_msg, commit_action_word(COMMIT_ACTION_IGNORE), &commit
+            stage, arena_str_format(ctx->arena, "Update %s .dottaignore", dottaignore.layer),
+            commit_action_word(COMMIT_ACTION_IGNORE), &commit
         );
     }
 
@@ -307,7 +357,7 @@ static error_t ignore_edit(
     if (err) {
         err = error_wrap(
             err, "Failed to update %s .dottaignore; the edit is kept in '%s'",
-            dottaignore->layer, kept
+            dottaignore.layer, kept
         );
         goto cleanup;
     }
@@ -315,17 +365,16 @@ static error_t ignore_edit(
 
     if (!git_oid_is_zero(&commit)) {
         output_success(
-            out, OUTPUT_NORMAL, "Updated %s .dottaignore", dottaignore->layer
+            out, OUTPUT_NORMAL, "Updated %s .dottaignore", dottaignore.layer
         );
     } else {
         output_summary(
-            out, OUTPUT_NORMAL, "No changes to %s .dottaignore", dottaignore->layer
+            out, OUTPUT_NORMAL, "No changes to %s .dottaignore", dottaignore.layer
         );
     }
 
 cleanup:
     free(kept);
-    free(commit_msg);
     buffer_deinit(&file);
     stage_free(stage);
     return err;
@@ -415,23 +464,42 @@ static error_t ignore_spell(
 /**
  * Add / remove patterns in a .dottaignore non-interactively.
  *
- * Called with dottaignore->refname already verified to exist. Opens the ref's
- * stage and loads the text its tree holds (ignore_blob_text) into one buffer,
- * which --add and --remove each change in place, each answering the patterns it
- * changed it by, and commits it on that stage where either answers one: a line
- * appended grows the file and a line taken out shrinks it, so the stage is asked
- * nothing the two have not said. Every receipt names its patterns, since a word
- * that spelled a path is written as another (ignore_spell).
+ * Opens the ref's stage and loads the text its tree holds (ignore_blob_text)
+ * into one buffer, which --add and --remove each change in place, each answering
+ * the patterns it changed it by, and commits it on that stage where either answers
+ * one: a line appended grows the file and a line taken out shrinks it, so the
+ * stage is asked nothing the two have not said. Every receipt names its patterns,
+ * since a word that spelled a path is written as another (ignore_spell).
  */
-static error_t ignore_modify(
-    git_repository *repo,
-    const dottaignore_t *dottaignore,
-    const string_array_t *add_patterns,
-    const string_array_t *remove_patterns,
-    output_t *out
-) {
-    CHECK_NULL(repo);
-    CHECK_NULL(dottaignore);
+static error_t ignore_modify(const dotta_ctx_t *ctx, const cmd_ignore_options_t *opts) {
+    CHECK_NULL(ctx);
+    CHECK_NULL(opts);
+
+    git_repository *repo = ctx->run.repo;
+    output_t *out = ctx->out;
+
+    dottaignore_t dottaignore;
+    error_t err = ignore_resolve(ctx, opts->profile, &dottaignore);
+    if (err) return err;
+
+    /* Each word as the pattern it is in the file (ignore_spell), then the parse's
+     * question once more, of the patterns: `--add ~/x --remove /x` name one rule */
+    string_array_t add_patterns, remove_patterns;
+    string_array_init(&add_patterns, ctx->arena, opts->add_count);
+    string_array_init(&remove_patterns, ctx->arena, opts->remove_count);
+    for (size_t i = 0; i < opts->add_count; i++) {
+        err = ignore_spell(ctx, opts->profile, opts->add_patterns[i], &add_patterns);
+        if (err) return err;
+    }
+    for (size_t i = 0; i < opts->remove_count; i++) {
+        err = ignore_spell(ctx, opts->profile, opts->remove_patterns[i], &remove_patterns);
+        if (err) return err;
+    }
+    err = ignore_require_disjoint(
+        add_patterns.entries, add_patterns.count,
+        remove_patterns.entries, remove_patterns.count
+    );
+    if (err) return err;
 
     /* The ref's stage, opened before the read: the patterns are matched against
      * the tree the commit lands on, and a commit another writer makes to the
@@ -439,22 +507,21 @@ static error_t ignore_modify(
      * user typed is lost to a refusal — the patterns are the command line, run
      * again. */
     stage_t *stage = NULL;
-    error_t err = stage_open(repo, dottaignore->refname, &stage);
+    err = stage_open(repo, dottaignore.refname, &stage);
     if (err) return err;
 
     buffer_t text = BUFFER_INIT;
-    char *commit_msg = NULL;
 
-    err = ignore_blob_text(repo, stage_tree(stage), dottaignore->refname, &text);
+    err = ignore_blob_text(repo, stage_tree(stage), dottaignore.refname, &text);
     if (err) goto cleanup;
 
     /* Nothing to work with: no existing file and no adds to seed one. Wording
      * uses "%s .dottaignore" so it composes naturally for both layers: "No baseline
      * .dottaignore exists" / "No profile 'foo' .dottaignore exists". */
-    if (text.size == 0 && add_patterns->count == 0) {
+    if (text.size == 0 && add_patterns.count == 0) {
         output_summary(
             out, OUTPUT_NORMAL, "No %s .dottaignore exists",
-            dottaignore->layer
+            dottaignore.layer
         );
         goto cleanup;
     }
@@ -462,57 +529,57 @@ static error_t ignore_modify(
     /* The file, or its seed where it has none — as the editor opens it — so the
      * adds have a file to land in. */
     if (text.size == 0) {
-        buffer_append_string(&text, dottaignore->seed);
+        buffer_append_string(&text, dottaignore.seed);
     }
 
-    arena_t *arena = add_patterns->arena;
     string_array_t added, removed, missing;
-    string_array_init(&added, arena, add_patterns->count);
-    string_array_init(&removed, arena, remove_patterns->count);
-    string_array_init(&missing, arena, remove_patterns->count);
-    ignore_add(&text, add_patterns->entries, add_patterns->count, &added);
+    string_array_init(&added, ctx->arena, add_patterns.count);
+    string_array_init(&removed, ctx->arena, remove_patterns.count);
+    string_array_init(&missing, ctx->arena, remove_patterns.count);
+    ignore_add(&text, add_patterns.entries, add_patterns.count, &added);
     ignore_remove(
-        &text, remove_patterns->entries, remove_patterns->count, &removed, &missing
+        &text, remove_patterns.entries, remove_patterns.count, &removed, &missing
     );
 
     /* Nothing actually changed — report why and stop. With none appended, every
      * pattern --add was given is one the file holds. */
     if (added.count == 0 && removed.count == 0) {
-        if (add_patterns->count > 0 && remove_patterns->count > 0) {
+        if (add_patterns.count > 0 && remove_patterns.count > 0) {
             output_summary(
                 out, OUTPUT_NORMAL,
                 "No changes: all patterns already exist or not found: '%s', '%s'",
-                string_array_join(arena, add_patterns, "', '"),
-                string_array_join(arena, &missing, "', '")
+                string_array_join(ctx->arena, &add_patterns, "', '"),
+                string_array_join(ctx->arena, &missing, "', '")
             );
-        } else if (add_patterns->count > 0) {
+        } else if (add_patterns.count > 0) {
             output_summary(
                 out, OUTPUT_NORMAL, "No changes: all patterns already exist: '%s'",
-                string_array_join(arena, add_patterns, "', '")
+                string_array_join(ctx->arena, &add_patterns, "', '")
             );
         } else {
             output_summary(
                 out, OUTPUT_NORMAL, "No changes: patterns not found: '%s'",
-                string_array_join(arena, &missing, "', '")
+                string_array_join(ctx->arena, &missing, "', '")
             );
         }
         goto cleanup;
     }
 
+    const char *commit_msg = NULL;
     if (added.count > 0 && removed.count > 0) {
-        commit_msg = heap_str_format(
-            "Update %s .dottaignore (added %zu, removed %zu patterns)",
-            dottaignore->layer, added.count, removed.count
+        commit_msg = arena_str_format(
+            ctx->arena, "Update %s .dottaignore (added %zu, removed %zu patterns)",
+            dottaignore.layer, added.count, removed.count
         );
     } else if (added.count > 0) {
-        commit_msg = heap_str_format(
-            "Add %zu pattern%s to %s .dottaignore",
-            added.count, added.count == 1 ? "" : "s", dottaignore->layer
+        commit_msg = arena_str_format(
+            ctx->arena, "Add %zu pattern%s to %s .dottaignore",
+            added.count, added.count == 1 ? "" : "s", dottaignore.layer
         );
     } else {
-        commit_msg = heap_str_format(
-            "Remove %zu pattern%s from %s .dottaignore",
-            removed.count, removed.count == 1 ? "" : "s", dottaignore->layer
+        commit_msg = arena_str_format(
+            ctx->arena, "Remove %zu pattern%s from %s .dottaignore",
+            removed.count, removed.count == 1 ? "" : "s", dottaignore.layer
         );
     }
 
@@ -521,22 +588,22 @@ static error_t ignore_modify(
         stage, commit_msg, commit_action_word(COMMIT_ACTION_IGNORE), NULL
     );
     if (err) {
-        err = error_wrap(err, "Failed to update %s .dottaignore", dottaignore->layer);
+        err = error_wrap(err, "Failed to update %s .dottaignore", dottaignore.layer);
         goto cleanup;
     }
 
     if (added.count > 0) {
         output_success(
             out, OUTPUT_NORMAL, "Added %zu pattern%s to %s .dottaignore: '%s'",
-            added.count, added.count == 1 ? "" : "s", dottaignore->layer,
-            string_array_join(arena, &added, "', '")
+            added.count, added.count == 1 ? "" : "s", dottaignore.layer,
+            string_array_join(ctx->arena, &added, "', '")
         );
     }
     if (removed.count > 0) {
         output_success(
             out, OUTPUT_NORMAL, "Removed %zu pattern%s from %s .dottaignore: '%s'",
-            removed.count, removed.count == 1 ? "" : "s", dottaignore->layer,
-            string_array_join(arena, &removed, "', '")
+            removed.count, removed.count == 1 ? "" : "s", dottaignore.layer,
+            string_array_join(ctx->arena, &removed, "', '")
         );
     }
     if (missing.count > 0) {
@@ -544,12 +611,11 @@ static error_t ignore_modify(
             out, OUTPUT_NORMAL,
             "%zu pattern%s not found (already removed or never added): '%s'",
             missing.count, missing.count == 1 ? "" : "s",
-            string_array_join(arena, &missing, "', '")
+            string_array_join(ctx->arena, &missing, "', '")
         );
     }
 
 cleanup:
-    free(commit_msg);
     buffer_deinit(&text);
     stage_free(stage);
     return err;
@@ -935,96 +1001,21 @@ error_t cmd_ignore(const dotta_ctx_t *ctx, const cmd_ignore_options_t *opts) {
     CHECK_NULL(ctx);
     CHECK_NULL(opts);
 
-    git_repository *repo = ctx->run.repo;
-    output_t *out = ctx->out;
-
-    /* The two modes that change no .dottaignore: the compiled defaults, printed
-     * — a discoverability aid, the safety patterns read without grepping the
-     * source or cloning the repo — and the ladder's verdict, which walks every
-     * enabled profile by itself. */
     switch (opts->mode) {
+        case IGNORE_MODE_EDIT:   return ignore_edit(ctx, opts);
+        case IGNORE_MODE_MODIFY: return ignore_modify(ctx, opts);
+        case IGNORE_MODE_TEST:   return ignore_test(ctx, opts);
+
         case IGNORE_MODE_DEFAULTS: {
+            /* A discoverability aid: the safety patterns read without grepping
+             * the source or cloning the repo */
             const char *defaults = ignore_baseline_defaults();
-            output_write(out, OUTPUT_NORMAL, OUTPUT_COLOR_RESET, defaults, strlen(defaults));
+            output_write(ctx->out, OUTPUT_NORMAL, OUTPUT_COLOR_RESET, defaults, strlen(defaults));
             return NULL;
         }
-
-        case IGNORE_MODE_TEST:
-            return ignore_test(ctx, opts);
-
-        case IGNORE_MODE_EDIT:
-        case IGNORE_MODE_MODIFY:
-            break;
     }
 
-    /* The .dottaignore edit and modify change: the file's home, its layer on
-     * the screen, and what an editor opens on when the file is not there yet.
-     * Each arm establishes its home before naming it — the profile named must
-     * be here, the baseline's ref must stand — so edit and modify start on a
-     * ref that exists. The stage each opens would refuse a ref that is not there
-     * as well, in the ref's own words; these say it in the user's, with the way
-     * to bring it back. The profile's refname lives in this frame, its layer's
-     * words in the command arena. */
-    char refname[DOTTA_REFNAME_MAX];
-    dottaignore_t dottaignore;
-    if (opts->profile) {
-        error_t err = profile_require(repo, opts->profile);
-        if (err) return err;
-
-        err = gitops_branch_refname(refname, sizeof(refname), opts->profile);
-        if (err) return err;
-        dottaignore = (dottaignore_t){
-            .refname = refname,
-            .layer = arena_str_format(ctx->arena, "profile '%s'", opts->profile),
-            .seed = ignore_profile_template(),
-        };
-    } else {
-        /* Seeded by `dotta init` and `dotta clone`; absent only by hand, and
-         * init is what puts it back — on a repository that stands, which no fact
-         * implies, so the clause says so. */
-        bool seeded = false;
-        error_t err = gitops_reference_exists(repo, BASELINE_REF, &seeded);
-        if (err) return err;
-        if (!seeded) {
-            return error_create(
-                ERR_NOT_FOUND, "No baseline .dottaignore: '%s' does not exist; dotta "
-                "init seeds it with the default patterns", BASELINE_REF
-            );
-        }
-        dottaignore = (dottaignore_t){
-            .refname = BASELINE_REF,
-            .layer = "baseline",
-            .seed = ignore_baseline_defaults(),
-        };
-    }
-
-    if (opts->mode == IGNORE_MODE_EDIT) {
-        return ignore_edit(repo, &dottaignore, out);
-    }
-
-    /* The edit by rule: each word as the pattern it is in the file (ignore_spell),
-     * then the parse's question once more, of the patterns: `--add ~/x --remove
-     * /x` name one rule */
-    string_array_t add_patterns, remove_patterns;
-    string_array_init(&add_patterns, ctx->arena, opts->add_count);
-    string_array_init(&remove_patterns, ctx->arena, opts->remove_count);
-    for (size_t i = 0; i < opts->add_count; i++) {
-        error_t err = ignore_spell(ctx, opts->profile, opts->add_patterns[i], &add_patterns);
-        if (err) return err;
-    }
-    for (size_t i = 0; i < opts->remove_count; i++) {
-        error_t err = ignore_spell(
-            ctx, opts->profile, opts->remove_patterns[i], &remove_patterns
-        );
-        if (err) return err;
-    }
-    error_t err = ignore_require_disjoint(
-        add_patterns.entries, add_patterns.count,
-        remove_patterns.entries, remove_patterns.count
-    );
-    if (err) return err;
-
-    return ignore_modify(repo, &dottaignore, &add_patterns, &remove_patterns, out);
+    CHECK_ARG(false, "an ignore mode no enumerator names");
 }
 
 /* ══════════════════════════════════════════════════════════════════

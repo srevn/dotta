@@ -191,10 +191,10 @@ void profile_order(string_array_t *names);
  * "Profile '<name>' doesn't exist locally; 'dotta profile fetch <name>' brings
  * it from a remote that holds it".
  *
- * Readers: cmds/ignore.c ignore_test and cmd_ignore (the edit), cmds/bootstrap.c
- * cmd_bootstrap (the names its selection reads), cmds/show.c cmd_show,
- * cmds/export.c cmd_export, cmds/list.c list_files and list_path_history (an
- * explicit profile's), cmds/revert.c cmd_revert (a profile named: a refspec's,
+ * Readers: cmds/ignore.c ignore_test and ignore_resolve (the edits),
+ * cmds/bootstrap.c cmd_bootstrap (the names its selection reads), cmds/show.c
+ * cmd_show, cmds/export.c cmd_export, cmds/list.c list_files and list_path_history
+ * (an explicit profile's), cmds/revert.c cmd_revert (a profile named: a refspec's,
  * -p's, a whole profile's own word), and core/scope.c scope_build, on its filter's
  * refusal path. A verb that acts on both answers — add (open or create), enable's
  * skip, remove's --force arm, the enabled set resolved without a view (core/scope.c

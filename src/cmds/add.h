@@ -95,7 +95,8 @@ typedef struct {
  * The encryption verdict is decided with the name, before any capture runs: a
  * verdict that seals on a machine with encryption turned off refuses the command
  * before a byte of it is stored, and a link — whose entry is its target — is
- * never sealed, nor keeps a name sealed (infra/content.h).
+ * never sealed, nor keeps a name sealed (infra/content.h), so one the line names
+ * under --encrypt is refused, where one a walk meets goes in as a link.
  *
  * **What the selection promises**: a command that succeeds captures every path
  * it listed, files and directories alike, each as the kind it was listed as — a

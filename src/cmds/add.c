@@ -2150,12 +2150,25 @@ error_t cmd_add(const dotta_ctx_t *ctx, const cmd_add_options_t *opts) {
                 );
                 goto cleanup;
 
+            case FS_OCCUPANT_SYMLINK:
+                /* Its entry is its target, which no capture seals (infra/content.h
+                 * content_capture_link). One a walk meets goes in as a link:
+                 * the flag was typed for the files beside it */
+                if (opts->encrypt_mode == ENCRYPTION_REQUEST_ENCRYPT) {
+                    err = error_create(
+                        ERR_INVALID_ARG,
+                        "'%s' is a symlink, and a link is never encrypted; "
+                        "add what it points to", path
+                    );
+                    goto cleanup;
+                }
+                break;
+
             case FS_OCCUPANT_DIRECTORY:
                 kind = PATH_KIND_DIRECTORY;
                 break;
 
             case FS_OCCUPANT_REGULAR:
-            case FS_OCCUPANT_SYMLINK:
                 break;
         }
 

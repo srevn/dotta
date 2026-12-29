@@ -115,14 +115,13 @@ static error_t ignore_require_disjoint(
  * no pattern lands at the head of the file, where a byte-order mark in front of
  * it would be the file's and not the pattern's.
  *
- * @return How many were appended
+ * @param added The patterns appended, pushed
  */
-static size_t ignore_add(buffer_t *file, char **patterns, size_t count) {
+static void ignore_add(buffer_t *file, char **patterns, size_t count, string_array_t *added) {
     CHECK_NULL(file);
 
     /* Asking ignore_holds of the file as it grows answers both the file's own
      * rules and the batch's: a pattern appended earlier is in the file. */
-    size_t added = 0;
     for (size_t i = 0; i < count; i++) {
         const char *p = patterns[i];
         size_t length = strlen(p);
@@ -137,10 +136,8 @@ static size_t ignore_add(buffer_t *file, char **patterns, size_t count) {
         }
         buffer_append(file, p, length);
         buffer_append(file, "\n", 1);
-        added++;
+        string_array_push(added, p);
     }
-
-    return added;
 }
 
 /**
@@ -153,11 +150,13 @@ static size_t ignore_add(buffer_t *file, char **patterns, size_t count) {
  * Requests are counted by rule, as --add counts them: two that name one rule —
  * `foo` and `foo   ` — are one request, removed or missing once.
  *
- * @return The requests a line named; `*missing` the rest
+ * @param removed The requests a line named, pushed
+ * @param missing The rest, pushed
  */
-static size_t ignore_remove(buffer_t *file, char **patterns, size_t count, size_t *missing) {
+static void ignore_remove(
+    buffer_t *file, char **patterns, size_t count, string_array_t *removed, string_array_t *missing
+) {
     CHECK_NULL(file);
-    CHECK_NULL(missing);
 
     /* Each request's rule, its span asked once and read on every line; and whether
      * a line named it */
@@ -207,8 +206,6 @@ static size_t ignore_remove(buffer_t *file, char **patterns, size_t count, size_
     /* Counted by rule, as --add counts: a request naming the rule of an earlier
      * one is that request again — the walk marked the earlier — and is neither
      * removed nor missing a second time. */
-    size_t removed = 0;
-    *missing = 0;
     for (size_t i = 0; i < count; i++) {
         size_t first;
         for (first = 0; first < i; first++) {
@@ -221,17 +218,11 @@ static size_t ignore_remove(buffer_t *file, char **patterns, size_t count, size_
             continue;
         }
 
-        if (found[i]) {
-            removed++;
-        } else {
-            (*missing)++;
-        }
+        string_array_push(found[i] ? removed : missing, patterns[i]);
     }
 
     free(spans);
     free(found);
-
-    return removed;
 }
 
 /**
@@ -426,10 +417,11 @@ static error_t ignore_spell(
  *
  * Called with dottaignore->refname already verified to exist. Opens the ref's
  * stage and loads the text its tree holds (ignore_blob_text) into one buffer,
- * which --add and --remove each change in place, each answering its count, and
- * commits it on that stage where a count says it changed: a line appended grows
- * the file and a line taken out shrinks it, so the stage is asked nothing the
- * counts have not said.
+ * which --add and --remove each change in place, each answering the patterns it
+ * changed it by, and commits it on that stage where either answers one: a line
+ * appended grows the file and a line taken out shrinks it, so the stage is asked
+ * nothing the two have not said. Every receipt names its patterns, since a word
+ * that spelled a path is written as another (ignore_spell).
  */
 static error_t ignore_modify(
     git_repository *repo,
@@ -473,45 +465,54 @@ static error_t ignore_modify(
         buffer_append_string(&text, dottaignore->seed);
     }
 
-    size_t added = ignore_add(&text, add_patterns->entries, add_patterns->count);
-    size_t missing = 0;
-    size_t removed = ignore_remove(
-        &text, remove_patterns->entries, remove_patterns->count, &missing
+    arena_t *arena = add_patterns->arena;
+    string_array_t added, removed, missing;
+    string_array_init(&added, arena, add_patterns->count);
+    string_array_init(&removed, arena, remove_patterns->count);
+    string_array_init(&missing, arena, remove_patterns->count);
+    ignore_add(&text, add_patterns->entries, add_patterns->count, &added);
+    ignore_remove(
+        &text, remove_patterns->entries, remove_patterns->count, &removed, &missing
     );
 
-    /* Nothing actually changed — report why and stop. */
-    if (added == 0 && removed == 0) {
+    /* Nothing actually changed — report why and stop. With none appended, every
+     * pattern --add was given is one the file holds. */
+    if (added.count == 0 && removed.count == 0) {
         if (add_patterns->count > 0 && remove_patterns->count > 0) {
             output_summary(
                 out, OUTPUT_NORMAL,
-                "No changes: all patterns already exist or not found"
+                "No changes: all patterns already exist or not found: '%s', '%s'",
+                string_array_join(arena, add_patterns, "', '"),
+                string_array_join(arena, &missing, "', '")
             );
         } else if (add_patterns->count > 0) {
             output_summary(
-                out, OUTPUT_NORMAL, "No changes: all patterns already exist"
+                out, OUTPUT_NORMAL, "No changes: all patterns already exist: '%s'",
+                string_array_join(arena, add_patterns, "', '")
             );
         } else {
             output_summary(
-                out, OUTPUT_NORMAL, "No changes: patterns not found"
+                out, OUTPUT_NORMAL, "No changes: patterns not found: '%s'",
+                string_array_join(arena, &missing, "', '")
             );
         }
         goto cleanup;
     }
 
-    if (added > 0 && removed > 0) {
+    if (added.count > 0 && removed.count > 0) {
         commit_msg = heap_str_format(
             "Update %s .dottaignore (added %zu, removed %zu patterns)",
-            dottaignore->layer, added, removed
+            dottaignore->layer, added.count, removed.count
         );
-    } else if (added > 0) {
+    } else if (added.count > 0) {
         commit_msg = heap_str_format(
             "Add %zu pattern%s to %s .dottaignore",
-            added, added == 1 ? "" : "s", dottaignore->layer
+            added.count, added.count == 1 ? "" : "s", dottaignore->layer
         );
     } else {
         commit_msg = heap_str_format(
             "Remove %zu pattern%s from %s .dottaignore",
-            removed, removed == 1 ? "" : "s", dottaignore->layer
+            removed.count, removed.count == 1 ? "" : "s", dottaignore->layer
         );
     }
 
@@ -524,24 +525,26 @@ static error_t ignore_modify(
         goto cleanup;
     }
 
-    if (added > 0) {
+    if (added.count > 0) {
         output_success(
-            out, OUTPUT_NORMAL,
-            "Added %zu pattern%s to %s .dottaignore",
-            added, added == 1 ? "" : "s", dottaignore->layer
+            out, OUTPUT_NORMAL, "Added %zu pattern%s to %s .dottaignore: '%s'",
+            added.count, added.count == 1 ? "" : "s", dottaignore->layer,
+            string_array_join(arena, &added, "', '")
         );
     }
-    if (removed > 0) {
+    if (removed.count > 0) {
         output_success(
-            out, OUTPUT_NORMAL,
-            "Removed %zu pattern%s from %s .dottaignore",
-            removed, removed == 1 ? "" : "s", dottaignore->layer
+            out, OUTPUT_NORMAL, "Removed %zu pattern%s from %s .dottaignore: '%s'",
+            removed.count, removed.count == 1 ? "" : "s", dottaignore->layer,
+            string_array_join(arena, &removed, "', '")
         );
     }
-    if (missing > 0) {
+    if (missing.count > 0) {
         output_warning(
-            out, OUTPUT_NORMAL, "%zu pattern%s not found (already removed or never added)",
-            missing, missing == 1 ? "" : "s"
+            out, OUTPUT_NORMAL,
+            "%zu pattern%s not found (already removed or never added): '%s'",
+            missing.count, missing.count == 1 ? "" : "s",
+            string_array_join(arena, &missing, "', '")
         );
     }
 

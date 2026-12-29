@@ -254,6 +254,7 @@ No machine syncs with the earlier version after the move: its repository still h
 
 ## Limitations
 
+- **Earlier commits.** Encrypting a file changes none of the commits made before: they still hold it in plaintext, locally and on every remote they were pushed to, so a secret that was ever pushed has to be replaced.
 - **Plaintext-equality leakage.** Identical plaintexts at the same path produce identical ciphertext; Git history reveals *whether* an encrypted file changed, but not what changed.
 - **Storage paths are public.** Paths are stored in plaintext in `.dotta/metadata.json` and in Git tree objects. Encryption protects file contents, not repository structure.
 - **Non-ASCII path normalization.** Unicode normalization differences (NFC vs. NFD across macOS and Linux) yield different byte sequences for storage paths, resulting in SIV verification failures. If moving between OS platforms, paths should be normalized.

@@ -30,17 +30,17 @@ typedef enum {
  */
 typedef struct {
     /* User-facing (read by cmd_ignore). */
-    ignore_mode_t mode;         /* What the run does, settled by ignore_post_parse */
-    const char *profile;        /* Profile name (NULL for baseline or all profiles) */
-    const char *test_path;      /* Path to test (IGNORE_MODE_TEST) */
-    int verbosity;              /* dotta_verbosity_t (int for ARGS_FLAG_SET) */
-    char **add_patterns;        /* --add's words, each a pattern or a path (NULL for none) */
-    size_t add_count;           /* Number of them */
-    char **remove_patterns;     /* --remove's, the same (NULL for none) */
-    size_t remove_count;        /* Number of them */
+    ignore_mode_t mode;      /* What the run does, settled by ignore_post_parse */
+    const char *profile;     /* Profile name (NULL for baseline or all profiles) */
+    const char *test_path;   /* Path to test (IGNORE_MODE_TEST) */
+    int verbosity;           /* dotta_verbosity_t (int for ARGS_FLAG_SET) */
+    char **add_words;        /* --add's words, each a pattern or a path (NULL for none) */
+    size_t add_count;        /* Number of them */
+    char **remove_words;     /* --remove's, the same (NULL for none) */
+    size_t remove_count;     /* Number of them */
 
     /* Read by ignore_post_parse alone. */
-    bool list_defaults;         /* --list-defaults: IGNORE_MODE_DEFAULTS */
+    bool list_defaults;      /* --list-defaults: IGNORE_MODE_DEFAULTS */
 } cmd_ignore_options_t;
 
 /**

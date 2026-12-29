@@ -3335,14 +3335,14 @@ error_t cmd_apply(const dotta_ctx_t *ctx, const cmd_apply_options_t *opts) {
      * record becomes an orphan and apply cleans them up, the "disable the last
      * profile, then apply" workflow. */
     scope_inputs_t scope_inputs = {
-        .profiles         = opts->profiles,
-        .profile_count    = opts->profile_count,
-        .paths            = opts->paths,
-        .path_count       = opts->path_count,
-        .refspecs         = opts->refspecs,
-        .refspec_count    = opts->refspec_count,
-        .exclude_patterns = opts->exclude_patterns,
-        .exclude_count    = opts->exclude_count,
+        .profiles      = opts->profiles,
+        .profile_count = opts->profile_count,
+        .paths         = opts->paths,
+        .path_count    = opts->path_count,
+        .refspecs      = opts->refspecs,
+        .refspec_count = opts->refspec_count,
+        .exclude_words = opts->exclude_words,
+        .exclude_count = opts->exclude_count,
     };
     scope_t *scope = NULL;
     error_t err = scope_build(repo, manifest, &scope_inputs, ctx->arena, &scope);
@@ -4542,7 +4542,7 @@ static args_want_t apply_complete(
         fputs("theirs\tKeep Git's side where both changed\n", out);
         return ARGS_WANT_NONE;
     }
-    if (ARGS_VALUE_IS(at, cmd_apply_options_t, exclude_patterns) &&
+    if (ARGS_VALUE_IS(at, cmd_apply_options_t, exclude_words) &&
         input_spells_path(at->current)) {
         return ARGS_WANT_FILES;
     }
@@ -4587,12 +4587,12 @@ static const args_opt_t apply_opts[] = {
     ARGS_GROUP("Options:"),
     ARGS_APPEND(
         "p profile",        "<name>",
-        cmd_apply_options_t,profiles,         profile_count,
+        cmd_apply_options_t,profiles,      profile_count,
         "Filter deployment to profile(s) (repeatable)"
     ),
     ARGS_APPEND(
         "e exclude",        "<pattern>",
-        cmd_apply_options_t,exclude_patterns, exclude_count,
+        cmd_apply_options_t,exclude_words, exclude_count,
         "Skip paths matching a .dottaignore-style pattern (repeatable)"
     ),
     ARGS_FLAG(
@@ -4622,7 +4622,7 @@ static const args_opt_t apply_opts[] = {
     ),
     ARGS_FLAG_SET(
         "v verbose",
-        cmd_apply_options_t,verbosity,        DOTTA_VERBOSITY_VERBOSE,
+        cmd_apply_options_t,verbosity,     DOTTA_VERBOSITY_VERBOSE,
         "Verbose output"
     ),
     /* Positionals: bare `<path>` tokens append to paths[]; bare `<profile>` tokens
@@ -4635,15 +4635,15 @@ static const args_opt_t apply_opts[] = {
      * the dispatcher (the last row), which builds the run's view at them. */
     ARGS_POSITIONAL(
         APPLY_CLASS_PATH,
-        cmd_apply_options_t,paths,            path_count
+        cmd_apply_options_t,paths,         path_count
     ),
     ARGS_POSITIONAL(
         APPLY_CLASS_PROFILE,
-        cmd_apply_options_t,profiles,         profile_count
+        cmd_apply_options_t,profiles,      profile_count
     ),
     ARGS_POSITIONAL(
         APPLY_CLASS_REFSPEC,
-        cmd_apply_options_t,refspecs,         refspec_count
+        cmd_apply_options_t,refspecs,      refspec_count
     ),
     ARGS_MAP(
         "revisions",

@@ -447,11 +447,11 @@ static error_t ignore_modify(const dotta_ctx_t *ctx, const cmd_ignore_options_t 
     string_array_init(&add_patterns, ctx->arena, opts->add_count);
     string_array_init(&remove_patterns, ctx->arena, opts->remove_count);
     for (size_t i = 0; i < opts->add_count; i++) {
-        err = ignore_spell(ctx, opts->profile, opts->add_patterns[i], &add_patterns);
+        err = ignore_spell(ctx, opts->profile, opts->add_words[i], &add_patterns);
         if (err) return err;
     }
     for (size_t i = 0; i < opts->remove_count; i++) {
-        err = ignore_spell(ctx, opts->profile, opts->remove_patterns[i], &remove_patterns);
+        err = ignore_spell(ctx, opts->profile, opts->remove_words[i], &remove_patterns);
         if (err) return err;
     }
     err = ignore_require_disjoint(
@@ -1019,19 +1019,19 @@ static error_t ignore_post_parse(void *opts_v, arena_t *arena, const args_comman
      * from home or from here is a path and no pattern, read where those are known
      * (ignore_spell); `/x` may be the pattern it spells, and is asked as one. */
     for (size_t i = 0; i < o->add_count; i++) {
-        const char *body = o->add_patterns[i] + (o->add_patterns[i][0] == '!');
+        const char *body = o->add_words[i] + (o->add_words[i][0] == '!');
         if (*body != '/' && input_spells_path(body)) continue;
 
-        error_t err = gitignore_validate_pattern(o->add_patterns[i]);
+        error_t err = gitignore_validate_pattern(o->add_words[i]);
         if (err) {
             return error_wrap(err, "Invalid --add pattern");
         }
     }
     for (size_t i = 0; i < o->remove_count; i++) {
-        const char *body = o->remove_patterns[i] + (o->remove_patterns[i][0] == '!');
+        const char *body = o->remove_words[i] + (o->remove_words[i][0] == '!');
         if (*body != '/' && input_spells_path(body)) continue;
 
-        error_t err = gitignore_validate_pattern(o->remove_patterns[i]);
+        error_t err = gitignore_validate_pattern(o->remove_words[i]);
         if (err) {
             return error_wrap(err, "Invalid --remove pattern");
         }
@@ -1040,7 +1040,7 @@ static error_t ignore_post_parse(void *opts_v, arena_t *arena, const args_comman
     /* And a rule both added and removed, which the edit would write and take
      * back */
     return ignore_require_disjoint(
-        o->add_patterns, o->add_count, o->remove_patterns, o->remove_count
+        o->add_words, o->add_count, o->remove_words, o->remove_count
     );
 }
 
@@ -1087,12 +1087,12 @@ static const args_opt_t ignore_opts[] = {
     ),
     ARGS_APPEND(
         "add",               "<path|pattern>",
-        cmd_ignore_options_t,add_patterns,     add_count,
+        cmd_ignore_options_t,add_words,        add_count,
         "Append pattern to .dottaignore (repeatable)"
     ),
     ARGS_APPEND(
         "remove",            "<path|pattern>",
-        cmd_ignore_options_t,remove_patterns,  remove_count,
+        cmd_ignore_options_t,remove_words,     remove_count,
         "Delete pattern from .dottaignore (repeatable)"
     ),
     ARGS_STRING(

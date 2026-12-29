@@ -254,7 +254,7 @@ error_t scope_build(
     /* 5. What -e withholds from that */
     const gitignore_ruleset_t *excludes = NULL;
     err = scope_resolve_excludes(
-        in->exclude_patterns, in->exclude_count, view, NULL, arena, &excludes
+        in->exclude_words, in->exclude_count, view, NULL, arena, &excludes
     );
     if (err) return err;
 

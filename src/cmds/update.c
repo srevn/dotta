@@ -1494,12 +1494,12 @@ error_t cmd_update(const dotta_ctx_t *ctx, const cmd_update_options_t *opts) {
 
     /* Build operation scope */
     scope_inputs_t scope_inputs = {
-        .profiles         = opts->profiles,
-        .profile_count    = opts->profile_count,
-        .paths            = opts->paths,
-        .path_count       = opts->path_count,
-        .exclude_patterns = opts->exclude_patterns,
-        .exclude_count    = opts->exclude_count,
+        .profiles      = opts->profiles,
+        .profile_count = opts->profile_count,
+        .paths         = opts->paths,
+        .path_count    = opts->path_count,
+        .exclude_words = opts->exclude_words,
+        .exclude_count = opts->exclude_count,
     };
     scope_t *scope = NULL;
     error_t err = scope_build(repo, manifest, &scope_inputs, ctx->arena, &scope);
@@ -2012,7 +2012,7 @@ static args_want_t update_complete(
         completion_profiles(ctx, out, COMPLETION_ENABLED);
         return ARGS_WANT_NONE;
     }
-    if (ARGS_VALUE_IS(at, cmd_update_options_t, exclude_patterns) &&
+    if (ARGS_VALUE_IS(at, cmd_update_options_t, exclude_words) &&
         input_spells_path(at->current)) {
         return ARGS_WANT_FILES;
     }
@@ -2048,12 +2048,12 @@ static const args_opt_t update_opts[] = {
     ),
     ARGS_APPEND(
         "p profile",         "<name>",
-        cmd_update_options_t,profiles,         profile_count,
+        cmd_update_options_t,profiles,        profile_count,
         "Filter update to profile(s) (repeatable)"
     ),
     ARGS_APPEND(
         "e exclude",         "<pattern>",
-        cmd_update_options_t,exclude_patterns, exclude_count,
+        cmd_update_options_t,exclude_words,   exclude_count,
         "Skip paths matching a .dottaignore-style pattern (repeatable)"
     ),
     ARGS_FLAG(
@@ -2068,7 +2068,7 @@ static const args_opt_t update_opts[] = {
     ),
     ARGS_FLAG_SET(
         "v verbose",
-        cmd_update_options_t,verbosity,        DOTTA_VERBOSITY_VERBOSE,
+        cmd_update_options_t,verbosity,       DOTTA_VERBOSITY_VERBOSE,
         "Verbose output"
     ),
     ARGS_FLAG(
@@ -2082,7 +2082,7 @@ static const args_opt_t update_opts[] = {
         "Commit only new files; skip modifications"
     ),
     ARGS_POSITIONAL_RAW(
-        cmd_update_options_t,positional_args,  positional_count,
+        cmd_update_options_t,positional_args, positional_count,
         0,                   0
     ),
     ARGS_END,

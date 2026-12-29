@@ -23,18 +23,18 @@
  */
 typedef struct {
     /* User-facing (read by cmd_update). */
-    char **paths;                   /* Specific paths to update (NULL = all) */
-    size_t path_count;              /* Number of paths */
-    char **profiles;                /* Specific profiles (NULL = use state/config) */
-    size_t profile_count;           /* Number of profiles */
-    const char *message;            /* Custom commit message */
-    char **exclude_patterns;        /* -e's words, each a pattern or a path - read-only */
-    size_t exclude_count;           /* Number of them */
-    bool force;                     /* Keep disk's wherever an edit stands */
-    bool dry_run;                   /* Don't commit, just show changes */
-    int verbosity;                  /* dotta_verbosity_t (int for ARGS_FLAG_SET) */
-    bool include_new;               /* Include new files from tracked directories */
-    bool only_new;                  /* Only process new files (ignore modified) */
+    char **paths;                /* Specific paths to update (NULL = all) */
+    size_t path_count;           /* Number of paths */
+    char **profiles;             /* Specific profiles (NULL = use state/config) */
+    size_t profile_count;        /* Number of profiles */
+    const char *message;         /* Custom commit message */
+    char **exclude_words;        /* -e's words, each a pattern or a path - read-only */
+    size_t exclude_count;        /* Number of them */
+    bool force;                  /* Keep disk's wherever an edit stands */
+    bool dry_run;                /* Don't commit, just show changes */
+    int verbosity;               /* dotta_verbosity_t (int for ARGS_FLAG_SET) */
+    bool include_new;            /* Include new files from tracked directories */
+    bool only_new;               /* Only process new files (ignore modified) */
 
     /* Raw positional bucket (engine-populated; interpreted in post_parse). */
     char **positional_args;

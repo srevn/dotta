@@ -1979,7 +1979,7 @@ error_t cmd_add(const dotta_ctx_t *ctx, const cmd_add_options_t *opts) {
      * of the target is named there as an argument is read there (add_spell). */
     const gitignore_ruleset_t *excludes = NULL;
     err = scope_resolve_excludes(
-        opts->exclude_patterns, opts->exclude_count, view, flag, ctx->arena, &excludes
+        opts->exclude_words, opts->exclude_count, view, flag, ctx->arena, &excludes
     );
     if (err) goto cleanup;
 
@@ -2916,7 +2916,7 @@ static args_want_t add_complete(
         if (bound) fprintf(out, "%s\tSaved target\n", bound);
         return ARGS_WANT_DIRS;
     }
-    if (ARGS_VALUE_IS(at, cmd_add_options_t, exclude_patterns) &&
+    if (ARGS_VALUE_IS(at, cmd_add_options_t, exclude_words) &&
         input_spells_path(at->current)) {
         return completion_paths_under(ctx, out, profile, o->target, at->current)
             ? ARGS_WANT_NONE : ARGS_WANT_FILES;
@@ -2957,7 +2957,7 @@ static const args_opt_t add_opts[] = {
     ),
     ARGS_APPEND(
         "e exclude",                 "<pattern>",
-        cmd_add_options_t,           exclude_patterns, exclude_count,
+        cmd_add_options_t,           exclude_words,   exclude_count,
         "Skip paths matching a .dottaignore-style pattern (repeatable)"
     ),
     ARGS_FLAG(
@@ -2972,7 +2972,7 @@ static const args_opt_t add_opts[] = {
     ),
     ARGS_FLAG_SET(
         "v verbose",
-        cmd_add_options_t,           verbosity,        DOTTA_VERBOSITY_VERBOSE,
+        cmd_add_options_t,           verbosity,       DOTTA_VERBOSITY_VERBOSE,
         "Verbose output"
     ),
     ARGS_FLAG_SET(
@@ -2990,7 +2990,7 @@ static const args_opt_t add_opts[] = {
     /* <profile> <file|dir>... — order-dependent, first is profile. Mirrors clone's
      * raw-bucket-plus-post_parse approach. */
     ARGS_POSITIONAL_RAW(
-        cmd_add_options_t,           positional_args,  positional_count,
+        cmd_add_options_t,           positional_args, positional_count,
         0,                           0
     ),
     ARGS_END,

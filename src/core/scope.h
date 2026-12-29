@@ -58,13 +58,13 @@ typedef struct scope scope_t;
  * The array may be NULL where the count is zero.
  */
 typedef struct scope_inputs {
-    char *const *profiles;          /* The profiles named on their own: -p's, or bare names */
+    char *const *profiles;       /* The profiles named on their own: -p's, or bare names */
     size_t profile_count;
-    char *const *paths;             /* The paths named on their own, a '!' before one or not */
+    char *const *paths;          /* The paths named on their own, a '!' before one or not */
     size_t path_count;
-    char *const *refspecs;          /* The profile:path arguments, each naming its profile */
+    char *const *refspecs;       /* The profile:path arguments, each naming its profile */
     size_t refspec_count;
-    char *const *exclude_patterns;  /* -e's */
+    char *const *exclude_words;  /* -e's words, each a pattern or a path */
     size_t exclude_count;
 } scope_inputs_t;
 

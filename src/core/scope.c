@@ -69,34 +69,20 @@ static error_t scope_require_path(const manifest_t *view, const char *filesystem
     );
 }
 
-/* Is `/x` the anchored rule it spells, and no path of this machine? What stands
- * at /x is that path. Where nothing does, a rule was meant if no root but '/'
- * holds it, the two being one string, or if another root has an x of its own, a
- * target's: a root is no such x, since no rule reaches one. `nearest` is what
- * lies past the deepest root in `path` */
-static bool scope_anchored(
-    const manifest_t *view, const string_array_t *roots, const char *path,
-    const char *nearest, arena_t *arena
+/* The path, where something stands at it and a rule can name it, else NULL: no
+ * rule reaches a root */
+static const char *scope_place(
+    const manifest_t *view, const string_array_t *roots, const char *path
 ) {
-    if (*nearest && scope_stands(view, path)) return false;
-    if (nearest == path + 1) return true;
-
-    for (size_t i = 0; i < roots->count; i++) {
-        const char *own = path_join(arena, roots->entries[i], path);
-        if (!string_array_contains(roots, own) && scope_stands(view, own)) {
-            return true;
-        }
-    }
-
-    return false;
+    return !string_array_contains(roots, path) && scope_stands(view, path) ? path : NULL;
 }
 
 /* The patterns one word of -e is, pushed: the word as typed, or for a path the
  * rule that names it beneath each root it lies under, any of which a profile
- * may hold it by */
+ * may hold it by. `targets` are those of the roots a profile is bound at */
 static error_t scope_spell_exclude(
-    const manifest_t *view, const string_array_t *roots, const char *word,
-    string_array_t *patterns
+    const manifest_t *view, const string_array_t *roots, const string_array_t *targets,
+    const char *word, string_array_t *patterns
 ) {
     arena_t *arena = patterns->arena;
     const char *bang = *word == '!' ? "!" : "";
@@ -113,6 +99,16 @@ static error_t scope_spell_exclude(
     error_t err = input_filesystem_path(body, arena, &path);
     if (err) return err;
 
+    /* What stands is the path meant: the one the word spells, else a target's
+     * own of that spelling, an absolute word being read beneath one as well, as
+     * add reads an argument (cmds/add.c add_spell). `/` alone spells no such
+     * path */
+    const char *place = scope_place(view, roots, path);
+    for (size_t i = 0; !place && *body == '/' && path[1] && i < targets->count; i++) {
+        place = scope_place(view, roots, path_join(arena, targets->entries[i], path));
+    }
+    if (place) path = place;
+
     /* What lies past the deepest root, "" where the path is one itself. '/' holds
      * every path, and of two tails the deeper root's starts further in (base/path.h
      * path_under) */
@@ -123,7 +119,9 @@ static error_t scope_spell_exclude(
         if (tail && tail > nearest) nearest = tail;
     }
 
-    if (*body == '/' && scope_anchored(view, roots, path, nearest, arena)) {
+    /* Where nothing stands and no root but '/' holds it, `/x` is the anchored
+     * rule it spells: the two are one string, and nothing says a path was meant */
+    if (!place && *body == '/' && nearest == path + 1) {
         string_array_push(patterns, word);
         return NULL;
     }
@@ -136,9 +134,8 @@ static error_t scope_spell_exclude(
     /* A wildcard in a path that stands is a byte of its name, and a pattern where
      * nothing does. Of the words that hold none, one that lets a path in is asked
      * nothing: a slip there leaves it closed */
-    const char *pattern = input_pattern(body, path, arena);
-    if (*pattern && scope_stands(view, path)) pattern = "";
-    if (!*pattern && !*bang) {
+    const char *pattern = place ? "" : input_pattern(body, path, arena);
+    if (!place && !*pattern && !*bang) {
         err = scope_require_path(view, path);
         if (err) return err;
     }
@@ -172,23 +169,28 @@ error_t scope_resolve_excludes(
     CHECK_NULL(out);
 
     /* Where a rule is read from, whichever profile of the view's it is asked of
-     * (core/ignore.h, "The subject") */
+     * (core/ignore.h, "The subject"): '/', home, and each target */
     const mount_table_t *mounts = manifest_mounts(view);
     const string_array_t *profiles = manifest_profiles(view);
-    string_array_t roots;
-    string_array_init(&roots, arena, profiles->count + 3);
-    string_array_push(&roots, mount_root_of(mounts, NULL, LABEL_ROOT)->filesystem_path);
-    string_array_push(&roots, mount_root_of(mounts, NULL, LABEL_HOME)->filesystem_path);
+    string_array_t targets;
+    string_array_init(&targets, arena, profiles->count + 1);
     for (size_t i = 0; i < profiles->count; i++) {
         const mount_root_t *bound = mount_root_of(mounts, profiles->entries[i], LABEL_CUSTOM);
-        if (bound) string_array_push(&roots, bound->filesystem_path);
+        if (bound) string_array_push(&targets, bound->filesystem_path);
     }
-    if (target) string_array_push(&roots, target);
+    if (target && !string_array_contains(&targets, target)) {
+        string_array_push(&targets, target);
+    }
+
+    string_array_t roots;
+    string_array_clone(&targets, arena, &roots);
+    string_array_push(&roots, mount_root_of(mounts, NULL, LABEL_HOME)->filesystem_path);
+    string_array_push(&roots, mount_root_of(mounts, NULL, LABEL_ROOT)->filesystem_path);
 
     string_array_t patterns;
     string_array_init(&patterns, arena, count);
     for (size_t i = 0; i < count; i++) {
-        error_t err = scope_spell_exclude(view, &roots, words[i], &patterns);
+        error_t err = scope_spell_exclude(view, &roots, &targets, words[i], &patterns);
         if (err) return err;
     }
 

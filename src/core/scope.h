@@ -294,9 +294,10 @@ error_t scope_resolve_profiles(
  * and so by whichever name a profile holds it. A rule says no root (core/ignore.h,
  * "The subject"), so what another root holds by that tail goes with it: `-e ~/.ssh`
  * names a target's own .ssh as well (stated); and it reaches nothing of a root
- * beneath the path, `-e /srv` over a target at /srv/jail (stated). `/x` is that
- * path where something stands at /x. Where nothing does it is the anchored rule
- * it spells, unless home or a target holds it and no target has an x of its own.
+ * beneath the path, `-e /srv` over a target at /srv/jail (stated). `/x` is a
+ * path where something stands at /x, and a target's own x where one stands there
+ * alone. Where neither does it is the anchored rule it spells, unless home or a
+ * target holds it.
  *
  * Behind a '!' a path is one rule, the nearest root's, and `/x` the rule as typed.
  * It misses a profile that holds the path by another root's name (stated): add's

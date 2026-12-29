@@ -1362,13 +1362,13 @@ static error_t export_post_parse(
     cmd_export_options_t *o = opts_v;
     char **args = o->positional_args;
 
-    /* A path in the profile slot is the one predictable misuse — refused here,
-     * the usage the engine prints beneath naming the form, instead of as a
-     * branch-lookup error. Alone, a name in the grammar — beneath a label or
-     * the label's word itself — is content and never a profile; with a second
-     * positional the first word names the profile, whatever it looks like. */
+    /* A path where the profile belongs is the one predictable misuse — told as
+     * one here, the usage the engine prints beneath naming the form, instead of
+     * as a branch-lookup error: a place, which names no profile, or a name under
+     * a label standing alone, which is content and never a profile. Beside a
+     * second positional it names the profile */
     const char *first = args[0];
-    if (first[0] == '~' || first[0] == '/' ||
+    if (input_announces_place(first) ||
         (o->positional_count == 1 && label_prefixes(first))) {
         return error_create(
             ERR_INVALID_ARG,

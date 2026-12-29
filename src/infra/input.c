@@ -28,6 +28,10 @@
 #include "sys/filesystem.h"
 #include "sys/identity.h"
 
+bool input_announces_place(const char *input) {
+    return input && (input[0] == '/' || input[0] == '~' || input[0] == '.');
+}
+
 bool input_announces_path(const char *input) {
     if (!input || input[0] == '\0') return false;
 
@@ -36,8 +40,8 @@ bool input_announces_path(const char *input) {
      * hold (lib/git/refs.c refname_disposition). A separator alone announces
      * nothing — that is a profile's own shape, and the reason this is not the
      * resolver's reading of the same string (infra/input.h). */
-    return input[0] == '/' || input[0] == '~' || input[0] == '.' || input[0] == '!' ||
-           label_prefixes(input) || input[wildmatch_literal_length(input)] != '\0';
+    return input_announces_place(input) || input[0] == '!' || label_prefixes(input) ||
+           input[wildmatch_literal_length(input)] != '\0';
 }
 
 bool input_announces_profile(const char *input) {
@@ -48,8 +52,8 @@ bool input_announces_profile(const char *input) {
      * it is the profile's own — and the label's asked of the whole token, which
      * a label's word alone before the ':' does not open. A ':' opening the token
      * passes every one: the separator, with no name before it */
-    return !(input[0] == '/' || input[0] == '~' || input[0] == '.' || input[0] == '!' ||
-           label_prefixes(input) || wildmatch_literal_length(input) < (size_t) (colon - input));
+    return !(input_announces_place(input) || input[0] == '!' || label_prefixes(input) ||
+           wildmatch_literal_length(input) < (size_t) (colon - input));
 }
 
 error_t input_refspec(const char *input, arena_t *arena, input_refspec_t *out) {

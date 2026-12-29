@@ -34,11 +34,13 @@
  * mount_resolve's join as a producer of one key (infra/mount.h, the four
  * producers), and why no caller hands a topology down to read an argument.
  *
- * Two questions stand before any reading, over the spelling alone and the caller's
- * to ask first: whether a positional announces a path at all, where a verb's
- * slot could hold a profile instead (input_announces_path), and whether it sets
- * a profile apart at its first ':' (input_announces_profile). Neither resolves
- * anything, and neither is the resolver's own reading, which is wider.
+ * Three questions stand before any reading, over the spelling alone and the
+ * caller's to ask first: whether a word opens as a place does, where a verb's
+ * slot holds a profile and nothing else (input_announces_place); whether a
+ * positional announces a path at all, where the slot could hold either
+ * (input_announces_path); and whether it sets a profile apart at its first ':'
+ * (input_announces_profile). None resolves anything, and none is the resolver's
+ * own reading, which is wider.
  *
  * A positional of the refspec family, `[profile:]<path>[@commit]`, is read once,
  * here, before any key is read from its path (input_refspec): its commit is the
@@ -95,20 +97,34 @@ typedef struct {
 } input_refspec_t;
 
 /**
+ * Does the word open as a place does: absolute (`/x`), tilde (`~/x`) or
+ * dot-relative (`./x`, `../x`, `.rc`)?
+ *
+ * Git makes no branch whose name opens with one of the three (lib/git/refs.c
+ * check_refname_component), so the word is a path even in a slot that holds a
+ * profile and nothing else. A label opens a profile's name as well as a path's
+ * (`home`, `custom/web`), and says nothing here.
+ *
+ * @param input The word (may be NULL, which announces nothing)
+ * @return true iff the word opens with '/', '~' or '.'
+ */
+bool input_announces_place(const char *input);
+
+/**
  * Does the positional announce a path, or is it a name?
  *
  * The grammars' question, asked of a token whose slot is still undecided: the
  * leading positional of list, diff, apply, update and revert may be a profile
  * or a path, and this tells the two apart with no repository in hand. A path
- * announces itself — absolute (`/x`), tilde (`~/x`), dot-relative (`./x`, `../x`,
- * `.rc`), under a storage label (infra/label.h label_prefixes), by a '!' first,
- * or by a byte the matcher reads as more than itself, wherever it stands
- * (base/wildmatch.h wildmatch_literal_length). A name announces nothing, and
- * neither does a name with a separator in it: the layering convention spells
- * profiles `<os>/<variant>` and `hosts/<host>/<variant>`, so `darwin/work` and
- * `src/config` are one shape and only the profile reading has no other spelling
- * — `./src/config` is the path's. A profile whose own name announces a path is
- * named with -p, which is what each of them calls that flag at its own slot.
+ * announces itself — as a place does (input_announces_place), under a storage
+ * label (infra/label.h label_prefixes), by a '!' first, or by a byte the matcher
+ * reads as more than itself, wherever it stands (base/wildmatch.h
+ * wildmatch_literal_length). A name announces nothing, and neither does a name
+ * with a separator in it: the layering convention spells profiles `<os>/<variant>`
+ * and `hosts/<host>/<variant>`, so `darwin/work` and `src/config` are one shape
+ * and only the profile reading has no other spelling — `./src/config` is the
+ * path's. A profile whose own name announces a path is named with -p, which is
+ * what each of them calls that flag at its own slot.
  *
  * Whatever announces a path the resolver reads (input_resolve), so no token lands
  * in a bucket that cannot read it. The resolver's own reading is wider by that

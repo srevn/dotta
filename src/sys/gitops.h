@@ -964,12 +964,12 @@ error_t gitops_build_refname(
  * a branch a user names builds its ref here, and every transfer its refspec's
  * branch half, so a name Git refuses is refused wherever it first touches Git —
  * add's prepare, enable's loop, a filter's refusal path — and no branch git cannot
- * name is ever made (before this, `add -- -x` and `add HEAD` made two). No verb
- * refuses a name ahead of it, and no command either: a user's empty `-p ""` and
- * an empty positional read this one refusal. A branch a listing names is Git's
- * already, and is read back under the reference rule it was listed by
- * (infra/epoch.c epoch_walk): the branch rule refuses two shapes a reference
- * can hold.
+ * name is ever made. No verb refuses a name ahead of it: a user's empty `-p ""`
+ * and an empty positional read this one refusal. A path typed where a profile
+ * belongs is no name, and is told as one where the line is read (infra/input.h
+ * input_announces_place). A branch a listing names is Git's already, and is read
+ * back under the reference rule it was listed by (infra/epoch.c epoch_walk):
+ * the branch rule refuses two shapes a reference can hold.
  *
  * @param buffer Output buffer for the reference name (must not be NULL)
  * @param buffer_size Size of output buffer: DOTTA_REFNAME_MAX

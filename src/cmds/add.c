@@ -2876,6 +2876,17 @@ static error_t add_post_parse(
         o->profile = o->positional_args[0];
         o->paths = o->positional_args + 1;
         o->path_count = o->positional_count - 1;
+
+        /* A path where the profile belongs, told as one: a place, which names
+         * no profile, or a name under a label with no path beside it. Beside
+         * one, `add home ~/.x` adds to the profile home */
+        if (input_announces_place(o->profile) ||
+            (o->path_count == 0 && label_prefixes(o->profile))) {
+            return error_create(
+                ERR_INVALID_ARG, "'%s' looks like a path — add requires an explicit profile",
+                o->profile
+            );
+        }
     }
 
     if (o->path_count == 0) {

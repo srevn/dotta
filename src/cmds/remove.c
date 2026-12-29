@@ -25,6 +25,7 @@
 #include "core/state.h"
 #include "infra/commit.h"
 #include "infra/input.h"
+#include "infra/label.h"
 #include "infra/mount.h"
 #include "sys/filesystem.h"
 #include "sys/gitops.h"
@@ -1493,6 +1494,17 @@ static error_t remove_post_parse(
         o->profile = o->positional_args[0];
         o->paths = o->positional_args + 1;
         o->path_count = o->positional_count - 1;
+
+        /* A path where the profile belongs, told as one: a place, which names
+         * no profile, or a name under a label where a path is owed and none stands
+         * beside it — `remove home --delete-profile` deletes the profile home */
+        if (input_announces_place(o->profile) ||
+            (o->path_count == 0 && !o->delete_profile && label_prefixes(o->profile))) {
+            return error_create(
+                ERR_INVALID_ARG, "'%s' looks like a path — remove requires an explicit "
+                "profile", o->profile
+            );
+        }
     }
 
     if (o->delete_profile && o->path_count > 0) {

@@ -1051,8 +1051,8 @@ static void status_print_workspace(
      * .dottaignore, which travels with it, keeps a file out on every machine —
      * the one way out for a file a removal took from inside a directory its profile
      * still tracks, which every scan offers back otherwise. A form, never a
-     * command: a path holding a space or a glob character is the user's to quote
-     * and escape, and ignore's help says what a pattern is matched against. */
+     * command: what a shell reads in a path is the user's to quote, and ignore's
+     * help says what a pattern is matched against. */
     if (partition->new_files.count > 0) {
         output_list_t *list = output_list_create(
             out, "New files", "run 'dotta update --include-new' to track them"
@@ -1065,7 +1065,7 @@ static void status_print_workspace(
             output_list_add(list, line.tag_string, line.color, line.path, line.metadata);
             output_list_legend(
                 list, line.tag_string,
-                "or run 'dotta ignore <profile> --add <pattern>' to keep it out"
+                "or run 'dotta ignore <profile> --add <path|pattern>' to keep it out"
             );
         }
 

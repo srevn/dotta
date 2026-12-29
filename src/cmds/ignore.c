@@ -19,6 +19,7 @@
 #include "base/gitignore.h"
 #include "base/heap.h"
 #include "base/output.h"
+#include "base/path.h"
 #include "cmds/completion.h"
 #include "core/ignore.h"
 #include "core/manifest.h"
@@ -41,9 +42,9 @@
  * reads it, and two lines are one rule iff their spans are equal byte for byte —
  * so `foo` and `foo   ` are one rule while `foo` and `  foo` are two, and a
  * blank or comment line names none. `span` is the pattern's own, which the caller
- * has already asked for — never zero, since ignore_post_parse refused every
- * argument that makes no rule. A span is the rule's identity, not its line: the
- * caller writes the pattern whole.
+ * has already asked for — never zero, since every pattern is a rule: a word's
+ * by ignore_post_parse, a path's by ignore_spell. A span is the rule's identity,
+ * not its line: the caller writes the pattern whole.
  *
  * Presence, not standing: a line a later `!` shadows is still held, so `--add
  * foo` over `foo` and then `!foo` adds nothing, and the rule stays shadowed.
@@ -72,9 +73,8 @@ static bool ignore_holds(const char *content, const char *pattern, size_t span) 
  * The edit would write it and take it back — two receipts for a file that ends
  * as it began, or differs by a separator newline alone. Compared as rules, as
  * ignore_holds compares them: `--add foo --remove 'foo   '` names one rule.
- * Every span is nonzero here, since ignore_post_parse refused the rest first,
- * and the rule is quoted as written — its span, the spelling a verdict reports
- * it under.
+ * Every span is nonzero here, as there, and the rule is quoted as written — its
+ * span, the spelling a verdict reports it under.
  */
 static error_t ignore_require_disjoint(
     char **add_patterns,
@@ -105,11 +105,10 @@ static error_t ignore_require_disjoint(
 /**
  * Append each pattern whose rule the file does not hold, as a line of its own
  *
- * Written as given, with its newline — the line ignore_post_parse read it as,
- * so the file reads back the rule the pattern was checked as. The pattern, never
- * its span: `foo<CR><SP>` is the rule foo<CR>, and its span written back alone
- * would be the rule foo. Deduplication is by rule (ignore_holds), against the
- * file as it grows.
+ * Written as given, with its newline, so the file reads back the rule the pattern
+ * was checked as. The pattern, never its span: `foo<CR><SP>` is the rule foo<CR>,
+ * and its span written back alone would be the rule foo. Deduplication is by
+ * rule (ignore_holds), against the file as it grows.
  *
  * `file` is the file as read, or the seed — never empty, since ignore_blob_text
  * answers an empty blob as absent and ignore_modify seeds the absent one — so
@@ -184,8 +183,8 @@ static size_t ignore_remove(buffer_t *file, char **patterns, size_t count, size_
         size_t span = gitignore_rule_span(line, len);
 
         /* The first request that names this line's rule, in the order given. A
-         * blank or comment line's span is zero, which no request's is:
-         * ignore_post_parse refused every argument that makes no rule. */
+         * blank or comment line's span is zero, which no request's is
+         * (ignore_holds). */
         size_t i;
         for (i = 0; i < count; i++) {
             if (spans[i] == span && memcmp(line, patterns[i], span) == 0) {
@@ -342,6 +341,87 @@ cleanup:
 }
 
 /**
+ * The pattern one word of --add or --remove is in the file, pushed
+ *
+ * The word as typed, unless it spells a path (infra/input.h input_spells_path):
+ * `~/x`, `./x` or `../x`, which open no pattern, and `/x` beneath home or the
+ * profile's target, which is what a shell makes of `~/x`. A path is the rule
+ * that names it from the deepest of the profile's roots that holds it; the baseline
+ * is every profile's, and names it from home or `/`. That is the line --test
+ * finds the path by, except where the profile holds a directory above it under
+ * another name, or a profile is bound above a path of the baseline's (stated:
+ * --test -v says the subject). The path need not stand, a rule being written
+ * for every machine.
+ *
+ * Refused: a root, which no rule reaches, and a path no line of the grammar holds.
+ *
+ * @param profile Whose file the word is for; NULL for the baseline's
+ */
+static error_t ignore_spell(
+    const dotta_ctx_t *ctx, const char *profile, const char *word, string_array_t *patterns
+) {
+    const char *bang = *word == '!' ? "!" : "";
+    const char *body = word + strlen(bang);
+
+    if (!input_spells_path(body)) {
+        string_array_push(patterns, word);
+        return NULL;
+    }
+
+    const char *path = NULL;
+    error_t err = input_filesystem_path(body, ctx->arena, &path);
+    if (err) return err;
+
+    /* What lies past the deepest of the profile's roots that holds the path, ""
+     * where the path is one itself */
+    const char *tail = NULL;
+    mount_root_above(ctx->run.mounts, profile, path, &tail);
+
+    /* Beneath no root but '/', `/x` is the anchored pattern it spells, whatever
+     * stands at it: the two are one string, and a pattern a person typed is never
+     * rewritten, so --remove finds it as typed */
+    if (*body == '/' && tail == path + 1) {
+        string_array_push(patterns, word);
+        return NULL;
+    }
+    if (!*tail) {
+        return error_create(
+            ERR_INVALID_ARG, "'%s' is a root, and no pattern names one", path
+        );
+    }
+
+    /* What stands at the path says what its rule is, the link itself and never
+     * where it leads (ignore_kind): every byte its own, a directory's rule ending
+     * in a '/' and a link's or a file's in none, as git writes its own. Where
+     * nothing can be looked at the word says: its '/', and a wildcard in it is
+     * a pattern */
+    const char *rule = NULL;
+    switch (fs_lstat_occupant(path, NULL)) {
+        case FS_OCCUPANT_DIRECTORY:
+            rule = gitignore_literal(ctx->arena, tail, true);
+            break;
+
+        case FS_OCCUPANT_REGULAR:
+        case FS_OCCUPANT_SYMLINK:
+        case FS_OCCUPANT_OTHER:
+            rule = gitignore_literal(ctx->arena, tail, false);
+            break;
+
+        case FS_OCCUPANT_NONE:
+        case FS_OCCUPANT_UNKNOWN:
+            rule = gitignore_path_rule(
+                ctx->arena, tail, input_pattern(body, path, ctx->arena),
+                !*path_basename(body)
+            );
+            break;
+    }
+    if (!rule) return error_create(ERR_INVALID_ARG, "No pattern names '%s'", path);
+
+    string_array_pushf(patterns, "%s%s", bang, rule);
+    return NULL;
+}
+
+/**
  * Add / remove patterns in a .dottaignore non-interactively.
  *
  * Called with dottaignore->refname already verified to exist. Opens the ref's
@@ -354,10 +434,8 @@ cleanup:
 static error_t ignore_modify(
     git_repository *repo,
     const dottaignore_t *dottaignore,
-    char **add_patterns,
-    size_t add_count,
-    char **remove_patterns,
-    size_t remove_count,
+    const string_array_t *add_patterns,
+    const string_array_t *remove_patterns,
     output_t *out
 ) {
     CHECK_NULL(repo);
@@ -381,7 +459,7 @@ static error_t ignore_modify(
     /* Nothing to work with: no existing file and no adds to seed one. Wording
      * uses "%s .dottaignore" so it composes naturally for both layers: "No baseline
      * .dottaignore exists" / "No profile 'foo' .dottaignore exists". */
-    if (text.size == 0 && add_count == 0) {
+    if (text.size == 0 && add_patterns->count == 0) {
         output_summary(
             out, OUTPUT_NORMAL, "No %s .dottaignore exists",
             dottaignore->layer
@@ -395,18 +473,20 @@ static error_t ignore_modify(
         buffer_append_string(&text, dottaignore->seed);
     }
 
-    size_t added = ignore_add(&text, add_patterns, add_count);
+    size_t added = ignore_add(&text, add_patterns->entries, add_patterns->count);
     size_t missing = 0;
-    size_t removed = ignore_remove(&text, remove_patterns, remove_count, &missing);
+    size_t removed = ignore_remove(
+        &text, remove_patterns->entries, remove_patterns->count, &missing
+    );
 
     /* Nothing actually changed — report why and stop. */
     if (added == 0 && removed == 0) {
-        if (add_count > 0 && remove_count > 0) {
+        if (add_patterns->count > 0 && remove_patterns->count > 0) {
             output_summary(
                 out, OUTPUT_NORMAL,
                 "No changes: all patterns already exist or not found"
             );
-        } else if (add_count > 0) {
+        } else if (add_patterns->count > 0) {
             output_summary(
                 out, OUTPUT_NORMAL, "No changes: all patterns already exist"
             );
@@ -915,13 +995,33 @@ error_t cmd_ignore(const dotta_ctx_t *ctx, const cmd_ignore_options_t *opts) {
         };
     }
 
-    if (opts->mode == IGNORE_MODE_MODIFY) {
-        return ignore_modify(
-            repo, &dottaignore, opts->add_patterns, opts->add_count,
-            opts->remove_patterns, opts->remove_count, out
-        );
+    if (opts->mode == IGNORE_MODE_EDIT) {
+        return ignore_edit(repo, &dottaignore, out);
     }
-    return ignore_edit(repo, &dottaignore, out);
+
+    /* The edit by rule: each word as the pattern it is in the file (ignore_spell),
+     * then the parse's question once more, of the patterns: `--add ~/x --remove
+     * /x` name one rule */
+    string_array_t add_patterns, remove_patterns;
+    string_array_init(&add_patterns, ctx->arena, opts->add_count);
+    string_array_init(&remove_patterns, ctx->arena, opts->remove_count);
+    for (size_t i = 0; i < opts->add_count; i++) {
+        error_t err = ignore_spell(ctx, opts->profile, opts->add_patterns[i], &add_patterns);
+        if (err) return err;
+    }
+    for (size_t i = 0; i < opts->remove_count; i++) {
+        error_t err = ignore_spell(
+            ctx, opts->profile, opts->remove_patterns[i], &remove_patterns
+        );
+        if (err) return err;
+    }
+    error_t err = ignore_require_disjoint(
+        add_patterns.entries, add_patterns.count,
+        remove_patterns.entries, remove_patterns.count
+    );
+    if (err) return err;
+
+    return ignore_modify(repo, &dottaignore, &add_patterns, &remove_patterns, out);
 }
 
 /* ══════════════════════════════════════════════════════════════════
@@ -936,8 +1036,8 @@ error_t cmd_ignore(const dotta_ctx_t *ctx, const cmd_ignore_options_t *opts) {
  * whose file an edit changes, or which asker --test asks, and beside
  * --list-defaults it changes nothing the defaults are.
  *
- * Then the edit's patterns, which the line alone decides: an argument that is
- * not one rule, and a rule both added and removed.
+ * Then the edit's words, as far as the line alone decides them: a pattern that
+ * is not one rule, and a rule both added and removed.
  */
 static error_t ignore_post_parse(void *opts_v, arena_t *arena, const args_command_t *cmd) {
     (void) arena;
@@ -964,14 +1064,22 @@ static error_t ignore_post_parse(void *opts_v, arena_t *arena, const args_comman
 
     /* An argument of the edit by rule is read as the line it would be in the
      * file: one that makes no rule, or two, is refused by name rather than written
-     * (gitignore_validate_pattern). Only the edit by rule takes any. */
+     * (gitignore_validate_pattern). Only the edit by rule takes any. A word spelled
+     * from home or from here is a path and no pattern, read where those are known
+     * (ignore_spell); `/x` may be the pattern it spells, and is asked as one. */
     for (size_t i = 0; i < o->add_count; i++) {
+        const char *body = o->add_patterns[i] + (o->add_patterns[i][0] == '!');
+        if (*body != '/' && input_spells_path(body)) continue;
+
         error_t err = gitignore_validate_pattern(o->add_patterns[i]);
         if (err) {
             return error_wrap(err, "Invalid --add pattern");
         }
     }
     for (size_t i = 0; i < o->remove_count; i++) {
+        const char *body = o->remove_patterns[i] + (o->remove_patterns[i][0] == '!');
+        if (*body != '/' && input_spells_path(body)) continue;
+
         error_t err = gitignore_validate_pattern(o->remove_patterns[i]);
         if (err) {
             return error_wrap(err, "Invalid --remove pattern");
@@ -987,7 +1095,8 @@ static error_t ignore_post_parse(void *opts_v, arena_t *arena, const args_comman
 
 /**
  * What can stand at the cursor: a local profile, by -p or as the one positional;
- * for --test, a filesystem path. Patterns are typed.
+ * for --test, a filesystem path; for --add and --remove one too, once the word
+ * spells a path. Patterns are typed.
  */
 static args_want_t ignore_complete(
     const void *ctx_v, const void *opts_v, const args_completion_t *at, FILE *out
@@ -1003,7 +1112,8 @@ static args_want_t ignore_complete(
         return ARGS_WANT_FILES;
     }
     if (at->value_of != NULL) {
-        return ARGS_WANT_NONE;   /* --add, --remove: a pattern */
+        /* --add, --remove: a path is the shell's to complete, a pattern is typed */
+        return input_spells_path(at->current) ? ARGS_WANT_FILES : ARGS_WANT_NONE;
     }
 
     if (o->profile == NULL) {
@@ -1025,13 +1135,13 @@ static const args_opt_t ignore_opts[] = {
         "Profile name (alternative to positional)"
     ),
     ARGS_APPEND(
-        "add",               "<pattern>",
-        cmd_ignore_options_t,add_patterns,    add_count,
+        "add",               "<path|pattern>",
+        cmd_ignore_options_t,add_patterns,     add_count,
         "Append pattern to .dottaignore (repeatable)"
     ),
     ARGS_APPEND(
-        "remove",            "<pattern>",
-        cmd_ignore_options_t,remove_patterns, remove_count,
+        "remove",            "<path|pattern>",
+        cmd_ignore_options_t,remove_patterns,  remove_count,
         "Delete pattern from .dottaignore (repeatable)"
     ),
     ARGS_STRING(
@@ -1046,12 +1156,12 @@ static const args_opt_t ignore_opts[] = {
     ),
     ARGS_FLAG_SET(
         "v verbose",
-        cmd_ignore_options_t,verbosity,       DOTTA_VERBOSITY_VERBOSE,
+        cmd_ignore_options_t,verbosity,        DOTTA_VERBOSITY_VERBOSE,
         "Verbose output (test mode: show matches)"
     ),
     ARGS_POSITIONAL_ANY_ARG(
         "[profile]",
-        cmd_ignore_options_t,profile,         0,
+        cmd_ignore_options_t,profile,          0,
         "Profile whose .dottaignore to use (default: the baseline)"
     ),
     ARGS_END,
@@ -1077,7 +1187,8 @@ const args_command_t spec_ignore = {
         "  A pattern is matched against the path as seen from the directory\n"
         "  it deploys under, as a .gitignore at ~, at / or at the deployment\n"
         "  target would match it: write .config/Code/Cache/ for\n"
-        "  ~/.config/Code/Cache, never ~/ or home/.\n"
+        "  ~/.config/Code/Cache, never ~/ or home/. --add and --remove\n"
+        "  take the path as well, and write that pattern for it.\n"
         "  Run 'dotta ignore -v --test <path>' to see the exact subject.\n"
         "\n"
         "Pattern Syntax:\n"

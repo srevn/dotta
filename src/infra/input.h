@@ -379,8 +379,9 @@ error_t input_resolve(const char *input, arena_t *arena, input_path_t *out);
  *   - add's argument grammar (cmds/add.c add_spell) and `ignore --test`'s
  *     filesystem arm (cmds/ignore.c): both dispatched on the storage shape
  *     themselves, and both read a bare name as a path where the resolver will not.
- *   - an -e's word that spells a path (core/scope.c scope_spell_exclude): the
- *     slot holds a rule, and a rule names no label, so `home/x` is none here.
+ *   - a word that spells a path where a rule is typed, an -e's (core/scope.c
+ *     scope_spell_exclude) and --add's or --remove's (cmds/ignore.c ignore_spell):
+ *     the slot holds a rule, and a rule names no label, so `home/x` is none here.
  *   - the binders' targets, through input_target — the two --target flags and
  *     the target the editor's save reads — and the root the completion offers
  *     beneath (cmds/completion.c): a target names a directory on this machine

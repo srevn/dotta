@@ -34,10 +34,10 @@ typedef struct {
     const char *profile;        /* Profile name (NULL for baseline or all profiles) */
     const char *test_path;      /* Path to test (IGNORE_MODE_TEST) */
     int verbosity;              /* dotta_verbosity_t (int for ARGS_FLAG_SET) */
-    char **add_patterns;        /* Patterns to add (NULL for none) */
-    size_t add_count;           /* Number of patterns to add */
-    char **remove_patterns;     /* Patterns to remove (NULL for none) */
-    size_t remove_count;        /* Number of patterns to remove */
+    char **add_patterns;        /* --add's words, each a pattern or a path (NULL for none) */
+    size_t add_count;           /* Number of them */
+    char **remove_patterns;     /* --remove's, the same (NULL for none) */
+    size_t remove_count;        /* Number of them */
 
     /* Read by ignore_post_parse alone. */
     bool list_defaults;         /* --list-defaults: IGNORE_MODE_DEFAULTS */

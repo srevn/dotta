@@ -348,11 +348,12 @@ typedef struct {
  * depth zero, so a well-formed table always answers, and `*out_tail` is then
  * untouched. Never fails, allocates nothing.
  *
- * Reader: the view's ascent, once per name (core/manifest.c manifest_ascend),
+ * Readers: the view's ascent, once per name (core/manifest.c manifest_ascend),
  * which reads all three of the answer — the root ends the climb, its own path
  * is the rung it ends at, and its label and the tail compose the name where no
- * claim above gave one (infra/label.h label_compose). Nothing else needs the
- * tail: the one question a command asks is below.
+ * claim above gave one (infra/label.h label_compose); and the rule `ignore --add`
+ * writes for a path, which is its tail (cmds/ignore.c ignore_spell). The one
+ * question every other command asks is below.
  */
 const mount_root_t *mount_root_above(
     const mount_table_t *table,
